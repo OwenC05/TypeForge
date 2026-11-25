@@ -31,6 +31,7 @@ Goal: give the model a real job, "what is expected for a typist at your speed", 
   - A fit check stops suggestions when the model's 80% ranges cover too few of the typist's recent pair timings.
 
   C1c sets the fit check's threshold on validation typists rather than by guess. A threshold set too high blocks typical typists, and one set too low never fires. Owen types at about 190 WPM, beyond the 32–150 WPM the model learned from, so the check decides whether he gets suggestions at all.
+- D14 After shipping (25 November). Owen asked that QWERTY be detected or set by default rather than declared. Each run now detects its own keyboard: it is QWERTY when every letter keystroke's `code` names that letter's QWERTY key. No threshold is needed, because the rule states that each letter was typed at its QWERTY position on a keyboard that reports positions, which is what L5 and Ridge assume. Simply defaulting to QWERTY would let AZERTY, Dvorak and on-screen keyboard timings mislead the coach. The record shape is unchanged: `settings.qwerty` records the detection. Brief: `E2-detect-qwerty.md`.
 
 ## The model (shared design for phase B; workers refine, coordinator approves)
 
