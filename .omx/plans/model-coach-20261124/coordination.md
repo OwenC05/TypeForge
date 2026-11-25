@@ -150,3 +150,9 @@ A4 first (A9 depends on it), then A6 (both touch `app.ts`), A1, A2, A3, A7, A8 i
   - **Decision (D14).** Detect the keyboard per run from `event.code` versus `event.key` on letter keystrokes, instead of defaulting to QWERTY.
   - **Brief.** E2 is survey-first, owns the UI and docs, and must merge E1 before its final verification.
 - 25 Nov: The E1 backup worked and E1 is working. E2 started (`ctx_0fddce5cc04a`) blank too; sent backup `msg_300f8910911f`. Every start this phase (C1b, D, E1, E2) has needed the backup.
+- 25 Nov: E2 survey (`msg_6fe2fb787ed7`) approved with changes (`msg_1eeab90df1e8`).
+  - **Plan.** The engine owns detection state. A mismatch partway through a run invalidates the timings, pairs and predictions of earlier sentences. A disqualified run cannot feed provisional history to the next run.
+  - **Bug it found.** An undeclared assessment could anchor a Progress trend (`app.ts:1267`); fixing it is approved.
+  - **Copy changed.** Old qwerty:false records are mostly QWERTY typists who never found the toggle, so the copy says "didn't count ... which TypeForge detects as you type" and never "wasn't on a physical QWERTY keyboard".
+  - **Scope added:** `style.css` and `DESIGN.md`.
+  - **Tooling note.** The first reply failed because PowerShell 5.1 splits a native argument at embedded double quotes. Use `--body-file` for any message that contains quotes.
