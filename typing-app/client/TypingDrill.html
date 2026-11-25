@@ -7,7 +7,7 @@
   <script>
     const source = new URLSearchParams(location.search);
     const target = new URLSearchParams({mode: 'practice'});
-    for (const key of ['duration', 'qwerty', 'practice', 'pair']) {
+    for (const key of ['duration', 'practice', 'pair']) {
       const value = source.get(key);
       if (value !== null) target.set(key, value);
     }

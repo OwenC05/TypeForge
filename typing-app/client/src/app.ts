@@ -1,12 +1,11 @@
 import './style.css';
 import '@ui-sdk/web/segmented-control';
-import '@ui-sdk/web/switch';
 import '@ui-sdk/web/collapsible';
-import type { UiChangeEvent, UiCollapsibleElement, UiSegmentedControlElement, UiSelectElement, UiSwitchElement } from '@ui-sdk/web';
+import type { UiChangeEvent, UiCollapsibleElement, UiSegmentedControlElement, UiSelectElement } from '@ui-sdk/web';
 import { CORPUS_VERSION, selectPrompts } from './corpus.ts';
 import { assessmentPrompts, manualPairs, selectAssessmentPrompts, selectPairPrompts } from './corpus-v2.ts';
 import { TypingEngine, type SessionResult, type SentenceSummary, SUPPORTED_DURATIONS, type DurationMs } from './engine.ts';
-import { getResult, getSavedSource, listSavedSources, deleteResult, listResultsPage, getStorageDiagnostics,
+import { getResult, getSavedSource, latestSavedSource, listSavedSources, deleteResult, listResultsPage, getStorageDiagnostics,
   saveSource, subscribeStorageInvalidation, type Persistence } from './storage.ts';
 import { isFiniteSource, type SavedSource, type FinitePracticeResult } from './finite-practice-result.ts';
 import { FIT_MIN_SENTENCES, readCoach, type CoachReadout } from './coach.ts';
@@ -20,7 +19,7 @@ import { selectHistory, buildHistory, appendHistory, resolveRetest, compatible, 
 const generated = import.meta.glob(['./generated/model.json', './generated/benchmark.json'], { eager: true, import: 'default' });
 let artifact: ModelArtifact | null = null;
 try { artifact = parseModelArtifact(generated['./generated/model.json']); } catch { /* honest no-model state */ }
-const settings = (qwerty: boolean, durationMs: DurationMs = 60000): SessionResult['settings'] => ({durationMs, inputMode: 'flow-v1', language: 'en', qwerty, corpusVersion: CORPUS_VERSION});
+const settings = (durationMs: DurationMs): SessionResult['settings'] => ({durationMs, inputMode: 'flow-v1', language: 'en', qwerty: true, corpusVersion: CORPUS_VERSION});
 function typingHelp(prompt: string, value: string): string {
   const instructions = 'Space advances words; Backspace corrects the current passage. Enter does not advance. Completed passages cannot be edited.';
   for (let index = 0; index < value.length; index++) {
@@ -35,11 +34,6 @@ function parseDuration(value: string | null, inherited: DurationMs = 60000): {du
   const supported = SUPPORTED_DURATIONS.find(duration => String(duration / 1000) === value);
   return supported ? {durationMs: supported, reason: ''} : {durationMs: 60000, reason: 'Unsupported duration. Using 60 seconds.'};
 }
-function parseQwerty(value: string | null, inherited = false): {qwerty: boolean; reason: string} {
-  if (value === null) return {qwerty: inherited, reason: ''};
-  if (value === '1' || value === '0') return {qwerty: value === '1', reason: ''};
-  return {qwerty: false, reason: 'Unsupported keyboard declaration. Using an undeclared keyboard.'};
-}
 type PracticeKind = 'general' | 'recommended' | 'manual';
 function parsePracticeChoice(kind: string | null, pair: string | null, pairs: readonly string[]): {kind: PracticeKind; pair?: string; reason: string} {
   if (kind === 'manual') {
@@ -53,7 +47,6 @@ async function calibration(actualSettings: SessionResult['settings']) {
   let sentences: SentenceSummary[] = [];
   let cursor: {completedAt: string; id: string} | null = null;
   const diagnostics: string[] = [];
-  if (!actualSettings.qwerty) return {sentences, diagnostics};
   for (;;) {
     let batch: SessionResult[];
     try { batch = await listResultsPage(cursor); }
@@ -125,8 +118,8 @@ type PhysicalKey = { key: string; time: number; repeat: boolean; start: number; 
 // Native selection ranges disambiguate repeated letters and replacing equal text.
 function reconstructEdit(before: PendingEdit, value: string) {
   const { value: old, start, end, type, data } = before;
-  if (type === 'insertText' && data !== null && old.slice(0, start) + data + old.slice(end) === value) {
-    return { start, end, text: data, tracked: data.length === 1 };
+  if (type.startsWith('insert') && data !== null && old.slice(0, start) + data + old.slice(end) === value) {
+    return { start, end, text: data, tracked: type === 'insertText' && data.length === 1 };
   }
   if (type.startsWith('delete')) {
     let from = start;
@@ -144,7 +137,8 @@ function reconstructEdit(before: PendingEdit, value: string) {
   while (from < old.length && from < value.length && old[from] === value[from]) from++;
   let tail = 0;
   while (tail < old.length - from && tail < value.length - from && old[old.length - 1 - tail] === value[value.length - 1 - tail]) tail++;
-  return { start: from, end: old.length - tail, text: value.slice(from, value.length - tail), tracked: false };
+  return { start: from, end: old.length - tail, text: value.slice(from, value.length - tail), tracked: false,
+    inputData: type.startsWith('insert') ? data : null };
 }
 
 const esc = (text: string) => text.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
@@ -153,6 +147,16 @@ const ended = (state: string) => state === 'completed' || state === 'aborted' ||
 const speedWpm = (speed: number) => Math.round(12000 / Math.exp(speed));
 const gapPercent = (gap: number) => Math.round(100 * Math.expm1(gap)) || 'less than 1';
 const speedNote = 'The model learned from typing at about 32 to 150 WPM. At this speed it extrapolates. The fit check decides whether those expectations hold.';
+
+const keyboardTimingLine = 'Timing predictions need a physical QWERTY keyboard.';
+const keyboardSuggestedLine = "Your last run didn't count: Suggested needs a physical QWERTY keyboard, which TypeForge detects as you type. This block is general.";
+const keyboardLabLine = "Your last run didn't count: these timings need a physical QWERTY keyboard, which TypeForge detects as you type.";
+const keyboardResultLine = "This run doesn't count toward trends or Suggested, which need a physical QWERTY keyboard. TypeForge detects one as you type.";
+
+async function savedCoachContext(signal?: AbortSignal) {
+  const [coach, latest] = await Promise.all([readCoach(signal).catch(() => null), latestSavedSource().catch(() => undefined)]);
+  return { coach, latestNonQwerty: latest?.settings.qwerty === false };
+}
 
 type StageOptions = { home?: boolean };
 
@@ -169,20 +173,20 @@ async function practice(requested: URLSearchParams = new URLSearchParams(locatio
     try { origin = await getResult(originId) ?? null; }
     catch { origin = null; } // Unreadable evidence cannot establish a fresh comparison.
   }
-  const parsedQwerty = parseQwerty(params.get('qwerty'), origin?.settings.qwerty);
-  const declaredQwerty = parsedQwerty.qwerty;
   const parsedDuration = parseDuration(params.get('duration'), origin?.settings.durationMs);
   let durationMs = parsedDuration.durationMs;
   if (params.has('retest')) {
-    const resolved = resolveRetest(origin, settings(declaredQwerty, durationMs), assessmentPrompts);
+    const resolved = resolveRetest(origin, settings(durationMs), assessmentPrompts);
     if (resolved.kind === 'retest') { excluded = resolved.excludedPromptIds; sourceAssessmentId = resolved.sourceAssessmentId; }
     else lineageMessage = `New assessment: ${resolved.reason}`;
-  } else if (mode === 'practice' && origin?.mode === 'assessment' && origin.eligibleForProgress && compatible(origin, settings(declaredQwerty, durationMs))) sourceAssessmentId = origin.id;
+  } else if (mode === 'practice' && origin?.mode === 'assessment' && origin.eligibleForProgress && compatible(origin, settings(durationMs))) sourceAssessmentId = origin.id;
   // Optional saved evidence loads after the stage is ready; General practice never waits for it.
   let history: SentenceSummary[] = [];
-  let historyKey = `${declaredQwerty}|${durationMs}`;
+  let historyKey = durationMs;
+  let runHistory: SentenceSummary[] = [];
   let practiceChoice = parsePracticeChoice(params.get('practice'), params.get('pair'), manualPairs);
   let coach: CoachReadout | null = null;
+  let latestNonQwerty = false;
   let suggestedPair: string | null = null;
   const wantsSuggested = () => mode === 'practice' && practiceChoice.kind === 'recommended';
   const choosePrompts = () => {
@@ -214,8 +218,6 @@ async function practice(requested: URLSearchParams = new URLSearchParams(locatio
         <ui-select-content class="pair-list"></ui-select-content>
       </ui-select>
     </div>` : ''}
-    <span class="rail-rule" aria-hidden="true"></span>
-    <ui-switch id="qwerty" class="key key-toggle" aria-label="Physical QWERTY keyboard" ${declaredQwerty ? 'default-checked' : ''}><span aria-hidden="true">qwerty</span><ui-switch-thumb></ui-switch-thumb></ui-switch>
   </section>
   <p id="settings-status" class="sr-only"></p>
   <p id="today-summary" class="micro today"></p>
@@ -245,7 +247,7 @@ async function practice(requested: URLSearchParams = new URLSearchParams(locatio
       </div>
     </div>
     <div class="slot-row">
-      <div class="slot" id="slot" role="status" aria-live="polite"><div class="carried" id="carried" hidden></div><p id="exercise-warning" class="slot-text"></p></div>
+      <div class="slot" id="slot" role="status" aria-live="polite"><div class="carried" id="carried" hidden></div><p id="layout-status" class="slot-text" hidden>${keyboardTimingLine}</p><p id="exercise-warning" class="slot-text"></p></div>
       <button class="key" id="restart" type="button">restart</button>
     </div>
     <p class="foot-hints"><kbd>space</kbd> next<span class="wide-only"> passage</span> · <kbd>backspace</kbd> fix<span class="wide-only"> · <kbd>tab</kbd> <kbd>enter</kbd> restart</span></p>
@@ -253,13 +255,13 @@ async function practice(requested: URLSearchParams = new URLSearchParams(locatio
     <div id="completion" class="completion" hidden></div>
   </section>
   </div>`, {stage: true});
-  const makeEngine = (qwerty: boolean) => new TypingEngine({
-    id: crypto.randomUUID(), prompts, mode, durationMs, inputMode: 'flow-v1', corpusVersion: CORPUS_VERSION, qwerty,
+  const makeEngine = () => new TypingEngine({
+    id: crypto.randomUUID(), prompts, mode, durationMs, inputMode: 'flow-v1', corpusVersion: CORPUS_VERSION,
     ...(mode === 'practice' && practiceChoice.kind === 'manual' ? { manualDrill: { pair: practiceChoice.pair!, source: 'manual' as const } } : {}),
     ...(suggestedPair ? { practiceFocus: { source: 'model' as const, pair: suggestedPair } } : {}),
     ...(sourceAssessmentId ? { sourceAssessmentId } : {}),
   });
-  let engine = makeEngine(declaredQwerty);
+  let engine = makeEngine();
   let prepAbort: AbortController | null = null;
   let coachFresh = false;
   let coachMessage = '';
@@ -273,12 +275,12 @@ async function practice(requested: URLSearchParams = new URLSearchParams(locatio
     const snapshot = engine.snapshot(now);
     const earlier = prepared.get(engine);
     const preparation = earlier?.sentenceIndex === snapshot.sentenceIndex ? earlier.preparation
-      : qwerty.checked ? predictSentence(snapshot.prompt.text, buildHistory(history), artifact) : null;
+      : engine.keyboardLayout !== 'unsupported' ? predictSentence(snapshot.prompt.text, buildHistory([...history, ...runHistory]), artifact) : null;
     if (earlier?.sentenceIndex !== snapshot.sentenceIndex) {
       if (preparation?.predictions) engine.setSentencePredictions(snapshot.sentenceIndex, preparation.predictions);
       prepared.set(engine, {sentenceIndex: snapshot.sentenceIndex, preparation});
     }
-    $('#prediction-state').textContent = !qwerty.checked ? 'Timing predictions require a declared physical QWERTY keyboard.' : preparation?.status === 'candidate-and-baseline' ? 'Experimental model + historical baseline · predictions frozen before each sentence.' : `${preparation?.status === 'baseline-only' ? 'Historical baseline only' : 'Predictions unavailable'}: ${preparation?.reason ?? 'No supported observations yet.'}`;
+    $('#prediction-state').textContent = engine.keyboardLayout === 'unsupported' ? keyboardTimingLine : preparation?.status === 'candidate-and-baseline' ? 'Experimental model + historical baseline · predictions frozen before each sentence.' : `${preparation?.status === 'baseline-only' ? 'Historical baseline only' : 'Predictions unavailable'}: ${preparation?.reason ?? 'No supported observations yet.'}`;
     $('#focus-state').textContent = [lineageMessage, practiceChoice.reason, mode === 'practice' && practiceChoice.kind === 'manual' ? `You chose the pair ${practiceChoice.pair}. Every sentence in this block contains it.` : mode === 'assessment' ? 'Keep typing; a space after the last word brings the next passage.' : ''].filter(Boolean).join(' ');
     // Observed facts only: the current choice, never an invented target.
     const label = `${frozen?.label ?? blockIdentity()} · ${durationMs / 1000} s`;
@@ -290,7 +292,6 @@ async function practice(requested: URLSearchParams = new URLSearchParams(locatio
     stage.dataset.promptIds = prompts.map(prompt => prompt.id).join(' ');
   }
   const input = $<HTMLTextAreaElement>('#typing-input');
-  const qwerty = $<UiSwitchElement>('#qwerty');
   const duration = $<UiSegmentedControlElement>('#duration');
   const practiceKind = mode === 'practice' ? $<UiSegmentedControlElement>('#practice-kind') : null;
   const manualPair = mode === 'practice' ? $<UiSelectElement>('#manual-pair') : null;
@@ -430,6 +431,12 @@ async function practice(requested: URLSearchParams = new URLSearchParams(locatio
   }
   function paint(now = performance.now()) {
     const snapshot = engine.tick(now);
+    const layoutStatus = $('#layout-status');
+    const hideLayout = engine.keyboardLayout !== 'unsupported' || ended(snapshot.state);
+    if (layoutStatus.hidden !== hideLayout) {
+      layoutStatus.hidden = hideLayout;
+      if (!hideLayout) $('#prediction-state').textContent = keyboardTimingLine;
+    }
     const remaining = String(Math.ceil(snapshot.remainingMs / 1000));
     if ($('#remaining').textContent !== remaining) $('#remaining').textContent = remaining;
     const start = input.selectionStart ?? snapshot.value.length;
@@ -529,7 +536,7 @@ async function practice(requested: URLSearchParams = new URLSearchParams(locatio
     if (pair === suggestedPair) return;
     suggestedPair = pair;
     prompts = choosePrompts();
-    engine = makeEngine(qwerty.checked);
+    engine = makeEngine();
     lastPromptKey = ''; previousPromptText = ''; previousResponse = '';
     prepare(); paint(); startTimer(); loadEvidence();
   }
@@ -537,13 +544,13 @@ async function practice(requested: URLSearchParams = new URLSearchParams(locatio
     if (!wantsSuggested()) { $('#coach-why').replaceChildren(); return; }
     const focus = coach?.focus;
     let reason = coachMessage;
-    if (!qwerty.checked) reason = 'Suggested needs a physical QWERTY keyboard. This block is general.';
-    else if (!reason && coach) {
+    if (!reason && coach) {
       if (coach.fit.stopped) reason = 'The model’s expectations don’t fit your recent typing.';
+      else if (!coach.hasEvidence && latestNonQwerty) reason = keyboardSuggestedLine;
       else if (focus) reason = `Your <strong>${focus.pair}</strong> is about ${gapPercent(focus.gap)}% slower than expected at your speed, from ${focus.count} timings.`;
       else reason = coach.hasEvidence ? 'Your saved timings don’t show a clear pair yet.' : 'No saved timings yet, so this block is general.';
     }
-    $('#coach-why').innerHTML = `<p>${reason}</p>${qwerty.checked && coach?.outside ? `<p>${speedNote}</p>` : ''}<p><a href="./lab.html">See your timings in the Lab</a></p>`;
+    $('#coach-why').innerHTML = `<p>${reason}</p>${coach?.outside ? `<p>${speedNote}</p>` : ''}<p><a href="./lab.html">See your timings in the Lab</a></p>`;
     if (!finished && engine.state === 'idle' && slotLevel <= 1) {
       warning('', 1);
       $('#exercise-warning').innerHTML = reason;
@@ -551,7 +558,7 @@ async function practice(requested: URLSearchParams = new URLSearchParams(locatio
   }
   async function refreshSuggestion(waitForSelection = false) {
     prepAbort?.abort();
-    if (!wantsSuggested() || !qwerty.checked || fallbackForBlock || finished || restarting || engine.state !== 'idle') {
+    if (!wantsSuggested() || fallbackForBlock || finished || restarting || engine.state !== 'idle') {
       showCoach();
       return;
     }
@@ -561,10 +568,11 @@ async function practice(requested: URLSearchParams = new URLSearchParams(locatio
     coachMessage = 'Checking your saved timings…';
     if (waitForSelection) input.disabled = true;
     showCoach();
-    let next: CoachReadout | null = null;
-    try { next = await readCoach(controller.signal); } catch { /* A failed read leaves General available. */ }
+    const context = await savedCoachContext(controller.signal);
+    const next = context.coach;
     if (controller.signal.aborted || disposed || finished || engine.state !== 'idle') return;
     coach = next;
+    latestNonQwerty = context.latestNonQwerty;
     coachFresh = true;
     coachMessage = next ? '' : 'Saved timings are unavailable, so this block is general.';
     installPair(next?.focus?.pair ?? null);
@@ -599,11 +607,11 @@ async function practice(requested: URLSearchParams = new URLSearchParams(locatio
     return `${key(primary, 'key key-primary', true)}${secondary ? key(secondary, 'key', false) : ''}${note ? `<span class="action-note">${esc(note)}</span>` : ''}`;
   }
   function paintResultActions(source: SessionResult) {
-    const query = `duration=${durationMs / 1000}&qwerty=${qwerty.checked ? '1' : '0'}`;
+    const query = `duration=${durationMs / 1000}`;
     if (mode === 'assessment') {
-      const retest = resolveRetest(source, source.settings, assessmentPrompts);
+      const retest = resolveRetest(source, settings(source.settings.durationMs), assessmentPrompts);
       const fresh = retest.kind === 'retest';
-      $('#result-actions').innerHTML = actionKeys({ id: 'practice-next', label: 'practise', href: `./index.html?mode=practice&${query}${source.eligibleForProgress ? `&from=${source.id}` : ''}` },
+      $('#result-actions').innerHTML = actionKeys({ id: 'practice-next', label: 'practise', href: `./index.html?mode=practice&${query}${source.eligibleForProgress && source.settings.qwerty ? `&from=${source.id}` : ''}` },
         { id: 'retest-next', label: fresh ? 'fresh retest' : 'new assessment', href: `./practice.html?${fresh ? `retest=${source.id}&` : ''}${query}` });
     } else {
       $('#result-actions').innerHTML = actionKeys({ id: 'again', label: 'again' }, null, 'same settings, new sentences');
@@ -685,6 +693,7 @@ async function practice(requested: URLSearchParams = new URLSearchParams(locatio
   input.addEventListener('keydown', (event) => {
     if (restarting || disposed) { event.preventDefault(); return; }
     const now = performance.now();
+    if (!composing) engine.keydown(event, now);
     const snapshot = paint(now);
     if (ended(snapshot.state)) {
       // Keep native navigation, selection and copying available. beforeinput and
@@ -699,7 +708,7 @@ async function practice(requested: URLSearchParams = new URLSearchParams(locatio
       warning('Enter does not advance. Use Space after the last word; Backspace corrects this passage.');
       paint(now);
     } else {
-      key = event.key.length === 1 && !event.ctrlKey && !event.metaKey && !event.altKey
+      key = !composing && !event.isComposing && event.key.length === 1 && !event.ctrlKey && !event.metaKey && !event.altKey
         ? { key: event.key, time: now, repeat: event.repeat, start: input.selectionStart ?? 0, end: input.selectionEnd ?? 0 } : null;
     }
   });
@@ -732,7 +741,7 @@ async function practice(requested: URLSearchParams = new URLSearchParams(locatio
       showCoach();
       return;
     }
-    const previous = before ?? { value: snapshot.value, start: key?.start ?? 0, end: key?.end ?? 0, type: key ? 'insertText' : '', data: key?.key ?? null };
+    const previous = before ?? { value: snapshot.value, start: key?.start ?? 0, end: key?.end ?? 0, type: inputEvent.inputType || (key ? 'insertText' : ''), data: inputEvent.data ?? key?.key ?? null };
     const edit = reconstructEdit(previous, input.value);
     const matchedKey = key && edit.text === key.key && edit.text.length === 1;
     const starting = snapshot.state === 'idle';
@@ -745,7 +754,7 @@ async function practice(requested: URLSearchParams = new URLSearchParams(locatio
       const submitted = engine.submittedSummaries.at(-1);
       previousPromptText = submitted?.promptText ?? snapshot.prompt.text;
       previousResponse = submitted?.response ?? snapshot.value;
-      if (mode === 'assessment' && submitted?.eligible) history = appendHistory(history, submitted);
+      if (mode === 'assessment' && submitted?.eligible) runHistory = appendHistory(runHistory, submitted);
       prepare(now);
     }
     if (input.value !== acceptedValue) input.value = acceptedValue;
@@ -838,19 +847,17 @@ async function practice(requested: URLSearchParams = new URLSearchParams(locatio
     if (!manualPair.hidden) void loadPairs();
   }
   duration.addEventListener('valuechange', guard('duration', value => SUPPORTED_DURATIONS.some(supported => String(supported / 1000) === value)));
-  qwerty.addEventListener('checkedchange', guard('qwerty', value => typeof value === 'boolean'));
   practiceKind?.addEventListener('valuechange', guard('practice', value => value === 'general' || value === 'manual' || value === 'recommended'));
   const changeSettings = () => {
     if (disposed || engine.state === 'running') return;
     if (restarting) { settingsPending = true; return; }
     durationMs = parseDuration(String(duration.value)).durationMs;
-    if (sourceAssessmentId && origin && !compatibleSettings(origin.settings, settings(qwerty.checked, durationMs))) {
-      sourceAssessmentId = undefined; excluded = []; lineageMessage = 'New assessment: duration or keyboard declaration differs from the origin.';
+    if (sourceAssessmentId && origin && !compatibleSettings(origin.settings, settings(durationMs))) {
+      sourceAssessmentId = undefined; excluded = []; lineageMessage = 'The duration differs from the original assessment.';
     }
     const url = new URL(location.href);
     url.searchParams.set('duration', String(durationMs / 1000));
-    url.searchParams.set('qwerty', qwerty.checked ? '1' : '0');
-    params.set('qwerty', qwerty.checked ? '1' : '0');
+    url.searchParams.delete('qwerty');
     params.set('duration', String(durationMs / 1000));
     const kind = (practiceKind?.value ?? 'general') as PracticeKind;
     if (practiceKind && manualPair) {
@@ -860,7 +867,7 @@ async function practice(requested: URLSearchParams = new URLSearchParams(locatio
       else { params.delete('pair'); url.searchParams.delete('pair'); }
     }
     // A deliberate choice is remembered locally; `/` keeps its clean URL.
-    savePreferences(mode, {durationSeconds: durationMs / 1000, qwerty: qwerty.checked, ...(practiceKind ? {kind} : {}), ...(kind === 'manual' && manualPair ? {pair: pairValue()} : {})});
+    savePreferences(mode, {durationSeconds: durationMs / 1000, ...(practiceKind ? {kind} : {}), ...(kind === 'manual' && manualPair ? {pair: pairValue()} : {})});
     if (!options.home) window.history.replaceState(null, '', url);
     repeatRequested = finished;
     void $('#restart').onclick?.call(stage, new PointerEvent('click'));
@@ -886,13 +893,13 @@ async function practice(requested: URLSearchParams = new URLSearchParams(locatio
       if (disposed || generation !== restartGeneration) return;
       origin = refreshedOrigin;
       if (params.has('retest')) {
-        const resolved = resolveRetest(origin, settings(qwerty.checked, durationMs), assessmentPrompts);
+        const resolved = resolveRetest(origin, settings(durationMs), assessmentPrompts);
         sourceAssessmentId = resolved.kind === 'retest' ? resolved.sourceAssessmentId : undefined;
         excluded = resolved.kind === 'retest' ? resolved.excludedPromptIds : [];
         lineageMessage = resolved.kind === 'retest' ? '' : `New assessment: ${resolved.reason}`;
         $('#exercise-intro').textContent = `English · lowercase · ${resolved.kind === 'retest' ? 'fresh assessment passages' : 'short sentences'}`;
       } else if (mode === 'practice') {
-        sourceAssessmentId = origin?.mode === 'assessment' && origin.eligibleForProgress && compatible(origin, settings(qwerty.checked, durationMs)) ? origin.id : undefined;
+        sourceAssessmentId = origin?.mode === 'assessment' && origin.eligibleForProgress && compatible(origin, settings(durationMs)) ? origin.id : undefined;
         lineageMessage = sourceAssessmentId ? '' : 'Practice origin is unavailable or incompatible; a later assessment will start fresh.';
       }
     }
@@ -901,9 +908,11 @@ async function practice(requested: URLSearchParams = new URLSearchParams(locatio
       practiceKind.value = practiceChoice.kind;
       showPair(practiceChoice.kind === 'manual', practiceChoice.pair);
     }
-    if (`${qwerty.checked}|${durationMs}` !== historyKey) { history = []; historyKey = `${qwerty.checked}|${durationMs}`; }
+    if (historyKey !== durationMs) { history = []; historyKey = durationMs; }
+    else if (engine.keyboardLayout === 'qwerty' && runHistory.length) history = [...history, ...runHistory].slice(-10);
+    runHistory = [];
     prompts = choosePrompts();
-    engine = makeEngine(qwerty.checked);
+    engine = makeEngine();
     input.value = '';
     previousPromptText = '';
     previousResponse = '';
@@ -930,19 +939,17 @@ async function practice(requested: URLSearchParams = new URLSearchParams(locatio
   // Saved timing history arrives after the stage is ready. It may refine predictions, never the
   // prompts or predictions the person has already seen; a failure leaves practice untouched.
   function loadEvidence() {
-    if (!qwerty.checked) return;
     const evidenceGeneration = restartGeneration;
     const evidenceEngine = engine;
-    void calibration(settings(qwerty.checked, durationMs)).then(loaded => {
+    void calibration(settings(durationMs)).then(loaded => {
       if (disposed || restarting || evidenceGeneration !== restartGeneration || engine !== evidenceEngine) return;
       storageNotice(loaded.diagnostics);
-      const fresh = engine.state === 'idle' && !engine.snapshot(performance.now()).value && engine.submittedSummaries.length === 0;
-      history = fresh ? loaded.sentences : loaded.sentences.reduce((merged, sentence) => appendHistory(merged, sentence), [] as SentenceSummary[]).concat(history).slice(-10);
+      history = loaded.sentences;
       prepare();
     }).catch(() => {
       // Optional evidence only: General practice is unaffected; a quiet note in Why?, never a banner.
       if (disposed || restarting || evidenceGeneration !== restartGeneration || engine !== evidenceEngine) return;
-      $('#prediction-state').textContent = 'Saved timing history could not be read; predictions are unavailable and practice is unaffected.';
+      $('#prediction-state').textContent = engine.keyboardLayout === 'unsupported' ? keyboardTimingLine : 'Saved timing history could not be read; predictions are unavailable and practice is unaffected.';
     });
   }
   prepare();
@@ -953,8 +960,7 @@ async function practice(requested: URLSearchParams = new URLSearchParams(locatio
   // General is ready immediately. Suggested waits for its initial choice.
   loadEvidence();
   void refreshSuggestion(true);
-  const configurationWarning = [parsedDuration.reason, parsedQwerty.reason].filter(Boolean).join(' ');
-  if (configurationWarning) warning(configurationWarning);
+  if (parsedDuration.reason) warning(parsedDuration.reason);
 }
 
 // Committed passages keep static positional error marks; they are rendered once per commit.
@@ -1007,7 +1013,7 @@ function resultPanel(source: SessionResult, identity: { label: string }) {
   const label = `${identity.label} · ${seconds} s · complete`;
   const figures = `<dl class="result-figures"><div><dt>wpm</dt><dd>${format(source.metrics.wpm)}</dd></div><div><dt>accuracy</dt><dd>${accuracy(source.metrics.accuracy)}</dd></div></dl>`;
   const timedFlag = flagged ? `<p class="result-flag">${source.metrics.accuracy === null ? 'Excluded from progress: Undo or an unsupported edit was used, so accuracy is unavailable.' : flaggedLine}</p>` : '';
-  const body = `${figures}<p class="result-observation">${observedTakeaway(source)}</p>${timedFlag}`;
+  const body = `${figures}<p class="result-observation">${observedTakeaway(source)}</p>${source.settings.qwerty ? '' : `<p class="result-flag">${keyboardResultLine}</p>`}${timedFlag}`;
   return `<h2 class="micro result-label">${esc(label)}</h2>
     ${body}
     <div class="result-actions" id="result-actions"></div>
@@ -1107,9 +1113,10 @@ async function results() {
     try { origin = await getResult(originId) ?? null; }
     catch { /* Optional origin cannot prevent exporting the valid current result. */ }
   }
-  const retest = resolveRetest(origin ?? null, settings(result.settings.qwerty, result.settings.durationMs), assessmentPrompts);
+  const retest = resolveRetest(origin ?? null, settings(result.settings.durationMs), assessmentPrompts);
   shell(`<div class="page-heading"><div><p class="eyebrow">${result.settings.durationMs / 1000} seconds, well spent</p><h1>A clearer picture of your typing.</h1><p class="small" id="result-date"></p></div><span class="tag">${result.mode === 'assessment' ? 'ASSESSMENT' : result.manualDrill ? `MANUAL PAIR ${result.manualDrill.pair}` : result.practiceFocus?.source === 'model' ? `SUGGESTED PAIR ${result.practiceFocus.pair}` : result.practiceFocus ? 'RECOMMENDED PRACTICE' : 'PRACTICE'}</span></div>
     ${result.eligibleForProgress ? '' : '<p class="notice">This run includes interrupted or unsupported input. It is saved here and excluded from headline progress.</p>'}
+    ${result.settings.qwerty ? '' : `<p class="notice">${keyboardResultLine}</p>`}
     ${metricCards(result)}
     <section class="panel coach"><p class="eyebrow">Your next session</p><h2 id="coach-title"></h2><p id="coach-explanation" class="small"></p><a class="button" id="next-action" href="./practice.html?mode=practice">Start practice</a></section>
     <p id="origin-comparison" class="small"></p>
@@ -1118,7 +1125,7 @@ async function results() {
     <section class="panel"><h2>What went into this result</h2><ul class="list" id="result-detail"></ul><p class="small">Accuracy includes mistakes you corrected. Deleted characters are reported separately.</p></section></div>
     <div class="two-col"><section class="panel"><h2>First attempts by key</h2><p class="small">Errors at the first entry to each position. Corrections do not add opportunities.</p><ul class="list" id="key-errors"></ul></section>
     <section class="panel"><h2>Observed pair timing</h2><p class="small">Typical intervals from fully correct, unedited sentences. These are observations, not predictions.</p><ul class="list" id="pair-times"></ul></section></div>
-    <div class="actions"><a class="button secondary" id="retest" href="./practice.html">${result.mode === 'assessment' ? 'Retest with fresh passages' : 'Take an assessment'}</a><a class="button secondary" href="./practice.html?mode=practice&practice=${result.manualDrill ? `manual&pair=${encodeURIComponent(result.manualDrill.pair)}` : result.practiceFocus?.source === 'model' ? 'recommended' : 'general'}&duration=${result.settings.durationMs / 1000}&qwerty=${result.settings.qwerty ? '1' : '0'}${originId ? `&from=${encodeURIComponent(originId)}` : ''}">Keep practising</a><button class="button secondary" id="export-result">Export result</button><button class="button secondary danger" id="delete-result">Delete result</button></div>
+    <div class="actions"><a class="button secondary" id="retest" href="./practice.html">${result.mode === 'assessment' ? 'Retest with fresh passages' : 'Take an assessment'}</a><a class="button secondary" href="./practice.html?mode=practice&practice=${result.manualDrill ? `manual&pair=${encodeURIComponent(result.manualDrill.pair)}` : result.practiceFocus?.source === 'model' ? 'recommended' : 'general'}&duration=${result.settings.durationMs / 1000}${originId ? `&from=${encodeURIComponent(originId)}` : ''}">Keep practising</a><button class="button secondary" id="export-result">Export result</button><button class="button secondary danger" id="delete-result">Delete result</button></div>
     <p id="result-status" class="status" role="status"></p>
     <details><summary>How your scores are calculated</summary><p>WPM is the number of matching characters at their prompt positions, multiplied by 12000 and divided by the selected duration in milliseconds (${result.settings.durationMs} ms). It includes submitted sentences and your final partial response. ${result.settings.inputMode === 'flow-v1' ? 'Flow uses Space to advance; the terminal separator does not count.' : 'This legacy run used Enter to submit; it is not compared with flow runs.'} Accuracy is correct inserted characters divided by all inserted characters; corrections do not erase past mistakes. A timing sample requires a complete, correct first pass, with an interval no longer than five seconds.</p></details>`);
   $('#result-date').textContent = `${date(result.completedAt)} · ${result.settings.durationMs / 1000} seconds · ${result.settings.inputMode === 'flow-v1' ? 'Space flow' : 'Legacy Enter'} · Saved in this browser`;
@@ -1129,16 +1136,16 @@ async function results() {
     $('#coach-title').textContent = 'Keep practising.';
     $('#coach-explanation').textContent = 'General and pair practice work as usual. Suggested compares your saved letter-pair timings with expectations at your speed.';
     next.textContent = 'Start practice';
-    next.href = `./index.html?mode=practice&from=${encodeURIComponent(result.id)}&duration=${result.settings.durationMs / 1000}&qwerty=${result.settings.qwerty ? '1' : '0'}`;
+    next.href = `./index.html?mode=practice&from=${encodeURIComponent(result.id)}&duration=${result.settings.durationMs / 1000}`;
   } else {
     $('#coach-title').textContent = retest.kind === 'retest' ? 'See how you type on fresh passages.' : 'Set a new assessment baseline.';
     $('#coach-explanation').textContent = retest.kind === 'retest' ? 'Your original assessment is saved. Compare with it on fresh passages; practice scores stay separate.' : `Fresh comparison unavailable: ${retest.reason}`;
     next.textContent = retest.kind === 'retest' ? 'Take a fresh retest' : 'Take a new assessment';
-    next.href = retest.kind === 'retest' ? `./practice.html?retest=${encodeURIComponent(retest.sourceAssessmentId)}&duration=${result.settings.durationMs / 1000}&qwerty=${result.settings.qwerty ? '1' : '0'}` : `./practice.html?duration=${result.settings.durationMs / 1000}&qwerty=${result.settings.qwerty ? '1' : '0'}`;
+    next.href = retest.kind === 'retest' ? `./practice.html?retest=${encodeURIComponent(retest.sourceAssessmentId)}&duration=${result.settings.durationMs / 1000}` : `./practice.html?duration=${result.settings.durationMs / 1000}`;
   }
   const retestLink = $<HTMLAnchorElement>('#retest');
   retestLink.textContent = retest.kind === 'retest' ? 'Retest with fresh passages' : 'New assessment';
-  retestLink.href = retest.kind === 'retest' ? `./practice.html?retest=${encodeURIComponent(retest.sourceAssessmentId)}&duration=${result.settings.durationMs / 1000}&qwerty=${result.settings.qwerty ? '1' : '0'}` : `./practice.html?duration=${result.settings.durationMs / 1000}&qwerty=${result.settings.qwerty ? '1' : '0'}`;
+  retestLink.href = retest.kind === 'retest' ? `./practice.html?retest=${encodeURIComponent(retest.sourceAssessmentId)}&duration=${result.settings.durationMs / 1000}` : `./practice.html?duration=${result.settings.durationMs / 1000}`;
   if (result.mode === 'assessment' && result.sourceAssessmentId) {
     let comparisonOrigin: SessionResult | null = null;
     try { comparisonOrigin = await getResult(result.sourceAssessmentId) ?? null; }
@@ -1162,7 +1169,7 @@ function finiteResultPage(result: FinitePracticeResult) {
   shell(`<div class="page-heading"><div><p class="eyebrow">Suggested practice</p><h1 id="finite-title"></h1><p class="small" id="result-date"></p></div><span class="tag">SUGGESTED PRACTICE</span></div>
     ${flagged ? `<p class="notice">${flaggedLine}</p>` : `${metricCards(result)}<p class="small" id="finite-figures"></p>`}
     <section class="panel"><h2>What this block was</h2><p class="small" id="finite-explanation"></p><ul class="list" id="result-detail"></ul></section>
-    <div class="actions"><a class="button secondary" href="./index.html?mode=practice&practice=recommended&duration=30&qwerty=1">Suggested again</a><a class="button secondary" href="./index.html?mode=practice&practice=general">General practice</a><button class="button secondary" id="export-result">Export result</button><button class="button secondary danger" id="delete-result">Delete result</button></div>
+    <div class="actions"><a class="button secondary" href="./index.html?mode=practice&practice=recommended&duration=30">Suggested again</a><a class="button secondary" href="./index.html?mode=practice&practice=general">General practice</a><button class="button secondary" id="export-result">Export result</button><button class="button secondary danger" id="delete-result">Delete result</button></div>
     <p id="result-status" class="status" role="status"></p>`);
   $('#finite-title').textContent = `Suggested practice · ${result.plan.pair}`;
   $('#result-date').textContent = `${date(result.completedAt)} · Saved in this browser · ended early`;
@@ -1249,7 +1256,7 @@ function renderResultDetails(result: SessionResult) {
   if (!$('#key-errors').children.length) addListRow($('#key-errors'), result.metrics.accuracy === null ? 'Key diagnostics are unavailable for this run' : 'No first-attempt key errors recorded', '');
   [...pairs].sort((a, b) => Math.exp(b[1].logSum / b[1].count) - Math.exp(a[1].logSum / a[1].count)).slice(0, 6)
     .forEach(([pair, value]) => addListRow($('#pair-times'), pair, `${format(Math.exp(value.logSum / value.count))} ms · ${value.count} observation${value.count === 1 ? '' : 's'}`, true));
-  if (!$('#pair-times').children.length) addListRow($('#pair-times'), result.settings.qwerty ? 'No eligible timing observations yet' : 'QWERTY keyboard was not declared for this run', '');
+  if (!$('#pair-times').children.length) addListRow($('#pair-times'), result.settings.qwerty ? 'No eligible timing observations yet' : 'No eligible physical QWERTY timings', '');
 }
 
 async function progress() {
@@ -1264,13 +1271,13 @@ async function progress() {
     $('#history-content').innerHTML = `<section class="panel empty"><h2>Everyone starts with one session.</h2><p class="lead">Your completed practice blocks and assessments will appear here.</p><a class="button" href="./index.html">Start practising</a></section>`;
     return;
   }
-  const newest = history.find((result) => result.mode === 'assessment' && result.eligibleForProgress && result.settings.corpusVersion === CORPUS_VERSION);
+  const newest = history.find((result) => result.mode === 'assessment' && result.eligibleForProgress && result.settings.qwerty && result.settings.corpusVersion === CORPUS_VERSION);
   const valid = newest ? history.filter(result => result.mode === 'assessment' && result.eligibleForProgress && compatible(result, newest.settings)) : [];
   const recent = valid.slice(0, 5);
   $('#history-content').innerHTML = `<section class="panel"><h2>Your assessment trend</h2><p id="trend-summary" class="small"></p><div id="trend-chart"></div></section>
     <div class="page-heading" style="margin-top:32px"><h2>Saved sessions</h2><div class="actions"><button id="export-history" class="button secondary">Export history</button><button id="export-sources" class="button secondary">Export all saved sources</button></div></div>
     <div class="panel table-wrap" tabindex="0" aria-label="Saved sessions; scroll horizontally for more columns"><table><caption class="sr-only">Your locally saved typing sessions, newest first</caption><thead><tr><th scope="col">Session</th><th scope="col">Mode</th><th scope="col">Duration / interaction</th><th scope="col">WPM</th><th scope="col">Accuracy</th><th scope="col">Status</th></tr></thead><tbody id="history-rows"></tbody></table></div>`;
-  $('#trend-summary').textContent = recent.length ? `${format(recent.reduce((sum, result) => sum + result.metrics.wpm, 0) / recent.length)} WPM average across your latest ${recent.length} eligible assessment${recent.length === 1 ? '' : 's'}. Best: ${format(Math.max(...valid.map((result) => result.metrics.wpm)))} WPM. Bucket: ${newest!.settings.durationMs / 1000}s · ${newest!.settings.inputMode === 'flow-v1' ? 'Space flow' : 'Legacy Enter'} · ${newest!.settings.qwerty ? 'QWERTY declared' : 'keyboard undeclared'} · ${newest!.settings.language} · ${newest!.settings.corpusVersion}. Only compatible settings are compared. Passage variation affects comparisons.` : 'Complete an uninterrupted assessment to start your trend. Practice sessions stay separate.';
+  $('#trend-summary').textContent = recent.length ? `${format(recent.reduce((sum, result) => sum + result.metrics.wpm, 0) / recent.length)} WPM average across your latest ${recent.length} eligible assessment${recent.length === 1 ? '' : 's'}. Best: ${format(Math.max(...valid.map((result) => result.metrics.wpm)))} WPM. Bucket: ${newest!.settings.durationMs / 1000}s · ${newest!.settings.inputMode === 'flow-v1' ? 'Space flow' : 'Legacy Enter'} · Physical QWERTY · ${newest!.settings.language} · ${newest!.settings.corpusVersion}. Only compatible settings are compared. Passage variation affects comparisons.` : 'Complete an uninterrupted assessment to start your trend. Practice sessions stay separate.';
   if (recent.length > 1) drawChart([...recent].reverse().map((result, index) => ({ x: index, y: result.metrics.wpm })), $('#trend-chart'), recent.length - 1);
   for (const result of rows) {
     const row = document.createElement('tr');
@@ -1303,7 +1310,10 @@ async function progress() {
 async function renderCoachReadout() {
   const target = $('#coach-readout');
   try {
-    const { speed, outside, fit, gaps } = await readCoach();
+    const { coach, latestNonQwerty } = await savedCoachContext();
+    $('#last-keyboard').hidden = !latestNonQwerty;
+    if (!coach) { target.textContent = 'Saved typings or the coach model could not be read.'; return; }
+    const { speed, outside, fit, gaps } = coach;
     const speedText = speed === null ? 'No saved letter-pair timings yet.' :
       `<strong>${speedWpm(speed)} WPM</strong> · ${outside ? 'outside the training range. ' + speedNote : 'inside the training range of about 32 to 150 WPM.'}`;
     let fitText = fit.coverage === null ? 'No pair checks yet across 0 sentences' :
@@ -1320,6 +1330,7 @@ function lab() {
   shell(`<div class="page-heading"><div><p class="eyebrow">Under the surface</p><h1>Machine learning. Open to inspection.</h1><p class="lead">How TypeForge estimates letter-pair timings on physical QWERTY keyboards.</p></div><span class="tag">EXPERIMENTAL · LOCAL INFERENCE</span></div>
     <section class="panel" aria-labelledby="coach-heading"><h2 id="coach-heading">Your typing</h2>
       <p class="small">What Suggested reads from your saved assessments and General practice.</p>
+      <p id="last-keyboard" class="small" hidden>${keyboardLabLine}</p>
       <div id="coach-readout" aria-live="polite">Reading saved timings…</div></section>
     <div id="lab-report"></div>
     <section class="panel evidence"><h2>A small, inspectable architecture</h2><ol class="architecture"><li>Public data → bounded acquisition, checksums and exclusion audit</li><li>Python → participant/text holdouts, chronological history and baseline comparison</li><li>Versioned JSON → linear model evaluated locally in TypeScript</li><li>Native typing → frozen predictions, later observations, local IndexedDB results</li></ol><p class="small">No inference service. No guest keystrokes uploaded. No accounts or cloud synchronization in this local release.</p></section>

@@ -1,6 +1,6 @@
 # TypeForge
 
-TypeForge opens straight into typing practice. Suggested names a letter pair your saved typing shows is slower than expected at your speed. It runs General practice if the evidence is thin, the model fits your recent typing poorly, or you haven’t declared a physical QWERTY keyboard. Your history and predictions stay in this browser. **[Try the live demo](https://typeforge-alpha.vercel.app)**
+TypeForge opens straight into typing practice. Suggested names a letter pair your saved typing shows is slower than expected at your speed. Suggested uses automatically detected physical QWERTY typing and runs General practice if the evidence is thin or the model fits your recent typing poorly. Your history and predictions stay in this browser. **[Try the live demo](https://typeforge-alpha.vercel.app)**
 
 <a href="docs/screenshots/practice-desktop.png"><img src="docs/screenshots/practice-desktop.png" width="320" alt="General practice mid-run, with completed words and the next letters to type"></a> <a href="docs/screenshots/ml-lab-desktop.png"><img src="docs/screenshots/ml-lab-desktop.png" width="320" alt="ML Lab showing a typist’s pair speed, recent fit and largest timing gaps"></a>
 

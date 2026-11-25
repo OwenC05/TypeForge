@@ -67,7 +67,7 @@ try {
     act: (ref, action, args = []) => page.evaluate(({ ref, action, args }) => window.sdkProof.agent.act({ steps: [{ ref, action, args }] }), { ref, action, args }),
     state: () => page.evaluate(() => ({
       duration: String(document.querySelector('#duration').value), kind: String(document.querySelector('#practice-kind').value),
-      pair: customElements.get('ui-select') ? String(document.querySelector('#manual-pair').value) : null, qwerty: document.querySelector('#qwerty').checked,
+      pair: customElements.get('ui-select') ? String(document.querySelector('#manual-pair').value) : null,
       remaining: document.querySelector('#remaining').textContent, label: document.querySelector('#block-identity').textContent,
       run: document.querySelector('#stage').dataset.state, status: document.querySelector('#settings-status').textContent,
       value: document.querySelector('#typing-input').value, editorEvents: window.editorEvents.length, prompts: document.querySelector('#stage').dataset.promptIds,
@@ -81,7 +81,7 @@ try {
   const initial = await agent.snapshot();
   observed.initialSnapshot = initial;
   check(initial.filter(entry => !entry.offPage && entry.component !== 'more').every(entry => entry.label), 'Every agent entry is named');
-  for (const label of ['Duration in seconds', 'Practice', 'Physical QWERTY keyboard']) check(initial.some(entry => entry.label === label), `Snapshot exposes ${label}`);
+  for (const label of ['Duration in seconds', 'Practice']) check(initial.some(entry => entry.label === label), `Snapshot exposes ${label}`);
   check(!initial.some(entry => /textarea|input/.test(entry.component)), 'Native timed editor is not an agent component');
   const durationEntry = initial.find(entry => entry.label === 'Duration in seconds');
   check(durationEntry.items?.map(item => item.value).join() === '15,30,60,120', 'Duration choices are discovered from the rail', durationEntry.items);
@@ -96,8 +96,11 @@ try {
   const kindEntry = (await agent.snapshot()).find(entry => entry.label === 'Practice');
   check(kindEntry.items?.some(item => item.value === 'recommended'), 'Suggested is listed among practice choices');
   const suggested = await agent.act('Practice', 'setValue', ['suggested']);
-  check(!suggested.ok || (await agent.state()).kind === 'general', 'Unavailable Suggested is refused', suggested);
-  check((await agent.state()).kind === 'general', 'Practice kind stays General after refused Suggested');
+  await agent.idle();
+  check(suggested.ok && (await agent.state()).kind === 'recommended', 'Agent can request Suggested before typing', suggested);
+  const reason = page.locator('#exercise-warning').filter({hasText: 'this block is general.'});
+  await reason.waitFor();
+  check((await agent.state()).label.startsWith('General practice'), 'Suggested with no usable timings starts General and explains why', await reason.innerText());
   check((await agent.act('Practice', 'setValue', ['pair'])).ok, 'Agent chooses pair practice');
   await page.waitForFunction(() => customElements.get('ui-select') && !document.querySelector('#manual-pair').hidden);
   await agent.idle();
@@ -108,15 +111,12 @@ try {
   check((await agent.act('Pair', 'setValue', [chosen.label])).ok, `Agent chooses pair ${chosen.value}`);
   await agent.idle();
   let state = await agent.state();
-  check(state.kind === 'manual' && state.pair === chosen.value && state.label.startsWith(`Pair practice · ${chosen.value}`), 'Pair practice block re-prepared with the chosen pair', state);
-  check((await agent.act('Physical QWERTY keyboard', 'setChecked', [true])).ok, 'Agent declares QWERTY');
-  await agent.idle();
-  check((await agent.state()).qwerty === true, 'Real keyboard declaration changed');
+  check(state.kind === 'manual' && state.pair === chosen.value && state.label.replaceAll('\u00a0', ' ').startsWith(`Pair practice · ${chosen.value}`), 'Pair practice block re-prepared with the chosen pair', state);
+  check(!initial.some(entry => entry.label === 'Physical QWERTY keyboard'), 'Keyboard detection needs no settings control');
   const invalid = await agent.act('Duration in seconds', 'setValue', ['999']);
   check(!invalid.ok && (await agent.state()).duration === '15', 'Unsupported agent duration refused', invalid.error);
-  check(!(await agent.act('Physical QWERTY keyboard', 'setChecked', ['yes'])).ok, 'Wrong boolean type refused');
   const remembered = await page.evaluate(() => JSON.parse(localStorage.getItem('typeforge-preferences')));
-  check(remembered.practice.durationSeconds === 15 && remembered.practice.kind === 'manual' && remembered.practice.pair === chosen.value && remembered.practice.qwerty === true, 'Agent choices are remembered like a person’s', remembered);
+  check(remembered.practice.durationSeconds === 15 && remembered.practice.kind === 'manual' && remembered.practice.pair === chosen.value && !Object.hasOwn(remembered.practice, 'qwerty'), 'Agent choices are remembered like a person’s', remembered);
   check(!(await agent.act('typing-input', 'setValue', ['injected'])).ok, 'ID cannot target native editor');
   check(!(await agent.act('Type the passage', 'setValue', ['injected'])).ok, 'Accessible label cannot target native editor');
   state = await agent.state();
@@ -128,9 +128,6 @@ try {
   state = await agent.state();
   check(state.duration === '30' && state.status === 'Keyboard set duration to 30.', 'Arrow key changes duration with keyboard source', state.status);
   check(await page.locator('#duration [data-checked]').evaluate(el => el === document.activeElement), 'Focus stays on the rail after a keyboard change (no theft to the editor)');
-  await page.locator('#qwerty').focus(); await page.keyboard.press('Space'); await agent.idle();
-  state = await agent.state();
-  check(state.qwerty === false && state.status === 'Keyboard set qwerty to false.', 'Space toggles the switch with keyboard source', state.status);
   const pairTrigger = page.locator('#manual-pair ui-select-trigger button');
   await pairTrigger.focus(); await page.keyboard.press('Enter');
   check(await page.locator('#manual-pair ui-select-content').isVisible(), 'Pair list opens from keyboard');
@@ -143,7 +140,7 @@ try {
   state = await agent.state();
   check(state.run === 'running' && state.value === 'a', 'First native insertion starts the block once', state);
   const runningPrompts = state.prompts;
-  for (const [label, action, value] of [['Duration in seconds', 'setValue', '60'], ['Practice', 'setValue', 'general'], ['Pair', 'setValue', pairQuery[0].items[0].label], ['Physical QWERTY keyboard', 'setChecked', true]]) {
+  for (const [label, action, value] of [['Duration in seconds', 'setValue', '60'], ['Practice', 'setValue', 'general'], ['Pair', 'setValue', pairQuery[0].items[0].label]]) {
     const result = await agent.act(label, action, [value]);
     check(!result.ok, `Agent denied during running block: ${label}`, result.error);
   }
@@ -159,7 +156,7 @@ try {
     request.onsuccess = () => { const db = request.result; const all = db.transaction('currentResults').objectStore('currentResults').getAll(); all.onsuccess = () => { db.close(); resolve(all.result); }; all.onerror = () => { db.close(); reject(all.error); }; };
   }));
   check(saved.length === 1 && saved[0].metrics.attemptedCharacters === 1, 'Saved metrics count exactly one native insertion, zero agent keystrokes', saved[0]?.metrics);
-  check(saved[0].settings.durationMs === 30000 && saved[0].metrics.elapsedMs === 30000 && saved[0].manualDrill?.pair === chosen.value, 'Saved duration, elapsed and pair are genuine engine values');
+  check(saved[0].settings.qwerty === true && saved[0].settings.durationMs === 30000 && saved[0].metrics.elapsedMs === 30000 && saved[0].manualDrill?.pair === chosen.value, 'Native typing supplies the saved layout, duration, elapsed time and pair');
 
   // ---- Result: settings unlock; an agent change starts a fresh ready block in place ----
   check((await agent.act('Duration in seconds', 'setValue', ['15'])).ok, 'Agent may change settings from the result');

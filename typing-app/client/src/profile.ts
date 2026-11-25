@@ -47,7 +47,7 @@ export function resolveRetest(
 ): { kind: 'retest'; sourceAssessmentId: string; excludedPromptIds: string[] } |
    { kind: 'new-assessment'; reason: string } {
   if (!origin) return { kind: 'new-assessment', reason: 'The original assessment is unavailable or was deleted.' };
-  if (origin.mode !== 'assessment' || !origin.eligibleForProgress || !compatible(origin, settings)) {
+  if (origin.mode !== 'assessment' || !origin.eligibleForProgress || !settings.qwerty || !compatible(origin, settings)) {
     return { kind: 'new-assessment', reason: 'The original assessment is not eligible or has incompatible settings.' };
   }
   const excludedPromptIds = [...new Set(origin.sentences.map(s => s.promptId))];

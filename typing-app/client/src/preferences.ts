@@ -4,7 +4,7 @@ import { SUPPORTED_DURATIONS } from './engine.ts';
 // database. Reused from prototype B (5e763aa) after review; fieldwise validation is unchanged.
 export const PREFERENCES_KEY = 'typeforge-preferences';
 export type RememberedKind = 'general' | 'recommended' | 'manual';
-export type PreferenceBucket = { durationSeconds?: number; qwerty?: boolean; kind?: RememberedKind; pair?: string };
+export type PreferenceBucket = { durationSeconds?: number; kind?: RememberedKind; pair?: string };
 export type Preferences = { stored: boolean; practice: PreferenceBucket; assessment: PreferenceBucket };
 type KeyValueStore = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
 
@@ -18,7 +18,6 @@ function bucket(value: unknown, practice: boolean): PreferenceBucket {
   const source = value && typeof value === 'object' ? value as Record<string, unknown> : {};
   const valid: PreferenceBucket = {};
   if (SUPPORTED_DURATIONS.some(duration => duration / 1000 === source.durationSeconds)) valid.durationSeconds = source.durationSeconds as number;
-  if (typeof source.qwerty === 'boolean') valid.qwerty = source.qwerty;
   if (practice && (source.kind === 'general' || source.kind === 'recommended' || source.kind === 'manual')) valid.kind = source.kind;
   if (practice && typeof source.pair === 'string' && /^[a-z]{2}$/.test(source.pair)) valid.pair = source.pair;
   return valid;
@@ -41,7 +40,7 @@ export function loadPreferences(store: KeyValueStore | null = browserStore()): P
 
 export function savePreferences(mode: 'practice' | 'assessment', next: PreferenceBucket, store: KeyValueStore | null = browserStore()): boolean {
   const current = loadPreferences(store);
-  const record = {version: 1, practice: mode === 'practice' ? next : current.practice, assessment: mode === 'assessment' ? next : current.assessment};
+  const record = {version: 1, practice: mode === 'practice' ? bucket(next, true) : current.practice, assessment: mode === 'assessment' ? bucket(next, false) : current.assessment};
   try { store?.setItem(PREFERENCES_KEY, JSON.stringify(record)); return Boolean(store); }
   catch { return false; }
 }
@@ -54,13 +53,13 @@ export function clearPreferences(store: KeyValueStore | null = browserStore()) {
 // then the remembered value, then the default. Practice defaults to 30 s; assessment keeps 60 s.
 export function withRemembered(requested: URLSearchParams, mode: 'practice' | 'assessment', preferences: Preferences) {
   const effective = new URLSearchParams(requested);
+  effective.delete('qwerty');
   if (requested.has('from') || requested.has('retest')) return effective;
   const remembered = preferences[mode];
   if (!effective.has('duration')) {
     if (remembered.durationSeconds) effective.set('duration', String(remembered.durationSeconds));
     else if (mode === 'practice') effective.set('duration', String(PRACTICE_DEFAULT_SECONDS));
   }
-  if (!effective.has('qwerty') && remembered.qwerty !== undefined) effective.set('qwerty', remembered.qwerty ? '1' : '0');
   if (mode === 'practice' && !effective.has('practice') && remembered.kind) {
     effective.set('practice', remembered.kind);
     if (remembered.kind === 'manual' && remembered.pair && !effective.has('pair')) effective.set('pair', remembered.pair);
