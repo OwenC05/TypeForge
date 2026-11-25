@@ -5,6 +5,7 @@ import { coachSentences, evaluateCoach, HISTORY_LIMIT, FIT_WINDOW, FIT_MIN_SENTE
 import { foldCoachHistory, laterMeanRange, loadCoachModel, update } from '../src/coach-model.ts';
 import { validateResult } from '../src/storage.ts';
 import type { SessionResult } from '../src/engine.ts';
+import { timedPractice } from './fixtures/timed-practice.ts';
 
 const model = await loadCoachModel();
 interface FitCase {
@@ -54,6 +55,46 @@ test('both generations of Suggested and manual Pair are drills, and current-form
   const s = general.sentences[0]!;
   const bad = { ...s, pairs: { th: { count: 1, sum: 123 } } };
   assert.deepEqual(coachSentences({ ...general, sentences: [s, { ...s, submitted: false }, { ...s, eligible: false }, bad as unknown as typeof s] }).map(sentence => sentence.pairs), [s.pairs]);
+});
+
+const hePrefix = ['003', '019', '048', '013', '078'];
+const thPlan = ['002', '072', '053', '003', '036', '054', '034', '047', '074', '077', '058', '062'];
+
+test('five clean sentences from the PR #1 he plan contribute no evidence', () => {
+  const result = timedPractice(hePrefix);
+  assert.equal(result.sentences.length, 5);
+  assert.ok(result.sentences.every(s => s.eligible && Object.keys(s.pairs).length > 0));
+  assert.deepEqual(coachSentences(result), []);
+});
+
+test('the full th plan is excluded when the timer saves the twelfth sentence unfinished', () => {
+  const result = timedPractice(thPlan, true);
+  assert.equal(result.sentences.length, 12);
+  assert.equal(result.sentences.filter(s => s.eligible).length, 11);
+  assert.equal(result.sentences.at(-1)?.submitted, false);
+  assert.deepEqual(coachSentences(result), []);
+});
+
+test('reordered prompts and a single off-plan prompt preserve all General evidence', () => {
+  for (const prompts of [
+    ['003', '048', '019', '013', '078'],
+    ['003', '019', '048', '014', '078'],
+    [...thPlan, '001'],
+  ]) {
+    const result = timedPractice(prompts);
+    assert.deepEqual(coachSentences(result).map(s => s.pairs), result.sentences.map(s => s.pairs));
+  }
+});
+
+test('a General block that leaves a plan on an unfinished prompt keeps its submitted evidence', () => {
+  const result = timedPractice(['007', '013'], true);
+  assert.deepEqual(coachSentences(result).map(s => s.pairs), [result.sentences[0]!.pairs]);
+});
+
+test('a single le prompt is excluded only in unmarked practice', () => {
+  const result = timedPractice(['041']);
+  assert.deepEqual(coachSentences(result), []);
+  assert.deepEqual(coachSentences({ ...result, mode: 'assessment' }).map(s => s.pairs), [result.sentences[0]!.pairs]);
 });
 
 test('exactly 70% coverage permits suggestions and below 70% stops them', () => {

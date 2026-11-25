@@ -7,18 +7,37 @@ export const FIT_WINDOW = 20;
 export const FIT_MIN_SENTENCES = 8;
 export const FIT_THRESHOLD = 0.70;
 
+// Timed-out Suggested plans from typing-app/client/src/coach-catalogue.json at 9b2a660.
+const LEGACY_SUGGESTED_PLANS = Object.freeze([
+  '003 019 048 013 078 028 001 036 054 002 047 074',
+  '007 012 058 079 042 022 045 032 037 039 054 047',
+  '041 063 075 015 027 028 003 010 026 056 034 007',
+  '002 072 053 003 036 054 034 047 074 077 058 062',
+].map(plan => Object.freeze(plan.split(' ').map(number => `practice-${number}`))));
+
 type Evidence = Pick<SentenceSummary, 'submitted' | 'eligible' | 'pairs'>;
 type Model = Awaited<ReturnType<typeof loadCoachModel>>;
 
-function hasCurrentPairs(sentence: unknown): boolean {
+function hasCurrentPairs(sentence: unknown): sentence is { pairs: SentenceSummary['pairs'] } {
   if (!sentence || typeof sentence !== 'object' || !('pairs' in sentence)) return false;
   const { pairs } = sentence;
   return !!pairs && typeof pairs === 'object' && !Array.isArray(pairs) && Object.entries(pairs).every(([pair, stats]) =>
     /^[a-z]{2}$/.test(pair) && stats && typeof stats === 'object' && Object.keys(stats).length === 2 && Number.isSafeInteger(stats.count) && stats.count > 0 && Number.isFinite(stats.logSum));
 }
 
-export function coachSentences(source: SessionResult): Evidence[] {
+function matchesLegacyPlan(sentences: readonly unknown[]): boolean {
+  return sentences.length > 0 && LEGACY_SUGGESTED_PLANS.some(plan => {
+    if (sentences.length > plan.length) return false;
+    for (const [index, sentence] of sentences.entries()) {
+      if (!sentence || typeof sentence !== 'object' || !('promptId' in sentence) || sentence.promptId !== plan[index]) return false;
+    }
+    return true;
+  });
+}
+
+export function coachSentences(source: SessionResult, savedSentences: readonly unknown[] = source.sentences): Evidence[] {
   if (!source.settings.qwerty || source.qualityFlags.length || source.practiceFocus || source.manualDrill) return [];
+  if (source.mode === 'practice' && !('schemaId' in source) && matchesLegacyPlan(savedSentences)) return [];
   return source.sentences.filter(s => s.eligible && s.submitted && hasCurrentPairs(s))
     .map(({ eligible, submitted, pairs }) => ({ eligible, submitted, pairs }));
 }
@@ -64,15 +83,24 @@ export type CoachReadout = ReturnType<typeof evaluateCoach>;
 export async function readCoach(signal?: AbortSignal): Promise<CoachReadout> {
   const model = await loadCoachModel();
   const newestFirst: Evidence[] = [];
+  const savedOrders = new WeakMap<object, readonly unknown[]>();
+  // The history reader's Array predicate sees the saved order before it drops obsolete timing rows.
+  const keepSentence = (sentence: unknown, _index?: number, saved?: unknown[]) => {
+    if (!hasCurrentPairs(sentence)) return false;
+    if (saved) savedOrders.set(sentence, saved);
+    return true;
+  };
   let checked = 0, prior = 0;
   let cursor: { completedAt: string; id: string } | null = null;
   // Keep enough warm-up for even the oldest of the 20 fit checks. Empty pair maps
   // occupy an evidence sentence but supply no check.
   while (prior < HISTORY_LIMIT) {
     signal?.throwIfAborted();
-    const page = await listResultsPage(cursor, 100, hasCurrentPairs);
+    const page = await listResultsPage(cursor, 100, keepSentence);
     for (const result of page) {
-      for (const sentence of coachSentences(result).reverse()) {
+      const [first] = result.sentences;
+      if (!first) continue;
+      for (const sentence of coachSentences(result, savedOrders.get(first)).reverse()) {
         newestFirst.push(sentence);
         if (checked < FIT_WINDOW) checked += Number(Object.keys(sentence.pairs).length > 0);
         else prior++;

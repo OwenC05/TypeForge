@@ -7,6 +7,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import net from 'node:net';
 import path from 'node:path';
 import { launchBrowser } from './browser-engine.mjs';
+import { timedPractice } from '../fixtures/timed-practice.ts';
 
 assert.ok(process.env.COACH_OUT, 'Set COACH_OUT to the evidence directory');
 const PORT = Number(process.env.BROWSER_PORT ?? 5324);
@@ -194,6 +195,24 @@ async function realFlows() {
   const before = await readout.innerText();
   check('Lab reports extrapolation, fit denominators and personal gaps', 'real', /outside the training range/.test(before) && /80% ranges/.test(before) && /Largest pair gaps/.test(before) && await readout.locator('dd').last().locator('strong').count() === 3);
   await capture(lab, 'lab', 'real');
+  const oldSuggested = timedPractice(['007', '012', '058'], true);
+  assert.equal(oldSuggested.sentences.filter(s => s.eligible && Object.keys(s.pairs).length).length, 2);
+  await lab.evaluate(source => new Promise((resolve, reject) => {
+    const open = indexedDB.open('typeforge');
+    open.onerror = () => reject(open.error);
+    open.onsuccess = () => {
+      const db = open.result;
+      const tx = db.transaction('currentResults', 'readwrite');
+      tx.objectStore('currentResults').add(source);
+      tx.onabort = () => { db.close(); reject(tx.error); };
+      tx.oncomplete = () => { db.close(); resolve(); };
+    };
+  }), oldSuggested);
+  await lab.reload();
+  await readout.waitFor();
+  const afterTimeout = await readout.innerText();
+  check('a saved PR #1 timeout leaves the Lab at three checked General sentences', 'real',
+    /across 3 sentences\b/.test(before) && afterTimeout === before, { before, afterTimeout });
   await lab.close();
   await typeSentences(page, 1, () => 80);
   const suggested = await finishBlock(page, 15000);
@@ -206,7 +225,7 @@ async function realFlows() {
   check('manual result retains its own source', 'real', manual.manualDrill?.source === 'manual' && !manual.practiceFocus && manual.sentences[0].eligible);
   await page.goto(BASE + '/lab.html');
   await page.locator('.coach-readout').waitFor();
-  check('neither drill changes any evidence shown by the Lab', 'real', await page.locator('.coach-readout').innerText() === before);
+  check('neither drill changes any evidence shown by the Lab', 'real', await page.locator('.coach-readout').innerText() === afterTimeout);
   await goto('general', 120);
   await typeSentences(page, 16, (_pair, i) => i % 2 ? 225 : 12);
   await finishBlock(page, 120000);
