@@ -21,7 +21,7 @@ Run `run_0e7c9914d0b7`. Integration branch `feature/daily-practice`, fast-forwar
 | C1a Coach model in browser | task_8623714a5833 | ctx_43b8a35c56d3 | tf-coach-browser | none | merged `3e7cdcc` (report dropped `b407182`); released |
 | C1b Coach in the app | task_03ad76eb648c | ctx_910d5440cbd9 | tf-coach-app | 5346 | merged `aa86bb6` (`d099b52`) and follow-up `8cfc98a` (`9c216f4`); released |
 | D Docs, verification, PR draft | task_d59daa3f7000 | ctx_274dcaf802a6 | tf-final | 5347 | merged `7c80458` (`7700d92`, `ecdcfd1`); released |
-| E1 Old timed-out Suggested blocks | task_66487fc2e081 | ctx_aafcba852e0d | tf-e1 | 5348 | running from `5058f2d` (blank start; backup `msg_1b3b2788bb5b`) |
+| E1 Old timed-out Suggested blocks | task_66487fc2e081 | ctx_aafcba852e0d | tf-e1 | 5348 | merged `6da24bf` (`e73557c`); released |
 | E2 Detect QWERTY | task_5646b5352103 | ctx_0fddce5cc04a | tf-e2 | 5349 | running from `f8cafd6` (blank start; backup `msg_300f8910911f`); survey ask expected |
 | C1c Fit-check calibration | task_8ff87f1e628b | ctx_729ffefb22e7 | tf-fit-check | none | merged `0acb9d5`; released |
 
@@ -156,3 +156,9 @@ A4 first (A9 depends on it), then A6 (both touch `app.ts`), A1, A2, A3, A7, A8 i
   - **Copy changed.** Old qwerty:false records are mostly QWERTY typists who never found the toggle, so the copy says "didn't count ... which TypeForge detects as you type" and never "wasn't on a physical QWERTY keyboard".
   - **Scope added:** `style.css` and `DESIGN.md`.
   - **Tooling note.** The first reply failed because PowerShell 5.1 splits a native argument at embedded double quotes. Use `--body-file` for any message that contains quotes.
+- 25 Nov: E1 done (`msg_4e7ddbcb6a01`, `e73557c`).
+  - **Exclusion.** An unmarked practice result whose saved prompt order is a prefix of a PR #1 plan yields no evidence.
+  - **Gaps from the history reader.** The reader drops rows with obsolete pair formats, which could leave gaps. The coach therefore records each result's saved sentence array through the reader's predicate (the third argument of `every` and `filter`) and matches against that. P3 guards this coupling with a mixed-format PR #1 block.
+  - **Effect.** Seeded old `in` blocks had moved the Lab from 63 pair checks across 3 sentences to 110 across 5. After the fix they are excluded.
+  - **Results.** Unit tests 207 passed, 7 skipped. Coach real phase 35/35 in Chromium, Firefox and WebKit. P3 11/11 in Chromium.
+  - **Merged** as `6da24bf`; `typing-app` is identical to E1's tested tree. Integration `npm run check`: 207 passed, 7 skipped. Released E1.
