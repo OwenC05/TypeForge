@@ -21,6 +21,7 @@ Run `run_0e7c9914d0b7`. Integration branch `feature/daily-practice`, fast-forwar
 | C1a Coach model in browser | task_8623714a5833 | ctx_43b8a35c56d3 | tf-coach-browser | none | merged `3e7cdcc` (report dropped `b407182`); released |
 | C1b Coach in the app | task_03ad76eb648c | ctx_910d5440cbd9 | tf-coach-app | 5346 | merged `aa86bb6` (`d099b52`) and follow-up `8cfc98a` (`9c216f4`); released |
 | D Docs, verification, PR draft | task_d59daa3f7000 | ctx_274dcaf802a6 | tf-final | 5347 | merged `7c80458` (`7700d92`, `ecdcfd1`); released |
+| E1 Old timed-out Suggested blocks | (starting) | | tf-e1 | 5348 | brief `E1-old-suggested-timeouts.md` |
 | C1c Fit-check calibration | task_8ff87f1e628b | ctx_729ffefb22e7 | tf-fit-check | none | merged `0acb9d5`; released |
 
 ## Integration order
@@ -136,3 +137,9 @@ A4 first (A9 depends on it), then A6 (both touch `app.ts`), A1, A2, A3, A7, A8 i
   2. **Trial (phase D1).** Owen to pick a design; `docs/pilot/preregistration.md:9` and `power.md:54–55` are stale until then.
   3. **Narrow screens.** Whether to fix the active line breaking inside words before or after shipping.
   4. **`.omx` on `main`.** The branch tracks 83 `.omx/` process files; `main` has none and `origin/feature/daily-practice` has 62. By the D1 precedent (process receipts went to `archive/process-receipts-2026-11`), the recommendation is to untrack `.omx/` in a final commit before the push, keeping it on disk and in the archive branch. It stays tracked until then, because worker worktrees read briefs from it.
+- 25 Nov: **Shipped.** Owen said "ship it now".
+  - **`main` was already ahead of my local ref.** `git fetch` showed `origin/main` at `9b2a660` (PR #1, merged 19 Nov), not the stale local `main` (5 Oct). So production had run PR #1's finite-plan Suggested coach for six days, and the note "the old finite coach never shipped" was wrong.
+  - **Release.** Pushed `7fbe31b` and opened PR #2, using a fresh description written against the real `main`. CI (`client` and `ml`, on both runs) and the Vercel preview passed. Merged as `6f9f117` (14:22Z). The production deployment `8060213166` succeeded, as did CI on `main`. `main`'s tree is identical to the tested `7fbe31b`.
+  - **Live site checked.** It serves `app-D6ZICmxY.js`, which contains the new Ridge limitation and the fit-check text and no retired wording. All 8 asset references return 200, and every app page loads.
+  - **`.omx` on `main`.** It already held 62 `.omx` files from PR #1; PR #2 added the 21 in this plan folder, for 83.
+- 25 Nov: **Old Suggested blocks need excluding.** PR #1's Suggested ran a 12-prompt General plan with a 30 s cap. A block that timed out returned `engine.result()` with no marker, and `finish()` saved it, so today's coach counts it as General evidence. PR #1's plans used General's own prompts (`coach-plan.ts:109`), so prompt IDs alone cannot identify them. The fix is a prefix rule over the four plans (he, in, le, th; 12 IDs each). Started E1 for it.
