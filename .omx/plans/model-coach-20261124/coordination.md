@@ -22,7 +22,7 @@ Run `run_0e7c9914d0b7`. Integration branch `feature/daily-practice`, fast-forwar
 | C1b Coach in the app | task_03ad76eb648c | ctx_910d5440cbd9 | tf-coach-app | 5346 | merged `aa86bb6` (`d099b52`) and follow-up `8cfc98a` (`9c216f4`); released |
 | D Docs, verification, PR draft | task_d59daa3f7000 | ctx_274dcaf802a6 | tf-final | 5347 | merged `7c80458` (`7700d92`, `ecdcfd1`); released |
 | E1 Old timed-out Suggested blocks | task_66487fc2e081 | ctx_aafcba852e0d | tf-e1 | 5348 | running from `5058f2d` (blank start; backup `msg_1b3b2788bb5b`) |
-| E2 Detect QWERTY | (starting) | | tf-e2 | 5349 | brief `E2-detect-qwerty.md` (D14) |
+| E2 Detect QWERTY | task_5646b5352103 | ctx_0fddce5cc04a | tf-e2 | 5349 | running from `f8cafd6` (blank start; backup `msg_300f8910911f`); survey ask expected |
 | C1c Fit-check calibration | task_8ff87f1e628b | ctx_729ffefb22e7 | tf-fit-check | none | merged `0acb9d5`; released |
 
 ## Integration order
@@ -149,3 +149,4 @@ A4 first (A9 depends on it), then A6 (both touch `app.ts`), A1, A2, A3, A7, A8 i
   - **What the declaration currently gates.** It defaults off, and an undeclared run is flagged `unsupported-layout`. The flag keeps the run out of Progress trends, Ridge predictions and coach evidence.
   - **Decision (D14).** Detect the keyboard per run from `event.code` versus `event.key` on letter keystrokes, instead of defaulting to QWERTY.
   - **Brief.** E2 is survey-first, owns the UI and docs, and must merge E1 before its final verification.
+- 25 Nov: The E1 backup worked and E1 is working. E2 started (`ctx_0fddce5cc04a`) blank too; sent backup `msg_300f8910911f`. Every start this phase (C1b, D, E1, E2) has needed the backup.
