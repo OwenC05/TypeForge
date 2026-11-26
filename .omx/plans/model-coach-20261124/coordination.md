@@ -22,7 +22,7 @@ Run `run_0e7c9914d0b7`. Integration branch `feature/daily-practice`, fast-forwar
 | C1b Coach in the app | task_03ad76eb648c | ctx_910d5440cbd9 | tf-coach-app | 5346 | merged `aa86bb6` (`d099b52`) and follow-up `8cfc98a` (`9c216f4`); released |
 | D Docs, verification, PR draft | task_d59daa3f7000 | ctx_274dcaf802a6 | tf-final | 5347 | merged `7c80458` (`7700d92`, `ecdcfd1`); released |
 | E1 Old timed-out Suggested blocks | task_66487fc2e081 | ctx_aafcba852e0d | tf-e1 | 5348 | merged `6da24bf` (`e73557c`); released |
-| E2 Detect QWERTY | task_5646b5352103 | ctx_0fddce5cc04a | tf-e2 | 5349 | `297a115` reviewed; follow-up `ctx_de73ed6dddbe` running |
+| E2 Detect QWERTY | task_5646b5352103 | ctx_0fddce5cc04a | tf-e2 | 5349 | merged `017bcec` (`297a115`, `af41398`, `f747350`, `ff71e2b`); released |
 | C1c Fit-check calibration | task_8ff87f1e628b | ctx_729ffefb22e7 | tf-fit-check | none | merged `0acb9d5`; released |
 
 ## Integration order
@@ -176,3 +176,16 @@ A4 first (A9 depends on it), then A6 (both touch `app.ts`), A1, A2, A3, A7, A8 i
     - Non-QWERTY result predictions row: "Timing predictions need a physical QWERTY keyboard.".
     - Tighter README and product.md wording.
     - Dev-server fix: the dynamic JSON import with a `type` attribute in `coach-model.ts` failed under `npm run dev` since C1a. Fix with a lazy `coach-table.ts` wrapper that imports statically, as `corpus-v2.ts` does.
+- 26 Nov: E2 follow-up done (`msg_f7600fb60149`).
+  - **Commits.**
+    - `af41398`: curly apostrophes; the Lab with no evidence reads "No pair checks yet" and "No saved timings yet."; the non-QWERTY predictions row reads "Timing predictions need a physical QWERTY keyboard.".
+    - `f747350`: the exact doc replacements.
+    - `ff71e2b`: `coach-table.ts` lazy wrapper for the dev server.
+  - **Results.**
+    - Unit tests: 222 passed, 7 skipped.
+    - Coach real phase: 58/58 in all three browsers.
+    - P3: 11/11 in Chromium.
+    - Dev-server SDK: 46/46, with 676 model entries loaded.
+    - The table is only in `coach-table-XNkoPn5S.js`, not in `app-RPy-0BfQ.js`.
+  - **Merge.** Screenshots reviewed. Merged as `017bcec`; product files are identical to `ff71e2b`. The integration `npm run check` gave 222 passed and 7 skipped, and the build reproduced the same chunk hashes. Released E2.
+- **State, 26 Nov.** E1 and E2 are on `feature/daily-practice` and not pushed. The next release needs Owen's OK; the PR #3 draft is in the coordinator scratchpad. Still open: narrow-screen word breaks, the `.omx` untrack, and the trial design.
