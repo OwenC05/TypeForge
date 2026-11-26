@@ -100,7 +100,16 @@ try {
   check(suggested.ok && (await agent.state()).kind === 'recommended', 'Agent can request Suggested before typing', suggested);
   const reason = page.locator('#exercise-warning').filter({hasText: 'this block is general.'});
   await reason.waitFor();
-  check((await agent.state()).label.startsWith('General practice'), 'Suggested with no usable timings starts General and explains why', await reason.innerText());
+  observed.suggestedReason = await reason.innerText();
+  observed.coachModel = await page.evaluate(async () => {
+    const { loadCoachModel } = await import('/src/coach-model.ts');
+    const model = await loadCoachModel();
+    return { modelSha256: model.modelSha256, pairCount: model.frequency.length };
+  });
+  check(observed.coachModel.pairCount === 26 * 26 && /^[a-f0-9]{64}$/.test(observed.coachModel.modelSha256),
+    'The Vite dev server loads the coach model', observed.coachModel);
+  check((await agent.state()).label.startsWith('General practice') && observed.suggestedReason === 'No saved timings yet, so this block is general.',
+    'Suggested with an empty history starts General and explains why', observed.suggestedReason);
   check((await agent.act('Practice', 'setValue', ['pair'])).ok, 'Agent chooses pair practice');
   await page.waitForFunction(() => customElements.get('ui-select') && !document.querySelector('#manual-pair').hidden);
   await agent.idle();
