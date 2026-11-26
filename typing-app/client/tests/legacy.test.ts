@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { qwertyKeydown } from './physical-key.ts';
 import test from 'node:test';
 import { stripTypeScriptTypes } from 'node:module';
 import { runInNewContext } from 'node:vm';
@@ -13,11 +14,12 @@ const completedAt = '2026-09-30T12:00:00.000Z';
 function make(prompt = 'cat') {
   return new TypingEngine({
     id: '00000000-0000-4000-8000-000000000001',
-    prompts: [{ id: 'legacy-cat', text: prompt }], qwerty: true, corpusVersion: '1',
+    prompts: [{ id: 'legacy-cat', text: prompt }], corpusVersion: '1',
   });
 }
 function append(engine: TypingEngine, text: string, now: number) {
   const start = engine.value.length;
+  qwertyKeydown(engine, text, now);
   assert.equal(engine.edit({ start, end: start, text, pressTime: now }, now), true);
 }
 function finish(engine: TypingEngine) {
@@ -147,10 +149,10 @@ test('legacy TypingDrill redirects only to practice chooser and preserves query 
  for(const query of ['?duration=30&qwerty=1&from=origin&practice=manual&pair=th','?duration=999&qwerty=true&practice=manual&pair=bad&redirect=https://evil.example','?retest=origin&duration=120&qwerty=0']){
   let target='';runInNewContext(script,{URLSearchParams,location:{search:query,hash:'#unsafe',replace:(value:string)=>{target=value;}}});
   const result=new URL(target,'https://typeforge.example/');assert.equal(result.pathname,'/practice.html');assert.equal(result.searchParams.get('mode'),'practice');
-  assert.equal(result.searchParams.has('redirect'),false);assert.equal(result.hash,'');
-  if(query.includes('duration=30')){assert.equal(result.searchParams.get('duration'),'30');assert.equal(result.searchParams.get('from'),'origin');assert.equal(result.searchParams.get('pair'),'th');assert.equal(result.searchParams.get('qwerty'),'1');}
-  if(query.includes('duration=999')){assert.equal(result.searchParams.get('duration'),'999');assert.equal(result.searchParams.get('practice'),'manual');assert.equal(result.searchParams.get('pair'),'bad');assert.equal(result.searchParams.get('qwerty'),'true');}
-  if(query.includes('duration=120')){assert.equal(result.searchParams.get('retest'),'origin');assert.equal(result.searchParams.get('duration'),'120');assert.equal(result.searchParams.get('qwerty'),'0');}
+  assert.equal(result.searchParams.has('qwerty'),false);assert.equal(result.searchParams.has('redirect'),false);assert.equal(result.hash,'');
+  if(query.includes('duration=30')){assert.equal(result.searchParams.get('duration'),'30');assert.equal(result.searchParams.get('from'),'origin');assert.equal(result.searchParams.get('pair'),'th');}
+  if(query.includes('duration=999')){assert.equal(result.searchParams.get('duration'),'999');assert.equal(result.searchParams.get('practice'),'manual');assert.equal(result.searchParams.get('pair'),'bad');}
+  if(query.includes('duration=120')){assert.equal(result.searchParams.get('retest'),'origin');assert.equal(result.searchParams.get('duration'),'120');}
  }
 });
 
@@ -165,7 +167,7 @@ test('legacy invalid settings reach destination parsers and their visible fallba
   const focusLine = source.split('\n').find(line => line.includes("$('#focus-state').textContent ="))!;
   const warningCode = source.slice(source.indexOf('  function warning('), source.indexOf('  let slotLevel = 0;'));
   assert.ok(parsers.includes('function parsePracticeChoice(') && warningCode.includes('function warning('), 'nonempty ordered slices');
-  const warningStart = source.indexOf('  const configurationWarning =');
+  const warningStart = source.indexOf('  if (parsedDuration.reason) warning(');
   const warningEnd = source.indexOf('\n}', warningStart);
   for (const query of [
     '?duration=999&qwerty=true&practice=manual&pair=bad',
@@ -178,7 +180,7 @@ test('legacy invalid settings reach destination parsers and their visible fallba
     const params = new URL(target, 'https://typeforge.example/').searchParams;
     const input = new URLSearchParams(query);
     assert.equal(params.get('duration'), input.get('duration'));
-    assert.equal(params.get('qwerty'), input.get('qwerty'));
+    assert.equal(params.has('qwerty'), false);
     assert.equal(params.get('practice'), input.get('practice'));
     assert.equal(params.get('pair'), input.get('pair'));
     assert.equal(params.has('from'), false);
@@ -189,12 +191,11 @@ test('legacy invalid settings reach destination parsers and their visible fallba
     };
     const code = `${parsers}
       const parsedDuration = parseDuration(params.get('duration'));
-      const parsedQwerty = parseQwerty(params.get('qwerty'));
       const practiceChoice = parsePracticeChoice(params.get('practice'), params.get('pair'), ['at', 'th']);
       ${focusLine}
       ${warningCode}
       ${source.slice(warningStart, warningEnd)}
-      ({parsedDuration, parsedQwerty, practiceChoice});`;
+      ({parsedDuration, practiceChoice});`;
     const result = runInNewContext(stripTypeScriptTypes(code), {
       SUPPORTED_DURATIONS: [15000, 30000, 60000, 120000], params, slotLevel: 0, hintMark: '',
       $: (selector: string) => nodes[selector], lineageMessage: '', mode: 'practice', focus: null,
@@ -203,10 +204,9 @@ test('legacy invalid settings reach destination parsers and their visible fallba
     assert.match(nodes['#focus-state']!.textContent, /Unsupported (manual pair|practice choice).*Using General practice/);
     if (input.has('duration')) {
       assert.equal(result.parsedDuration.durationMs, 60000);
-      assert.equal(result.parsedQwerty.qwerty, false);
       assert.equal(nodes['#exercise-warning']!.hidden, false);
       assert.match(nodes['#exercise-warning']!.textContent, /Unsupported duration.*60 seconds/);
-      assert.match(nodes['#exercise-warning']!.textContent, /Unsupported keyboard declaration.*undeclared keyboard/);
+      assert.doesNotMatch(nodes['#exercise-warning']!.textContent, /keyboard/i);
     }
   }
 });

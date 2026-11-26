@@ -1,3 +1,4 @@
+import { qwertyKeydown } from './physical-key.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { TypingEngine, DURATION_MS, MAX_RESPONSE_LENGTH } from '../src/engine.ts';
@@ -5,10 +6,11 @@ import { validateResult } from '../src/storage.ts';
 
 const id = '00000000-0000-4000-8000-000000000001';
 const completedAt = '2026-09-30T12:00:00.000Z';
-function make(prompt = 'cat ', qwerty = true) {
-  return new TypingEngine({ id, prompts: [{ id: 'test', text: prompt }], qwerty, corpusVersion: '1' });
+function make(prompt = 'cat ') {
+  return new TypingEngine({ id, prompts: [{ id: 'test', text: prompt }], corpusVersion: '1' });
 }
 function insert(engine: TypingEngine, text: string, time: number, start = engine.value.length, end = start) {
+  qwertyKeydown(engine, text, time);
   return engine.edit({ start, end, text, pressTime: time }, time);
 }
 function complete(engine: TypingEngine, start = 100) {
@@ -17,6 +19,105 @@ function complete(engine: TypingEngine, start = 100) {
   validateResult(result);
   return result;
 }
+
+test('QWERTY requires a letter and accepts lowercase, Shift and Caps Lock at their physical positions', () => {
+  const engine = make('abc');
+  for (const [index, press] of [
+    { key: 'a', code: 'KeyA', shiftKey: false },
+    { key: 'B', code: 'KeyB', shiftKey: true },
+    { key: 'C', code: 'KeyC', shiftKey: false },
+  ].entries()) {
+    const now = 100 + index;
+    engine.keydown(press, now);
+    engine.edit({ start: index, end: index, text: press.key, pressTime: now }, now);
+  }
+  assert.equal(complete(engine).settings.qwerty, true);
+  const noLetters = make();
+  insert(noLetters, ' ', 100);
+  const result = complete(noLetters);
+  assert.equal(result.settings.qwerty, false);
+  assert.ok(result.sentences[0].qualityFlags.includes('unsupported-layout'));
+});
+
+for (const [layout, key, code] of [
+  ['AZERTY', 'a', 'KeyQ'], ['QWERTZ', 'y', 'KeyZ'], ['Dvorak', 'e', 'KeyD'],
+  ['Colemak', 'r', 'KeyS'], ['empty code', 'a', ''], ['unknown position', 'a', 'Unidentified'],
+]) {
+  test(layout + ' mismatch invalidates earlier saved pairs and predictions even without an insertion', () => {
+    const engine = make('cat');
+    engine.setSentencePredictions(0, {featureVersion: 1, baseline: {kind: 'user', version: 'v1'},
+      occurrences: [1, 2].map(position => ({position, baselineLogMs: 4}))});
+    for (const [index, letter] of [...'cat'].entries()) insert(engine, letter, 100 + 10 * index);
+    engine.submit(130);
+    assert.ok(engine.submittedSummaries[0].prediction);
+    engine.keydown({key, code}, 140);
+    insert(engine, 'c', 150);
+    const result = complete(engine);
+    assert.equal(result.settings.qwerty, false);
+    for (const sentence of result.sentences) {
+      assert.ok(sentence.qualityFlags.includes('unsupported-layout'));
+      assert.equal(sentence.eligible, false);
+      assert.deepEqual(sentence.pairs, {});
+      assert.equal(sentence.prediction, undefined);
+    }
+  });
+}
+
+test('autocorrect inserting letters shared with the old value excludes their timings', () => {
+  const engine = make('cat');
+  for (const [i, letter] of [...'cat'].entries()) insert(engine, letter, 100 + i);
+  // The input event reports a replacement of "cat" by "cat!", but only "!" differs.
+  engine.edit({start: 3, end: 3, text: '!', inputData: 'cat!', tracked: false}, 120);
+  assert.equal(complete(engine).settings.qwerty, false);
+});
+
+test('a punctuation-only passage takes the layout of the complete run', () => {
+  for (const laterLetter of [false, true]) {
+    const engine = make('cat');
+    insert(engine, '.', 100);
+    engine.submit(110);
+    if (laterLetter) insert(engine, 'c', 120);
+    const result = complete(engine);
+    assert.equal(result.settings.qwerty, laterLetter);
+    assert.equal(result.sentences[0].qualityFlags.includes('unsupported-layout'), !laterLetter);
+    assert.equal(result.sentences[0].eligible, false);
+  }
+});
+
+test('a refused over-limit insertion cannot invalidate the accepted keyboard evidence', () => {
+  const engine = make();
+  insert(engine, 'c', 100);
+  engine.edit({start: 1, end: 1, text: ' '.repeat(MAX_RESPONSE_LENGTH - 1)}, 101);
+  assert.equal(engine.edit({start: MAX_RESPONSE_LENGTH, end: MAX_RESPONSE_LENGTH, text: 'x'}, 102), false);
+  assert.equal(engine.stoppedSnapshot()?.settings.qwerty, true);
+});
+
+test('shortcuts, nonletters and composing keydowns supply no layout evidence', () => {
+  const engine = make('abc');
+  const ignored = [
+    {key: 'a', code: 'KeyQ', ctrlKey: true}, {key: 'a', code: 'KeyQ', metaKey: true},
+    {key: 'a', code: 'KeyQ', altKey: true}, {key: 'a', code: 'KeyQ', isComposing: true},
+    {key: 'Shift', code: 'ShiftLeft'}, {key: 'CapsLock', code: 'CapsLock'}, {key: '1', code: 'Digit1'},
+  ];
+  for (const press of ignored) engine.keydown(press, 90);
+  assert.equal(engine.keyboardLayout, 'unknown');
+  insert(engine, 'a', 100);
+  for (const press of ignored) engine.keydown(press, 110);
+  assert.equal(complete(engine).settings.qwerty, true);
+});
+
+test('an inserted letter needs its own matching keydown, and restart discards keyboard evidence', () => {
+  for (const text of ['a', 'ba', 'cat!']) {
+    const engine = make();
+    insert(engine, 'a', 100);
+    engine.edit({start: 1, end: 1, text, pressTime: 110}, 110);
+    assert.equal(complete(engine).settings.qwerty, false);
+    engine.restart('00000000-0000-4000-8000-000000000002');
+    assert.equal(engine.keyboardLayout, 'unknown');
+    insert(engine, 'c', 70000);
+    assert.equal(complete(engine, 70000).settings.qwerty, true);
+  }
+});
 
 test('corrected errors retain attempts; incomplete final text contributes positional WPM', () => {
   const engine = make();
@@ -93,10 +194,12 @@ test('only correct submitted first passes retain within-word timing; later inter
   assert.equal(result.metrics.elapsedMs, 60000);
 });
 
-test('repeat, missing timestamps, corrections and undeclared layouts exclude timing', () => {
+test('repeat, missing timestamps, corrections and unsupported layouts exclude timing', () => {
   for (const reason of ['repeat', 'missing', 'layout', 'zero-interval']) {
-    const engine = make('cat', reason !== 'layout');
+    const engine = make('cat');
+    engine.keydown({ key: 'c', code: reason === 'layout' ? 'KeyJ' : 'KeyC' }, 100);
     engine.edit({ start: 0, end: 0, text: 'c', pressTime: 100, repeat: reason === 'repeat' }, 100);
+    qwertyKeydown(engine, 'a', 200);
     engine.edit({ start: 1, end: 1, text: 'a', pressTime: reason === 'missing' ? undefined : reason === 'zero-interval' ? 100 : 200 }, 200);
     insert(engine, 't', 300);
     engine.submit(400);
@@ -192,6 +295,7 @@ test('ineligible and unfinished sentences discard both predictions, next sentenc
   const frozen={featureVersion:1 as const,baseline:{kind:'user' as const,version:'v1'},candidate:{modelVersion:'m1',status:'experimental' as const},occurrences:[1,2].map(position=>({position,baselineLogMs:4,candidateLogMs:5}))};
   engine.setSentencePredictions(0,frozen);insert(engine,'c',100);
   if(invalidation==='interrupt')engine.interrupt(150);
+  qwertyKeydown(engine, 'a', 200);
   engine.edit({start:1,end:1,text:'a',pressTime:invalidation==='nonpositive'?100:200,repeat:invalidation==='repeat'},200);
   insert(engine,'t',300);
   if(invalidation==='edit'){engine.edit({start:2,end:3,text:''},350);insert(engine,'t',400);}
@@ -202,14 +306,14 @@ test('ineligible and unfinished sentences discard both predictions, next sentenc
 test('practice and retest lineage is independent of optional practice focus and survives result assembly',()=>{
  const sourceAssessmentId='00000000-0000-4000-8000-000000000002';
  for(const mode of ['practice','assessment'] as const){
-  const engine=new TypingEngine({id,prompts:[{id:'s',text:'cat'}],qwerty:true,mode,sourceAssessmentId});
+  const engine=new TypingEngine({id,prompts:[{id:'s',text:'cat'}],mode,sourceAssessmentId});
   insert(engine,'c',100);const r=complete(engine);assert.equal(r.sourceAssessmentId,sourceAssessmentId);assert.equal(r.practiceFocus,undefined);
  }
 });
 
 test('focus options and submitted prediction identities are defensive snapshots',()=>{
  const practiceFocus={pair:'ca',evidenceCount:8,source:'baseline' as const,baselineVersion:'v1',score:1};
- const engine=new TypingEngine({id,prompts:[{id:'s',text:'cat'}],qwerty:true,mode:'practice',practiceFocus});
+ const engine=new TypingEngine({id,prompts:[{id:'s',text:'cat'}],mode:'practice',practiceFocus});
  const frozen={featureVersion:1 as const,baseline:{kind:'user' as const,version:'v1'},candidate:{modelVersion:'m1',status:'experimental' as const},occurrences:[1,2].map(position=>({position,baselineLogMs:4,candidateLogMs:5}))};
  engine.setSentencePredictions(0,frozen);practiceFocus.score=999;frozen.baseline.version='mutated';
  insert(engine,'c',100);insert(engine,'a',200);insert(engine,'t',300);engine.submit(400);
@@ -218,7 +322,7 @@ test('focus options and submitted prediction identities are defensive snapshots'
 });
 
 test('flow commits error-tolerant final spaces without counting the delimiter', () => {
-  const engine = new TypingEngine({ id, prompts: [{ id: 'flow', text: 'ab cd' }], qwerty: true, inputMode: 'flow-v1' });
+  const engine = new TypingEngine({ id, prompts: [{ id: 'flow', text: 'ab cd' }], inputMode: 'flow-v1' });
   for (const [i, text] of [...'ab cd '].entries()) insert(engine, text, 100 + i * 20);
   assert.equal(engine.submittedSummaries[0].response, 'ab cd');
   assert.equal(engine.value, '');

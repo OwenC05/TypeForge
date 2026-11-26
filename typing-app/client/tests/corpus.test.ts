@@ -75,6 +75,7 @@ test('retests keep a v1 or v2 origin, exclude its partial passage and use fresh 
   for (const prompt of [assessmentPrompts[0]!, assessmentV2.sentences[0]!]) {
     const engine = new TypingEngine({ id: 'origin', prompts: [prompt], mode: 'assessment',
       durationMs: 30000, inputMode: 'flow-v1', corpusVersion: CORPUS_VERSION });
+    engine.keydown({key: prompt.text[0]!, code: 'Key' + prompt.text[0]!.toUpperCase()}, 0);
     engine.edit({ start: 0, end: 0, text: prompt.text[0]!, tracked: true, pressTime: 0 }, 0);
     engine.tick(30000);
     const origin = engine.result('2026-11-24T12:00:00.000Z')!;

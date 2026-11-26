@@ -125,11 +125,11 @@ async function finishBlock(page, duration) {
 
 // Layout at three widths: no horizontal overflow, no undefined/NaN copy, plus a capture.
 const shots = [];
-async function capture(page, name, source) {
+async function capture(page, name, source, widths = WIDTHS) {
   const original = page.viewportSize();
-  for (const [width, height] of WIDTHS) {
+  for (const [width, height] of widths) {
     await page.setViewportSize({ width, height });
-    if (name === 'lab' && width <= 390) await page.locator('#coach-heading').evaluate(el => el.scrollIntoView({ block: 'start' }));
+    if ((name === 'lab' || name === 'keyboard-lab') && width <= 390) await page.locator('#coach-heading').evaluate(el => el.scrollIntoView({ block: 'start' }));
     await page.waitForTimeout(80);
     const layout = await page.evaluate(() => ({ overflow: document.documentElement.scrollWidth - window.innerWidth, text: document.querySelector('#app')?.innerText ?? '',
       // Check both the explanation and any recovery keys against the slot bounds.
@@ -142,20 +142,80 @@ async function capture(page, name, source) {
   await page.setViewportSize(original);
 }
 
+async function keyboardFlows() {
+  const widths = [[1280, 900], [390, 844]];
+  const resultLine = 'This run doesn’t count toward trends or Suggested, which need a physical QWERTY keyboard. TypeForge detects one as you type.';
+  const suggestedLine = 'Your last run didn’t count: Suggested needs a physical QWERTY keyboard, which TypeForge detects as you type. This block is general.';
+  const labLine = 'Your last run didn’t count: these timings need a physical QWERTY keyboard, which TypeForge detects as you type.';
+  for (const kind of ['mismatch', 'insertText']) {
+    const w = await world(kind);
+    const page = await w.open('/index.html');
+    if (kind === 'mismatch') await capture(page, 'practice', 'keyboard', widths);
+    // The old link explicitly requested QWERTY. Only this assessment's events decide.
+    await page.goto(BASE + '/practice.html?duration=15&qwerty=1');
+    const input = page.locator('#typing-input');
+    await input.focus();
+    if (kind === 'mismatch') await typeSentences(page, 1, () => 45);
+    const letter = (await page.locator('#target-description').textContent()).replace('Passage to copy: ', '')[0];
+    if (kind === 'mismatch') {
+      // Substitute only the keydown seen by the app. The native key still inserts the letter.
+      await input.evaluate(el => el.addEventListener('keydown', event => {
+        event.stopImmediatePropagation();
+        el.dispatchEvent(new KeyboardEvent('keydown', {
+          key: event.key, code: event.key === 'q' ? 'KeyA' : 'KeyQ', bubbles: true, cancelable: true,
+        }));
+      }, {capture: true, once: true}));
+      await page.keyboard.press(letter);
+    } else {
+      await page.keyboard.insertText(letter);
+    }
+    await page.locator('#layout-status').filter({hasText: 'Timing predictions need a physical QWERTY keyboard.'}).waitFor();
+    check(kind + ' shows the timing message below the passage', 'keyboard', await page.locator('#layout-status').isVisible());
+    const saved = await finishBlock(page, 15000);
+    check(kind + ' saves the detected layout and flags every passage', 'keyboard',
+      saved.settings.qwerty === false && saved.sentences.length === (kind === 'mismatch' ? 2 : 1) &&
+      saved.sentences.every(s => s.qualityFlags.includes('unsupported-layout') && !s.eligible && !s.prediction && !Object.keys(s.pairs).length));
+    check(kind + ' preserves the appropriate accuracy diagnostics', 'keyboard',
+      kind === 'mismatch' ? saved.metrics.accuracy === 100 : saved.metrics.accuracy === null,
+      {accuracy: saved.metrics.accuracy, flags: saved.qualityFlags});
+    await page.goto(BASE + '/results.html?id=' + saved.id);
+    await page.getByText(resultLine, {exact: true}).waitFor();
+    check(kind + ' saved result explains keyboard eligibility and creates clean links', 'keyboard',
+      !await page.locator('a[href*="qwerty="]').count());
+    const predictionRow = page.locator('#prediction-comparison li').filter({hasText: 'Not recorded'});
+    check(kind + ' result explains why timing predictions were not recorded', 'keyboard',
+      await predictionRow.locator('span').last().innerText() === 'Timing predictions need a physical QWERTY keyboard.');
+    if (kind === 'mismatch') await capture(page, 'keyboard-result', 'keyboard', widths);
+    await page.goto(BASE + '/index.html?practice=recommended');
+    const warning = page.locator('#exercise-warning');
+    await warning.filter({hasText: suggestedLine}).waitFor();
+    check(kind + ' starts General with the keyboard reason', 'keyboard',
+      await warning.innerText() === suggestedLine && (await page.locator('#block-identity').textContent()).includes('General practice'));
+    if (kind === 'mismatch') await capture(page, 'keyboard-suggested', 'keyboard', widths);
+    await page.goto(BASE + '/lab.html');
+    await page.getByText(labLine, {exact: true}).waitFor();
+    check(kind + ' Lab explains the latest saved run', 'keyboard', await page.locator('#last-keyboard').innerText() === labLine);
+    const readout = page.locator('#coach-readout');
+    check(kind + ' Lab reports that fit and gaps have no evidence yet', 'keyboard',
+      await readout.getByText('No pair checks yet · the check starts at 8 sentences.', {exact: true}).isVisible() &&
+      await readout.getByText('No saved timings yet.', {exact: true}).isVisible());
+    if (kind === 'mismatch') await capture(page, 'keyboard-lab', 'keyboard', widths);
+    await verifyIsolation(w, page);
+    await w.context.close();
+  }
+}
+
 async function realFlows() {
   const w = await world('coach');
   await w.context.addInitScript(() => { Math.random = () => 0.999999; });
   const page = await w.open('/index.html?practice=recommended&duration=15');
-  const goto = async (kind, seconds, qwerty = 1) => {
-    await page.goto(BASE + `/index.html?practice=${kind}&duration=${seconds}&qwerty=${qwerty}`);
+  const goto = async (kind, seconds) => {
+    await page.goto(BASE + `/index.html?practice=${kind}&duration=${seconds}`);
     await page.locator('#typing-input').waitFor();
   };
   const warning = page.locator('#exercise-warning');
   const label = page.locator('#block-identity');
-  await warning.filter({ hasText: 'QWERTY keyboard' }).waitFor();
-  check('QWERTY required with the declaration control available', 'real', await page.locator('#qwerty').isVisible());
-  await capture(page, 'qwerty-required', 'real');
-  await page.locator('#qwerty').click();
+  check('practice starts without a keyboard declaration control', 'real', await page.locator('#qwerty').count() === 0);
   await warning.filter({ hasText: 'No saved timings yet' }).waitFor();
   check('empty Suggested starts an ordinary timed General block', 'real', /General practice/.test(await label.textContent()));
   await page.locator('#typing-input').focus();
@@ -173,7 +233,7 @@ async function realFlows() {
   await typeSentences(page, 4, interval);
   const general = await finishBlock(page, 15000);
   check('General fallback is saved unmarked and has genuine submitted evidence', 'real',
-    general.mode === 'practice' && !general.practiceFocus && !general.manualDrill && !general.qualityFlags.length && general.sentences.filter(s => s.eligible).length === 4);
+    general.mode === 'practice' && general.settings.qwerty && !general.practiceFocus && !general.manualDrill && !general.qualityFlags.length && general.sentences.filter(s => s.eligible).length === 4);
   await page.locator('#again').click();
   await label.filter({ hasText: /Suggested practice\s*·\s*th/ }).waitFor();
   check('Suggested issues th at the selected 15 seconds from General alone', 'real',
@@ -255,7 +315,7 @@ try {
   const launched = await launchBrowser();
   browser = launched.browser;
   receipts.browser = { engine: launched.engine, executable: launched.executable, version: browser.version(), headless: true, launchedBy: 'playwright-core launch (temporary profile)' };
-  if (PHASE === 'real') await realFlows();
+  if (PHASE === 'real') { await realFlows(); await keyboardFlows(); }
   else if (PHASE === 'typing-flow') await typingFlow();
 } catch (error) {
   check(`execution (${PHASE})`, PHASE, false, { error: String(error?.stack ?? error).slice(0, 1500) });

@@ -45,7 +45,7 @@ export function parseCoachModel(value: unknown): CoachModel {
 }
 
 export async function loadCoachModel(): Promise<CoachModel> {
-  const { default: table } = await import('./generated/coach-model.json', { with: { type: 'json' } });
+  const { default: table } = await import('./coach-table.ts');
   return parseCoachModel(table);
 }
 
