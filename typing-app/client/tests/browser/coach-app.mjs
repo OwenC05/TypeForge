@@ -144,9 +144,9 @@ async function capture(page, name, source, widths = WIDTHS) {
 
 async function keyboardFlows() {
   const widths = [[1280, 900], [390, 844]];
-  const resultLine = "This run doesn't count toward trends or Suggested, which need a physical QWERTY keyboard. TypeForge detects one as you type.";
-  const suggestedLine = "Your last run didn't count: Suggested needs a physical QWERTY keyboard, which TypeForge detects as you type. This block is general.";
-  const labLine = "Your last run didn't count: these timings need a physical QWERTY keyboard, which TypeForge detects as you type.";
+  const resultLine = 'This run doesn’t count toward trends or Suggested, which need a physical QWERTY keyboard. TypeForge detects one as you type.';
+  const suggestedLine = 'Your last run didn’t count: Suggested needs a physical QWERTY keyboard, which TypeForge detects as you type. This block is general.';
+  const labLine = 'Your last run didn’t count: these timings need a physical QWERTY keyboard, which TypeForge detects as you type.';
   for (const kind of ['mismatch', 'insertText']) {
     const w = await world(kind);
     const page = await w.open('/index.html');
@@ -182,6 +182,9 @@ async function keyboardFlows() {
     await page.getByText(resultLine, {exact: true}).waitFor();
     check(kind + ' saved result explains keyboard eligibility and creates clean links', 'keyboard',
       !await page.locator('a[href*="qwerty="]').count());
+    const predictionRow = page.locator('#prediction-comparison li').filter({hasText: 'Not recorded'});
+    check(kind + ' result explains why timing predictions were not recorded', 'keyboard',
+      await predictionRow.locator('span').last().innerText() === 'Timing predictions need a physical QWERTY keyboard.');
     if (kind === 'mismatch') await capture(page, 'keyboard-result', 'keyboard', widths);
     await page.goto(BASE + '/index.html?practice=recommended');
     const warning = page.locator('#exercise-warning');
@@ -192,6 +195,10 @@ async function keyboardFlows() {
     await page.goto(BASE + '/lab.html');
     await page.getByText(labLine, {exact: true}).waitFor();
     check(kind + ' Lab explains the latest saved run', 'keyboard', await page.locator('#last-keyboard').innerText() === labLine);
+    const readout = page.locator('#coach-readout');
+    check(kind + ' Lab reports that fit and gaps have no evidence yet', 'keyboard',
+      await readout.getByText('No pair checks yet · the check starts at 8 sentences.', {exact: true}).isVisible() &&
+      await readout.getByText('No saved timings yet.', {exact: true}).isVisible());
     if (kind === 'mismatch') await capture(page, 'keyboard-lab', 'keyboard', widths);
     await verifyIsolation(w, page);
     await w.context.close();

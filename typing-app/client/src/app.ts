@@ -149,9 +149,9 @@ const gapPercent = (gap: number) => Math.round(100 * Math.expm1(gap)) || 'less t
 const speedNote = 'The model learned from typing at about 32 to 150 WPM. At this speed it extrapolates. The fit check decides whether those expectations hold.';
 
 const keyboardTimingLine = 'Timing predictions need a physical QWERTY keyboard.';
-const keyboardSuggestedLine = "Your last run didn't count: Suggested needs a physical QWERTY keyboard, which TypeForge detects as you type. This block is general.";
-const keyboardLabLine = "Your last run didn't count: these timings need a physical QWERTY keyboard, which TypeForge detects as you type.";
-const keyboardResultLine = "This run doesn't count toward trends or Suggested, which need a physical QWERTY keyboard. TypeForge detects one as you type.";
+const keyboardSuggestedLine = 'Your last run didn’t count: Suggested needs a physical QWERTY keyboard, which TypeForge detects as you type. This block is general.';
+const keyboardLabLine = 'Your last run didn’t count: these timings need a physical QWERTY keyboard, which TypeForge detects as you type.';
+const keyboardResultLine = 'This run doesn’t count toward trends or Suggested, which need a physical QWERTY keyboard. TypeForge detects one as you type.';
 
 async function savedCoachContext(signal?: AbortSignal) {
   const [coach, latest] = await Promise.all([readCoach(signal).catch(() => null), latestSavedSource().catch(() => undefined)]);
@@ -1209,7 +1209,8 @@ function renderPredictionComparison(result: SessionResult) {
   for (const group of groups.values()) addListRow($('#prediction-comparison'), group.label,
     `${group.count} matched observations · observed ${interval(group.observed, group.count)} · baseline ${interval(group.baseline, group.count)}${group.candidate === null ? '' : ` · candidate ${interval(group.candidate, group.count)}`}`);
   addListRow($('#prediction-comparison'), 'Sentences without saved comparisons', String(unavailable));
-  if (!groups.size) addListRow($('#prediction-comparison'), 'Not recorded', 'No eligible frozen prediction observations. Legacy predictions are never reconstructed.');
+  if (!groups.size) addListRow($('#prediction-comparison'), 'Not recorded', result.settings.qwerty
+    ? 'No eligible frozen prediction observations. Legacy predictions are never reconstructed.' : keyboardTimingLine);
 }
 
 function addListRow(list: HTMLElement, label: string, value: string, code = false) {
@@ -1316,11 +1317,14 @@ async function renderCoachReadout() {
     const { speed, outside, fit, gaps } = coach;
     const speedText = speed === null ? 'No saved letter-pair timings yet.' :
       `<strong>${speedWpm(speed)} WPM</strong> · ${outside ? 'outside the training range. ' + speedNote : 'inside the training range of about 32 to 150 WPM.'}`;
-    let fitText = fit.coverage === null ? 'No pair checks yet across 0 sentences' :
+    let fitText = fit.coverage === null ? 'No pair checks yet' :
       `<strong>${Math.round(100 * fit.coverage)}%</strong> inside the model’s 80% ranges · ${fit.inside} of ${fit.checks} pair checks across ${fit.sentences} ${fit.sentences === 1 ? 'sentence' : 'sentences'}`;
     if (fit.sentences < FIT_MIN_SENTENCES) fitText += ` · the check starts at ${FIT_MIN_SENTENCES} sentences`;
-    const gapsText = gaps.length ? gaps.map(g => `<strong>${g.pair}</strong> ${gapPercent(g.gap)}% slower`).join(' · ') + ' than expected at your speed.' :
-      'No pair is slower than expected at your speed.';
+    let gapsText = 'No saved timings yet.';
+    if (coach.hasEvidence) {
+      gapsText = gaps.length ? gaps.map(g => `<strong>${g.pair}</strong> ${gapPercent(g.gap)}% slower`).join(' · ') + ' than expected at your speed.' :
+        'No pair is slower than expected at your speed.';
+    }
     target.innerHTML = `<dl class="coach-readout"><div><dt>Letter-pair speed</dt><dd>${speedText}</dd></div>
       <div><dt>Recent fit</dt><dd>${fitText}.</dd></div><div><dt>Largest pair gaps</dt><dd>${gapsText}</dd></div></dl>`;
   } catch { target.textContent = 'Saved typings or the coach model could not be read.'; }

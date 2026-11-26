@@ -504,22 +504,25 @@ test('Suggested prioritizes stopped fit, then the latest keyboard only when evid
   }
 });
 
-test('the Lab explains when the fit check starts until eight sentences have been checked', async () => {
+test('the Lab distinguishes missing evidence from measured gaps and explains when the fit check starts', async () => {
   const readout = sliceBetween('async function renderCoachReadout()', '\nfunction lab()');
   const coverage = '<strong>97%</strong> inside the model’s 80% ranges · 61 of 63 pair checks across ';
   const note = ' · the check starts at 8 sentences.';
-  for (const [sentences, expected] of [
-    [0, 'No pair checks yet across 0 sentences' + note],
-    [7, coverage + '7 sentences' + note],
-    [8, coverage + '8 sentences.'],
+  for (const [sentences, hasEvidence, expected] of [
+    [0, false, 'No pair checks yet' + note],
+    [0, true, 'No pair checks yet' + note],
+    [7, true, coverage + '7 sentences' + note],
+    [8, true, coverage + '8 sentences.'],
   ] as const) {
     const target = { innerHTML: '' };
     const fit = { sentences, coverage: sentences ? 61 / 63 : null, inside: sentences ? 61 : 0, checks: sentences ? 63 : 0 };
     const render = runInNewContext(`(${readout})`, {
-      $: () => target, savedCoachContext: async () => ({coach: { fit, speed: null, gaps: [] }, latestNonQwerty: false}), FIT_MIN_SENTENCES,
+      $: () => target, savedCoachContext: async () => ({coach: { fit, hasEvidence, speed: null, gaps: [] }, latestNonQwerty: false}), FIT_MIN_SENTENCES,
     });
     await render();
     assert.equal(target.innerHTML.match(/<dt>Recent fit<\/dt><dd>(.*?)<\/dd>/)?.[1], expected);
+    assert.equal(target.innerHTML.match(/<dt>Largest pair gaps<\/dt><dd>(.*?)<\/dd>/)?.[1],
+      hasEvidence ? 'No pair is slower than expected at your speed.' : 'No saved timings yet.');
   }
 });
 

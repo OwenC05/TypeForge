@@ -226,6 +226,8 @@ test('an older result with explicit focus retains its recommended tag', async t 
   legacy.practiceFocus = { pair: 'th', evidenceCount: 8, source: 'baseline', baselineVersion: 'v1', score: 1 };
   const page = await openPractice(t, [legacy], `/results.html?id=${legacy.id}`);
   assert.equal(await page.locator('.page-heading .tag').textContent(), 'RECOMMENDED PRACTICE');
+  const predictionRow = page.locator('#prediction-comparison li').filter({hasText: 'Not recorded'});
+  assert.equal(await predictionRow.locator('span').last().innerText(), 'No eligible frozen prediction observations. Legacy predictions are never reconstructed.');
 });
 
 test('a retest of all 40 v1 passages keeps its origin and the next retest excludes typed v2 passages', async t => {
