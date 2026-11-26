@@ -22,7 +22,7 @@ Run `run_0e7c9914d0b7`. Integration branch `feature/daily-practice`, fast-forwar
 | C1b Coach in the app | task_03ad76eb648c | ctx_910d5440cbd9 | tf-coach-app | 5346 | merged `aa86bb6` (`d099b52`) and follow-up `8cfc98a` (`9c216f4`); released |
 | D Docs, verification, PR draft | task_d59daa3f7000 | ctx_274dcaf802a6 | tf-final | 5347 | merged `7c80458` (`7700d92`, `ecdcfd1`); released |
 | E1 Old timed-out Suggested blocks | task_66487fc2e081 | ctx_aafcba852e0d | tf-e1 | 5348 | merged `6da24bf` (`e73557c`); released |
-| E2 Detect QWERTY | task_5646b5352103 | ctx_0fddce5cc04a | tf-e2 | 5349 | running from `f8cafd6` (blank start; backup `msg_300f8910911f`); survey ask expected |
+| E2 Detect QWERTY | task_5646b5352103 | ctx_0fddce5cc04a | tf-e2 | 5349 | `297a115` reviewed; follow-up `ctx_de73ed6dddbe` running |
 | C1c Fit-check calibration | task_8ff87f1e628b | ctx_729ffefb22e7 | tf-fit-check | none | merged `0acb9d5`; released |
 
 ## Integration order
@@ -162,3 +162,17 @@ A4 first (A9 depends on it), then A6 (both touch `app.ts`), A1, A2, A3, A7, A8 i
   - **Effect.** Seeded old `in` blocks had moved the Lab from 63 pair checks across 3 sentences to 110 across 5. After the fix they are excluded.
   - **Results.** Unit tests 207 passed, 7 skipped. Coach real phase 35/35 in Chromium, Firefox and WebKit. P3 11/11 in Chromium.
   - **Merged** as `6da24bf`; `typing-app` is identical to E1's tested tree. Integration `npm run check`: 207 passed, 7 skipped. Released E1.
+- 26 Nov: E2 done (`msg_2515ad2f6573`, `297a115`, on `107fbab`, so it includes E1).
+  - **Results.**
+    - Unit tests: 222 passed, 7 skipped.
+    - Coach real phase: 54/54 in Chromium (Windows) and in Firefox and WebKit (Ubuntu, because Windows Code Integrity blocked the cached Firefox and WebKit DLLs).
+    - P3: 11, 10 and 10 applicable cases.
+    - typing-flow 49/49; SDK rail 45/45.
+  - **Detection matches D14.** Every inserted letter must follow its own keydown with a matching code. Autocorrect, insertText and composition reject the run, as does a run with no letters. A late mismatch strips earlier sentences' timings and predictions.
+  - **Screenshots reviewed.** The toggle is gone, the copy is present and nothing clips (E2 fixed a Firefox 390 px clip by letting ready-state hints grow).
+  - **Follow-up sent.**
+    - Curly apostrophes in the three new lines.
+    - Lab with no evidence: "No pair checks yet" and "No saved timings yet." (D13: say only what was measured).
+    - Non-QWERTY result predictions row: "Timing predictions need a physical QWERTY keyboard.".
+    - Tighter README and product.md wording.
+    - Dev-server fix: the dynamic JSON import with a `type` attribute in `coach-model.ts` failed under `npm run dev` since C1a. Fix with a lazy `coach-table.ts` wrapper that imports statically, as `corpus-v2.ts` does.
