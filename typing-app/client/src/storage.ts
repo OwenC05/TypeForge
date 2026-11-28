@@ -398,25 +398,44 @@ export async function listResults(): Promise<SessionResult[]> {
   return (await listSavedSources()).filter((source): source is SessionResult => !('schemaId' in source));
 }
 
-export async function listResultsPage(before: {completedAt: string; id: string} | null = null, limit = 100,
+export async function latestSavedSource(): Promise<SavedSource | undefined> {
+  const [latest] = await readSourcePage(null, 1, validateSource);
+  return latest;
+}
+
+export function listResultsPage(before: {completedAt: string; id: string} | null = null, limit = 100,
   keepSentence?: (sentence: unknown) => boolean): Promise<SessionResult[]> {
+  return readSourcePage(before, limit, value => {
+    if (value && typeof value === 'object' && 'schemaId' in value) return;
+    // Older timing formats may co-exist within a saved session. Project just this read.
+    if (keepSentence && value && typeof value === 'object' && 'sentences' in value && Array.isArray(value.sentences) &&
+        value.sentences.length <= MAX_SENTENCES && !value.sentences.every(keepSentence)) {
+      const size = historyJsonBytes(value);
+      if (!size.error && !size.oversized) value = { ...value, sentences: value.sentences.filter(keepSentence) };
+    }
+    validateResult(value);
+    return value;
+  }, []);
+}
+
+async function readSourcePage<T>(before: {completedAt: string; id: string} | null, limit: number,
+  read: (raw: unknown) => T | undefined, diagnostics?: string[]): Promise<T[]> {
   if (!Number.isInteger(limit) || limit < 1 || limit > 100) throw new RangeError('History page limit must be between 1 and 100.');
   const database = await openDatabase();
-  storageDiagnostics = [];
   return new Promise((resolve, reject) => {
-    const results: SessionResult[] = [];
+    const results: T[] = [];
     let invalidCount = 0;
     let firstInvalidReason = '';
     const transaction = database.transaction([STORE, CURRENT_STORE], 'readonly');
     // Records lacking indexable dates/IDs cannot appear in an index cursor.
     // Count them explicitly so corruption is not hidden by the index itself.
-    if (!before) {
+    if (diagnostics && !before) {
       for (const name of [STORE, CURRENT_STORE]) {
         const store = transaction.objectStore(name), index = store.index(ORDER_INDEX);
         const allCount = store.count(), indexedCount = index.count();
         indexedCount.onsuccess = () => {
           const omitted = allCount.result - indexedCount.result;
-          if (omitted > 0) storageDiagnostics.push(`${omitted} local record(s) have unindexable history fields and remain stored for recovery.`);
+          if (omitted > 0) diagnostics.push(`${omitted} local record(s) have unindexable history fields and remain stored for recovery.`);
         };
       }
     }
@@ -424,18 +443,10 @@ export async function listResultsPage(before: {completedAt: string; id: string} 
       const pending = transaction.objectStore(partition === 'legacy' ? STORE : CURRENT_STORE).get(entry.primaryKey);
       const counterpart = transaction.objectStore(partition === 'legacy' ? CURRENT_STORE : STORE).getKey(entry.primaryKey);
       counterpart.onsuccess = () => {
-        let value: unknown = pending.result;
-        if (value && typeof value === 'object' && 'schemaId' in value) { next(); return; }
         try {
           if (counterpart.result !== undefined) throw new Error('Cross-partition source collision.');
-          // Older timing formats may co-exist within a saved session. Project just this read.
-          if (keepSentence && value && typeof value === 'object' && 'sentences' in value && Array.isArray(value.sentences) &&
-              value.sentences.length <= MAX_SENTENCES && !value.sentences.every(keepSentence)) {
-            const size = historyJsonBytes(value);
-            if (!size.error && !size.oversized) value = { ...value, sentences: value.sentences.filter(keepSentence) };
-          }
-          validateResult(value);
-          results.push(value);
+          const value = read(pending.result);
+          if (value !== undefined) results.push(value);
         } catch (error) {
           invalidCount++;
           firstInvalidReason ||= error instanceof Error ? error.message : 'Unsupported local result.';
@@ -445,7 +456,8 @@ export async function listResultsPage(before: {completedAt: string; id: string} 
     });
     transaction.oncomplete = () => {
       database.close();
-      if (invalidCount) storageDiagnostics.push(`${invalidCount} unsupported/corrupt local record(s) were skipped and remain stored. ${firstInvalidReason}`);
+      if (diagnostics) storageDiagnostics = diagnostics;
+      if (diagnostics && invalidCount) diagnostics.push(`${invalidCount} unsupported/corrupt local record(s) were skipped and remain stored. ${firstInvalidReason}`);
       resolve(results);
     };
     transaction.onabort = () => {

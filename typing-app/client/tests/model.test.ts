@@ -1,3 +1,4 @@
+import { qwertyKeydown } from './physical-key.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {buildFeatures,parseModelArtifact,predictSentence} from '../src/model.ts';
@@ -81,13 +82,14 @@ test('actual exported model agrees with original Python estimator, features and 
 test('shared eligible Python event stream yields identical engine observations, history and matched predictions', () => {
   const fixture = parity.transitionFixture;
   const engine = new TypingEngine({
-    id: '00000000-0000-4000-8000-000000000001', qwerty: true,
+    id: '00000000-0000-4000-8000-000000000001',
     prompts: [{ id: 'synthetic-parity', text: fixture.prompt }],
   });
   const predictions = predictSentence(fixture.prompt, empty, shippedModel).predictions!;
   engine.setSentencePredictions(0, predictions);
   for (const event of fixture.events) {
     const time = Number(event.PRESS_TIME);
+    qwertyKeydown(engine, event.LETTER, time);
     engine.edit({ start: engine.value.length, end: engine.value.length, text: event.LETTER, pressTime: time }, time);
   }
   assert.equal(engine.submit(Number(fixture.events.at(-1)!.PRESS_TIME) + 1), true);

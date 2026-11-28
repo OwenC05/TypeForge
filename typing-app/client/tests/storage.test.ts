@@ -79,6 +79,22 @@ test('rejects an otherwise bounded record larger than the 1 MiB persistence limi
   assert.throws(() => validateResult(value), /record exceeds 1 MiB/);
 });
 
+test('reading existing v1 records preserves both saved layout values', () => {
+  for (const qwerty of [true, false]) {
+    const old = result();
+    old.settings.qwerty = qwerty;
+    if (!qwerty) {
+      old.sentences[0]!.eligible = false;
+      old.sentences[0]!.qualityFlags = ['unsupported-layout'];
+      old.sentences[0]!.pairs = {};
+    }
+    const serialized = JSON.stringify(old);
+    const saved = JSON.parse(serialized);
+    validateResult(saved);
+    assert.equal(JSON.stringify(saved), serialized);
+  }
+});
+
 test('strict v1 extensions retain independent lineage and matched simultaneous predictions',()=>{
  const r=result();r.sourceAssessmentId='00000000-0000-4000-8000-000000000001';
  r.sentences[0].prediction={featureVersion:1,baseline:{kind:'user',version:'v1'},candidate:{modelVersion:'m1',status:'experimental'},pairs:{th:{count:1,observedLogSum:Math.log(.5),baselinePredictedLogSum:4,candidatePredictedLogSum:5}}};

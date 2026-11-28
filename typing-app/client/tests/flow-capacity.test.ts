@@ -1,3 +1,4 @@
+import { qwertyKeydown } from './physical-key.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -13,13 +14,14 @@ const completedAt = '2026-10-04T12:00:00.000Z';
 const artifact = parseModelArtifact(JSON.parse(readFileSync(new URL('../src/generated/model.json', import.meta.url), 'utf8')));
 const empty: HistorySnapshot = { count: 0, logSum: 0, pairs: {} };
 function make(prompts: readonly Prompt[], mode: 'assessment' | 'practice' = 'assessment') {
-  return new TypingEngine({ id, prompts, mode, qwerty: true, corpusVersion: '1', inputMode: 'flow-v1', durationMs: 120000 });
+  return new TypingEngine({ id, prompts, mode, corpusVersion: '1', inputMode: 'flow-v1', durationMs: 120000 });
 }
 function driver(engine: TypingEngine, stepMs = 5) {
   let now = 100;
   return {
     edit(text: string, start = engine.value.length, end = start) {
       now += stepMs;
+      qwertyKeydown(engine, text, now);
       assert.equal(engine.edit({ start, end, text, pressTime: now }, now), true);
     },
     finish() { engine.tick(120105); const result = engine.result(completedAt)!; assert.ok(result); validateResult(result); return result; },
@@ -156,6 +158,7 @@ test('shipped prediction diagnostics stop before a 9000-character result exceeds
     for (const character of engine.prompt.text) {
       if (accepted >= 9000) break;
       now += 4;
+      qwertyKeydown(engine, character, now);
       assert.equal(engine.edit({ start: engine.value.length, end: engine.value.length, text: character, pressTime: now }, now), true);
       accepted++;
     }

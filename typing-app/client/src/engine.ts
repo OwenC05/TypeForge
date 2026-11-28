@@ -87,8 +87,9 @@ export interface EngineOptions {
   owner?: string;
   mode?: 'assessment' | 'practice';
   corpusVersion?: string;
-  qwerty?: boolean;
 }
+type LetterKeydown = Pick<KeyboardEvent, 'key' | 'code'> &
+  Partial<Pick<KeyboardEvent, 'ctrlKey' | 'metaKey' | 'altKey' | 'isComposing'>>;
 export interface Edit {
   start: number;
   end: number;
@@ -97,6 +98,8 @@ export interface Edit {
   repeat?: boolean;
   tracked?: boolean;
   composing?: boolean;
+  /** Native insertion data when the browser did not report a usable replacement range. */
+  inputData?: string | null;
 }
 export interface EngineSnapshot {
   state: RunState;
@@ -139,6 +142,8 @@ export class TypingEngine {
   private chart: ChartSample[] = [];
   private sentenceEdited = false;
   private frozen: FrozenSentencePredictions | null = null;
+  private layout: 'unknown' | 'qwerty' | 'unsupported' = 'unknown';
+  private pendingLetter: string | null = null;
   private predictedPairs: SentencePrediction['pairs'] = {};
   private assembled: SessionResult | null = null;
   private stopped: StoppedSnapshot | null = null;
@@ -166,12 +171,13 @@ export class TypingEngine {
   }
   private get durationMs(): DurationMs { return this.options.durationMs ?? DURATION_MS; }
   private settings(): SessionResult['settings'] {
-    return { durationMs: this.durationMs, language: 'en', qwerty: this.options.qwerty ?? false,
+    return { durationMs: this.durationMs, language: 'en', qwerty: this.layout === 'qwerty',
       corpusVersion: this.options.corpusVersion ?? 'original-v1',
       ...(this.options.inputMode ? { inputMode: this.options.inputMode } : {}) };
   }
   stoppedSnapshot(): StoppedSnapshot | null { return structuredClone(this.stopped); }
   private stop(stopReason: StoppedSnapshot['stopReason']): void {
+    if (this.layout === 'unknown') this.rejectLayout();
     this.runState = 'stopped';
     this.stopped = { id: this.options.id, settings: this.settings(), elapsedMs: this.elapsed, stopReason,
       metrics: this.metrics(), value: this.response,
@@ -179,15 +185,42 @@ export class TypingEngine {
   }
 
   get state(): RunState { return this.runState; }
+  get keyboardLayout() { return this.layout; }
   get value(): string { return this.response; }
   get prompt(): Prompt { return { ...this.currentPrompt() }; }
 
   get submittedSummaries(): readonly SentenceSummary[] { return structuredClone(this.submitted); }
 
+  keydown(event: LetterKeydown, now: number): void {
+    if (!this.advance(now) || this.layout === 'unsupported') return;
+    this.pendingLetter = null;
+    if (event.ctrlKey || event.metaKey || event.altKey || event.isComposing || !/^[a-z]$/i.test(event.key)) return;
+    if (event.code !== 'Key' + event.key.toUpperCase()) { this.rejectLayout(); return; }
+    this.layout = 'qwerty';
+    this.pendingLetter = event.key;
+  }
+
+  private rejectLayout(): void {
+    if (this.layout === 'unsupported') return;
+    this.layout = 'unsupported';
+    this.pendingLetter = null;
+    this.frozen = null;
+    this.predictedPairs = {};
+    // One later mismatch disqualifies timing from the whole run, including earlier passages.
+    this.submittedBytes = 0;
+    for (const sentence of this.submitted) {
+      if (!sentence.qualityFlags.includes('unsupported-layout')) sentence.qualityFlags.push('unsupported-layout');
+      sentence.eligible = false;
+      sentence.pairs = {};
+      delete sentence.prediction;
+      this.submittedBytes += serializedBytes(sentence);
+    }
+  }
+
   setSentencePredictions(sentenceIndex: number, predictions: FrozenSentencePredictions): void {
     const expected = pairPositions(this.currentPrompt().text);
     const version = (value: unknown) => typeof value === 'string' && value.length > 0 && value.length <= 80;
-    if (sentenceIndex !== this.submitted.length || this.sentenceEdited || this.frozen ||
+    if (this.layout === 'unsupported' || sentenceIndex !== this.submitted.length || this.sentenceEdited || this.frozen ||
       !['idle', 'running'].includes(this.runState) || predictions.featureVersion !== 1 ||
       !['population', 'user', 'smoothed-pair'].includes(predictions.baseline.kind) || !version(predictions.baseline.version) ||
       (predictions.candidate && (!version(predictions.candidate.modelVersion) || predictions.candidate.status !== 'experimental')) ||
@@ -233,6 +266,7 @@ export class TypingEngine {
     if (this.runState === 'running') {
       this.elapsed = Math.min(now - this.startedAt!, this.durationMs);
       if (this.elapsed >= this.durationMs) {
+        if (this.layout === 'unknown') this.rejectLayout();
         this.sample(true);
         if (!this.fitsResult(this.activeSummary())) this.stop('result-limit');
         else this.runState = 'completed';
@@ -279,15 +313,20 @@ export class TypingEngine {
       start === this.response.length && end === start && text === ' ' &&
       this.response.length > 0 && !this.response.endsWith(' ') &&
       this.response.split(' ').filter(Boolean).length >= this.currentPrompt().text.split(' ').filter(Boolean).length;
+    const next = this.response.slice(0, start) + text + this.response.slice(end);
+    if (!boundary && (next.length > MAX_RESPONSE_LENGTH || this.attempted + text.length > MAX_ATTEMPTS)) {
+      this.stop(next.length > MAX_RESPONSE_LENGTH ? 'response-limit' : 'attempt-limit');
+      return false;
+    }
+    const unmatchedData = edit.inputData && /[a-z]/i.test(edit.inputData) && edit.inputData !== text;
+    if (unmatchedData || (/[a-z]/i.test(text) && (text !== this.pendingLetter || edit.tracked === false || edit.composing))) {
+      this.rejectLayout();
+    }
+    this.pendingLetter = null;
     if (boundary) {
       if (edit.tracked === false) this.invalidInput();
       if (edit.repeat) this.sentenceFlags.add('repeat');
       return this.commit();
-    }
-    const next = this.response.slice(0, start) + text + this.response.slice(end);
-    if (next.length > MAX_RESPONSE_LENGTH || this.attempted + text.length > MAX_ATTEMPTS) {
-      this.stop(next.length > MAX_RESPONSE_LENGTH ? 'response-limit' : 'attempt-limit');
-      return false;
     }
     if (start === end && text.length === 0) {
       if (edit.tracked === false || edit.composing) this.invalidInput();
@@ -363,7 +402,7 @@ export class TypingEngine {
   private sentenceSummary(submitted: boolean): SentenceSummary {
     const qualityFlags = new Set(this.sentenceFlags);
     if (!submitted) qualityFlags.add('unfinished');
-    if (!this.options.qwerty) qualityFlags.add('unsupported-layout');
+    if (this.layout === 'unsupported') qualityFlags.add('unsupported-layout');
     if (submitted && this.response !== this.currentPrompt().text) qualityFlags.add('incorrect');
     const eligible = submitted && qualityFlags.size === 0;
     return {
@@ -425,6 +464,8 @@ export class TypingEngine {
   restart(id: string): void {
     if (!id || id === this.options.id) throw new RangeError('Restart requires a fresh session ID.');
     this.options = { ...this.options, id };
+    this.layout = 'unknown';
+    this.pendingLetter = null;
     this.runState = 'idle';
     this.startedAt = null;
     this.elapsed = 0;

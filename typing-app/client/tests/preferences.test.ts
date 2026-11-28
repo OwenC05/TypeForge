@@ -13,7 +13,7 @@ test('clean first visit: practice defaults to 30 s General with no keyboard decl
  assert.equal(none.stored, false);
  const practice = withRemembered(new URLSearchParams('mode=practice'), 'practice', none);
  assert.equal(practice.get('duration'), '30');
- assert.equal(practice.has('qwerty'), false, 'a keyboard declaration is never inferred');
+ assert.equal(practice.has('qwerty'), false, 'layout is run evidence');
  assert.equal(practice.has('practice'), false);
  const assessment = withRemembered(new URLSearchParams(''), 'assessment', none);
  assert.equal(assessment.has('duration'), false, 'assessment falls through to its existing 60 s default');
@@ -21,12 +21,12 @@ test('clean first visit: practice defaults to 30 s General with no keyboard decl
 
 test('remembered values fill only absent URL settings; explicit URL wins; lineage links ignore preferences', () => {
  const store = memory();
- assert.equal(savePreferences('practice', {durationSeconds: 60, qwerty: true, kind: 'manual', pair: 'th'}, store), true);
+ assert.equal(savePreferences('practice', {durationSeconds: 60, kind: 'manual', pair: 'th'}, store), true);
  const remembered = loadPreferences(store);
  const filled = withRemembered(new URLSearchParams('mode=practice'), 'practice', remembered);
- assert.deepEqual(Object.fromEntries(filled), {mode: 'practice', duration: '60', qwerty: '1', practice: 'manual', pair: 'th'});
+ assert.deepEqual(Object.fromEntries(filled), {mode: 'practice', duration: '60', practice: 'manual', pair: 'th'});
  const explicit = withRemembered(new URLSearchParams('mode=practice&duration=15&qwerty=0&practice=general'), 'practice', remembered);
- assert.deepEqual(Object.fromEntries(explicit), {mode: 'practice', duration: '15', qwerty: '0', practice: 'general'});
+ assert.deepEqual(Object.fromEntries(explicit), {mode: 'practice', duration: '15', practice: 'general'});
  const invalidExplicit = withRemembered(new URLSearchParams('mode=practice&duration=bogus'), 'practice', remembered);
  assert.equal(invalidExplicit.get('duration'), 'bogus', 'an invalid explicit value keeps its explained fallback instead of inheriting');
  for (const lineage of ['from=abc', 'retest=abc']) {
@@ -49,9 +49,23 @@ test('fields validate independently; corrupt, wrong-version and blocked storage 
 
 test('reset clears only the preference record', () => {
  const store = memory({other: 'kept'});
- savePreferences('assessment', {durationSeconds: 15, qwerty: false}, store);
+ savePreferences('assessment', {durationSeconds: 15}, store);
  assert.ok(store.values.has(PREFERENCES_KEY));
  clearPreferences(store);
  assert.equal(store.values.has(PREFERENCES_KEY), false);
  assert.equal(store.values.get('other'), 'kept');
+});
+
+test('old URL and stored keyboard values have no effect and disappear on the next save', () => {
+ for (const qwerty of [true, false]) {
+  const store = memory({[PREFERENCES_KEY]: JSON.stringify({version: 1, practice: {durationSeconds: 15, qwerty}, assessment: {durationSeconds: 60, qwerty}})});
+  const remembered = loadPreferences(store);
+  assert.deepEqual(remembered.practice, {durationSeconds: 15});
+  assert.deepEqual(remembered.assessment, {durationSeconds: 60});
+  for (const query of ['qwerty=1', 'qwerty=0', 'qwerty=bad&from=old', 'qwerty=&retest=old']) {
+   assert.equal(withRemembered(new URLSearchParams(query), 'practice', remembered).has('qwerty'), false);
+  }
+  assert.equal(savePreferences('practice', {durationSeconds: 30}, store), true);
+  assert.deepEqual(JSON.parse(store.getItem(PREFERENCES_KEY)!), {version: 1, practice: {durationSeconds: 30}, assessment: {durationSeconds: 60}});
+ }
 });

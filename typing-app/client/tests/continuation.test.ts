@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { stripTypeScriptTypes } from 'node:module';
 import { runInNewContext } from 'node:vm';
+import { qwertyKeydown } from './physical-key.ts';
 import { TypingEngine } from '../src/engine.ts';
 import { parseModelArtifact, predictSentence } from '../src/model.ts';
 import { buildHistory, appendHistory } from '../src/profile.ts';
@@ -43,8 +44,8 @@ function continuationHost() {
     saveSource, newSaveRecord, applyOutcome, unsavedLine,
     frozen: null, freezeRun: () => (context.frozen = { label: 'General practice' }),
     todayActivity: () => new Promise(() => {}), PointerEvent: class {}, stage: {}, restarting: false,
-    paint: () => ({ state: 'completed' }), composing: false, settings: () => ({}), qwerty: { checked: false }, durationMs: 30000,
-    originId: undefined, history: [], historyKey: 'false|30000', mode: 'practice', params: new URLSearchParams(), manualPairs: [],
+    paint: () => ({ state: 'completed' }), composing: false, settings: () => ({}), durationMs: 30000,
+    originId: undefined, history: [], historyKey: 30000, runHistory: [], mode: 'practice', params: new URLSearchParams(), manualPairs: [],
     parsePracticeChoice: () => ({ kind: 'general', reason: '' }), practiceChoice: null, prepAbort: null,
     refreshSuggestion: async () => {},
     practiceKind: null, manualPair: null, showPair: () => {}, choosePrompts: () => [], prompts: [], makeEngine: () => ({ state: 'idle' }), previousPromptText: '',
@@ -204,14 +205,14 @@ test('ET-1: an exported result is still carried, marked exported; the in-place r
 // #recommendation-reason line to #prediction-state. Once-per-sentence freezing is unchanged.
 const artifact = parseModelArtifact(JSON.parse(readFileSync(new URL('../src/generated/model.json', import.meta.url), 'utf8')));
 function preparationHost(prompts = [{ id: 'one', text: 'the short path' }, { id: 'two', text: 'a quiet lane' }], loaded: () => Promise<any> = async () => ({ sentences: [], diagnostics: [] })) {
-  const engine = new TypingEngine({ id: '00000000-0000-4000-8000-000000000001', prompts, mode: 'practice', durationMs: 30000, inputMode: 'flow-v1', corpusVersion: 'original-v1', qwerty: true });
+  const engine = new TypingEngine({ id: '00000000-0000-4000-8000-000000000001', prompts, mode: 'practice', durationMs: 30000, inputMode: 'flow-v1', corpusVersion: 'original-v1' });
   const installs: number[] = [];
   const install = engine.setSentencePredictions.bind(engine);
   engine.setSentencePredictions = (index, predictions) => { installs.push(index); install(index, predictions); };
   const nodes = new Map<string, any>();
   const node = (key: string) => { if (!nodes.has(key)) nodes.set(key, { textContent: '' }); return nodes.get(key); };
   const context: any = { engine, restartGeneration: 0, disposed: false, restarting: false,
-    performance: { now: () => 10 }, qwerty: { checked: true }, history: [], buildHistory, appendHistory, artifact, predictSentence, WeakMap,
+    performance: { now: () => 10 }, runHistory: [], history: [], keyboardTimingLine: 'Timing predictions need a physical QWERTY keyboard.', buildHistory, appendHistory, artifact, predictSentence, WeakMap,
     lineageMessage: '', practiceChoice: { kind: 'general', reason: '' }, mode: 'practice', sourceAssessmentId: undefined,
     durationMs: 30000, settings: () => ({}), stage: { dataset: {} }, prompts, frozen: null, blockIdentity: () => 'General practice',
     suggestedPair: null, $: node, storageNotice: () => {}, calibration: loaded };
@@ -227,10 +228,13 @@ test('ET-2: late calibration never re-freezes predictions (idle, no-op edit, acc
     const host = preparationHost();
     assert.deepEqual(host.installs, [0], `${scenario}: installed once before any edit`);
     if (scenario === 'no-op edit') host.engine.edit({ start: 0, end: 0, text: '', tracked: true }, 10);
-    if (scenario === 'accepted insertion') host.engine.edit({ start: 0, end: 0, text: 't', tracked: true, pressTime: 10 }, 10);
+    if (scenario === 'accepted insertion') { qwertyKeydown(host.engine, 't', 10); host.engine.edit({ start: 0, end: 0, text: 't', tracked: true, pressTime: 10 }, 10); }
     if (scenario === 'passage advance') {
       const typed = 'the short path ';
-      for (let index = 0; index < typed.length; index++) host.engine.edit({ start: index, end: index, text: typed[index]!, tracked: true, pressTime: 10 + index }, 10 + index);
+      for (let index = 0; index < typed.length; index++) {
+        qwertyKeydown(host.engine, typed[index]!, 10 + index);
+        host.engine.edit({ start: index, end: index, text: typed[index]!, tracked: true, pressTime: 10 + index }, 10 + index);
+      }
       assert.equal(host.engine.snapshot(40).sentenceIndex, 1);
       host.context.prepare(40); // what acceptInput does after a commit
     }
@@ -274,10 +278,10 @@ test('ET-2: a rejected optional calibration is handled quietly and leaves Genera
   assert.deepEqual(host.installs, [0]);
 });
 
-test('an undeclared keyboard skips optional calibration', () => {
+test('optional calibration starts before the first letter', () => {
   let reads = 0;
   const host = preparationHost(undefined, async () => { reads++; return {sentences: [], diagnostics: []}; });
-  host.context.qwerty.checked = false;
+  assert.equal(host.engine.keyboardLayout, 'unknown');
   host.context.loadStage();
-  assert.equal(reads, 0);
+  assert.equal(reads, 1);
 });

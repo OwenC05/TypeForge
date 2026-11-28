@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { qwertyKeydown } from './physical-key.ts';
 import test from 'node:test';
 import { DURATION_MS, TypingEngine, type PairCounts } from '../src/engine.ts';
 
@@ -37,7 +38,7 @@ for (const fixture of cases) {
   const difference = knownDifferences[fixture.name];
   test(`${difference ? 'Known A2 difference' : 'A2 eligibility'}: ${fixture.name}`, t => {
     const options = {
-      id: fixture.name, prompts: [{ id: 'fixture', text: fixture.target }], qwerty: fixture.qwerty ?? true,
+      id: fixture.name, prompts: [{ id: 'fixture', text: fixture.target }],
     };
     if (!fixture.target || /[^a-z ]/.test(fixture.target)) {
       assert.throws(() => new TypingEngine(options), RangeError);
@@ -59,6 +60,8 @@ for (const fixture of cases) {
       switch (e.kind) {
         case 'insert':
         case 'replaceSelection':
+          if (fixture.qwerty === false) engine.keydown({ key: e.text!, code: 'Unidentified' }, now);
+          else qwertyKeydown(engine, e.text!, now);
           engine.edit({ start: e.start ?? tail, end: e.end ?? tail, text: e.text!, pressTime: e.t, repeat: e.repeat }, now);
           break;
         case 'deleteBackward':

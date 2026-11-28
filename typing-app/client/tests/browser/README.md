@@ -44,10 +44,11 @@ Starts its own hidden Vite dev server on `SDK_PORT` (default 5324,
     PLAYWRIGHT_MODULE=<playwright-core/index.mjs> COACH_OUT=<evidence dir> COACH_PHASE=real node tests/browser/coach-app.mjs
 
 The real phase types General, Suggested and manual Pair blocks into the production app.
-It checks the QWERTY declaration, abstention, an issued pair and its reason, extrapolation,
-the Lab readout, drill exclusion, poor-fit fallback and reload. It captures these states
-at 1440, 390 and 320 pixels under `<COACH_OUT>/screens/`. Each phase writes its checks
-and server cleanup receipt to `COACH_OUT`. Use `COACH_PHASE=typing-flow` for the native
+It checks automatic QWERTY detection, mismatched key positions, text inserted without a keydown, abstention, an issued pair and its reason, extrapolation,
+the Lab readout, drill exclusion, poor-fit fallback and reload. Coach screenshots use
+1440, 390 and 320 pixels. The four keyboard-detection views use 1280 and 390 pixels.
+Screenshots are under `<COACH_OUT>/screens/`. Each phase writes its checks and server
+cleanup receipt to `COACH_OUT`. Use `COACH_PHASE=typing-flow` for the native
 typing suite or run `node tests/browser/p3-regressions.mjs` for the saved-history and input regressions.
 
 These checks do not certify real screen readers, physical OS IME, other browser

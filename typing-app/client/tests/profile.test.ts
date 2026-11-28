@@ -59,6 +59,8 @@ test('history and retest share mode, duration, layout, corpus and version compat
  const origin=result();origin.settings.inputMode='flow-v1';origin.sentences=[structuredClone(sentence)];
  const bank=[{id:'s',text:'aa'},{id:'fresh',text:'bb'}];
  assert.equal(compatible(origin,origin.settings),true);
+ const oldUnsupported={...origin,settings:{...origin.settings,qwerty:false}};
+ assert.equal(resolveRetest(oldUnsupported,oldUnsupported.settings,bank).kind,'new-assessment');
  const incompatibleRuns=[
   {...origin,settings:{...origin.settings,inputMode:undefined}},
   {...origin,settings:{...origin.settings,durationMs:30000 as const}},

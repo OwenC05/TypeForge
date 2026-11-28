@@ -35,11 +35,12 @@ async (page, base = 'http://127.0.0.1:5324') => {
       request.onerror = () => { db.close(); reject(request.error); };
     };
   }));
-  async function run(name, path, test) {
+  async function run(name, path, test, {viewport, initScript} = {}) {
     // Every case gets a fresh database without touching the runner's real context.
-    const context = await browser.newContext();
+    const context = await browser.newContext({viewport});
     const database = `typeforge-ui-synthetic-${crypto.randomUUID()}`;
     await context.addInitScript(synthetic, database);
+    if (initScript) await context.addInitScript(initScript);
     const p = await context.newPage();
     p.setDefaultTimeout(10000);
     p.on('pageerror', error => errors.push({case: name, message: error.message}));
@@ -112,6 +113,67 @@ async (page, base = 'http://127.0.0.1:5324') => {
       && await p.locator('#previous-prompt').innerText() === prompt && await target(p) !== prompt);
     check('rolling passage keeps native focus', await input.evaluate(e => e === document.activeElement));
   });
+  if (browser.browserType().name() === 'chromium') {
+    // Seed the General shuffle before the app loads. This passage wraps before its final word.
+    const seedGeneral = () => {
+      let state = 1611;
+      Math.random = () => {
+        state = state * 16807 % 2147483647;
+        return state / 2147483647;
+      };
+    };
+    for (const viewport of [{width: 390, height: 844}, {width: 320, height: 640}]) {
+      const name = 'active passage keeps whole words at narrow widths';
+      await run(name, '/?practice=general', async (p, input) => {
+        const passage = await target(p);
+        const layout = () => p.locator('#prompt').evaluate(prompt => {
+          const input = document.querySelector('#typing-input');
+          const spans = [...prompt.querySelectorAll(':scope > span')];
+          const rowWidth = prompt.getBoundingClientRect().width;
+          // The final zero-width span holds the caret at the end of the passage.
+          const contentSpans = spans.slice(0, -1);
+          const text = contentSpans.map(span => span.textContent).join('');
+          const glyphs = contentSpans.map((span, index) => {
+            const rect = span.getBoundingClientRect();
+            const x = rect.left + 1, y = rect.top + rect.height / 2;
+            const hit = document.caretPositionFromPoint(x, y);
+            return {index, top: rect.top, width: rect.width, x, y, hit: hit?.offsetNode === input ? hit.offset : null};
+          });
+          const words = [...text.matchAll(/\S+/g)].map(({0: word, index}) => {
+            const letters = glyphs.slice(index, index + word.length);
+            const width = letters.reduce((sum, glyph) => sum + glyph.width, 0);
+            const split = width <= rowWidth && letters.some(g => g.top !== letters[0].top);
+            return {word, index, top: letters[0].top, split};
+          });
+          return {text, glyphs, words, cursor: spans.findIndex(s => s.classList.contains('cursor')), selectionEnd: input.selectionEnd};
+        });
+        const ready = await layout();
+        const label = name + ' @' + viewport.width;
+        check(label + ' in ready state', ready.text === passage && ready.words.every(w => !w.split), ready.words);
+        const wrapped = ready.words.find(w => w.top > ready.words[0].top);
+        check(label + ' has a wrapped word followed by a space', wrapped && passage[wrapped.index + wrapped.word.length] === ' ', passage);
+        const prefix = passage.slice(0, wrapped.index + 1);
+        await input.pressSequentially(prefix);
+        const partial = await layout();
+        check(label + ' while typing', partial.text === passage && partial.words.every(w => !w.split), partial.words);
+        check(label + ' mirrors the native caret', partial.cursor === prefix.length && partial.cursor === partial.selectionEnd);
+        const before = partial.glyphs.filter(g => g.top < partial.glyphs[wrapped.index].top);
+        check(label + ' hit-tests every earlier glyph', before.length === wrapped.index && before.every(g => g.hit === g.index),
+          before.filter(g => g.hit !== g.index));
+        const firstRow = before.filter(g => g.top === before[0].top);
+        const clicked = firstRow[Math.floor(firstRow.length / 2)];
+        await p.mouse.click(clicked.x, clicked.y);
+        check(label + ' places a real click on row one', await input.evaluate((e, index) =>
+          e.selectionStart === index && e.selectionEnd === index, clicked.index));
+        await input.press('Control+End');
+        const end = wrapped.index + wrapped.word.length + 1;
+        await input.pressSequentially(passage.slice(prefix.length, end));
+        const typed = (await layout()).glyphs.slice(0, end);
+        check(label + ' hit-tests every typed glyph after the space', await input.inputValue() === passage.slice(0, end)
+          && typed.every(g => g.hit === g.index), typed.filter(g => g.hit !== g.index));
+      }, {viewport, initScript: seedGeneral});
+    }
+  }
   for (const seconds of [15, 30, 60, 120]) {
     await run(`duration ${seconds}`, `/practice.html?duration=${seconds}`, async (p, input) => {
       check(`${seconds}s URL selects duration`, await value(p, '#duration') === String(seconds));

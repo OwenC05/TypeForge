@@ -9,11 +9,12 @@ import { after, before, test } from 'node:test';
 import { stripVTControlCharacters } from 'node:util';
 import { launchBrowser } from './browser-engine.mjs';
 import { assessmentPrompts } from '../../src/corpus.ts';
+import { qwertyKeydown } from '../physical-key.ts';
 import { TypingEngine } from '../../src/engine.ts';
 
 const port = Number(process.env.BROWSER_PORT ?? 5341);
 const base = `http://127.0.0.1:${port}`;
-const suggested = '/index.html?mode=practice&practice=recommended&duration=30&qwerty=1';
+const suggested = '/index.html?mode=practice&practice=recommended&duration=30';
 const screenshots = path.join(process.env.COACH_OUT ?? '.playwright-mcp/artifacts/p3', 'screens');
 const now = Date.UTC(2026, 10, 24, 12);
 let server, serverExit, browser;
@@ -43,13 +44,14 @@ function assessment(index) {
   const offset = index * 4;
   const prompts = [...assessmentPrompts.slice(offset), ...assessmentPrompts.slice(0, offset)];
   const engine = new TypingEngine({ id: crypto.randomUUID(), prompts, mode: 'assessment', durationMs: 30000,
-    inputMode: 'flow-v1', qwerty: true, corpusVersion: '1' });
+    inputMode: 'flow-v1', corpusVersion: '1' });
   let time = 0;
   while (time < 30000) {
     const position = engine.value.length;
     const text = engine.prompt.text;
     const char = text[position] ?? ' ';
     time += text.slice(position - 1, position + 1) === 'th' ? 330 : 110;
+    qwertyKeydown(engine, char, time);
     engine.edit({ start: position, end: position, text: char, pressTime: time }, time);
   }
   engine.tick(31000);
@@ -162,7 +164,7 @@ test('a native key for the invalidated sentence never becomes a General first-at
 test('Chromium sends no input for Backspace on empty or Delete at the end', {
   skip: (process.env.BROWSER_ENGINE ?? 'chromium') !== 'chromium',
 }, async t => {
-  const page = await openPractice(t, [], '/index.html?practice=general&duration=30&qwerty=1');
+  const page = await openPractice(t, [], '/index.html?practice=general&duration=30');
   const input = page.locator('#typing-input');
   await input.evaluate(el => {
     window.deletionEvents = [];
@@ -195,7 +197,7 @@ const timedCases = [
   { name: 'General', url: '/index.html?practice=general&duration=30', stage: 'General practice', tag: 'PRACTICE' },
   { name: 'timer-ended Suggested', url: suggested, stage: /Suggested practice\s*·\s*th/, tag: 'SUGGESTED PAIR th' },
   { name: 'manual', url: '/index.html?practice=manual&pair=th&duration=30', stage: 'Pair practice · th', tag: 'MANUAL PAIR th' },
-  { name: 'assessment', url: '/practice.html?duration=30&qwerty=0', stage: 'Assessment', tag: 'ASSESSMENT' },
+  { name: 'assessment', url: '/practice.html?duration=30', stage: 'Assessment', tag: 'ASSESSMENT' },
 ];
 for (const { name, url, stage, tag } of timedCases) {
   test(`${name} full result displays ${tag}`, async t => {
@@ -224,16 +226,19 @@ test('an older result with explicit focus retains its recommended tag', async t 
   legacy.practiceFocus = { pair: 'th', evidenceCount: 8, source: 'baseline', baselineVersion: 'v1', score: 1 };
   const page = await openPractice(t, [legacy], `/results.html?id=${legacy.id}`);
   assert.equal(await page.locator('.page-heading .tag').textContent(), 'RECOMMENDED PRACTICE');
+  const predictionRow = page.locator('#prediction-comparison li').filter({hasText: 'Not recorded'});
+  assert.equal(await predictionRow.locator('span').last().innerText(), 'No eligible frozen prediction observations. Legacy predictions are never reconstructed.');
 });
 
 test('a retest of all 40 v1 passages keeps its origin and the next retest excludes typed v2 passages', async t => {
   const engine = new TypingEngine({ id: crypto.randomUUID(), prompts: assessmentPrompts, mode: 'assessment',
-    durationMs: 120000, inputMode: 'flow-v1', qwerty: false, corpusVersion: '1' });
+    durationMs: 120000, inputMode: 'flow-v1', corpusVersion: '1' });
   let time = 0;
   for (const prompt of assessmentPrompts) {
     for (const char of prompt.text + ' ') {
       const position = engine.value.length;
       time += 40;
+      qwertyKeydown(engine, char, time);
       engine.edit({ start: position, end: position, text: char, pressTime: time }, time);
     }
   }
@@ -265,10 +270,15 @@ test('existing assessment, General and finite history stay readable and exportab
   const assessment = JSON.parse(readFileSync(new URL('../fixtures/legacy-v1.json', import.meta.url), 'utf8'));
   const general = { ...assessment, id: crypto.randomUUID(), mode: 'practice', completedAt: '2026-10-01T12:00:00.000Z' };
   const finite = JSON.parse(readFileSync(new URL('../fixtures/legacy-finite.json', import.meta.url), 'utf8'));
-  const page = await openPractice(t, [assessment, general], '/lab.html');
+  const unsupported = { ...assessment, id: crypto.randomUUID(), completedAt: '2026-10-02T12:00:00.000Z',
+    settings: { ...assessment.settings, qwerty: false }, sentences: assessment.sentences.map(s => ({...s, eligible: false, qualityFlags: ['unsupported-layout'], pairs: {}})) };
+  const page = await openPractice(t, [assessment, general, unsupported], '/lab.html');
   await page.locator('.coach-readout').waitFor();
   const first = await page.locator('.coach-readout').innerText();
   assert.match(first, /of 2 pair checks across 1 sentence/);
+  assert.equal(await page.locator('#last-keyboard').isVisible(), true, 'the newest run is explained even with older evidence');
+  await page.goto(base + suggested);
+  await page.locator('#exercise-warning').filter({hasText: 'saved timings don’t show a clear pair yet'}).waitFor();
   // The old adapter wrote finite results to currentResults. Keep both old coach stores intact as well.
   const schema = await page.evaluate(source => new Promise((resolve, reject) => {
     const open = indexedDB.open('typeforge');
@@ -284,21 +294,22 @@ test('existing assessment, General and finite history stay readable and exportab
     };
   }), finite);
   assert.deepEqual(schema, [3, ['coachMembership', 'coachMetadata', 'currentResults', 'results']]);
-  await page.reload();
+  await page.goto(base + '/lab.html');
   await page.locator('.coach-readout').waitFor();
   assert.equal(await page.locator('.coach-readout').innerText(), first);
+  assert.equal(await page.locator('#last-keyboard').isHidden(), true, 'a newer legacy finite source counts as the latest saved run');
   await page.goto(base + suggested);
   await page.locator('#exercise-warning').filter({ hasText: 'saved timings don’t show a clear pair yet' }).waitFor();
   assert.match(await page.locator('#block-identity').textContent(), /^General practice/);
   await page.goto(base + '/progress.html');
   await page.locator('#history-rows tr').first().waitFor();
-  assert.equal(await page.locator('#history-rows tr').count(), 3);
+  assert.equal(await page.locator('#history-rows tr').count(), 4);
   const exported = async id => {
     const [download] = await Promise.all([page.waitForEvent('download'), page.locator(id).click()]);
     return JSON.parse(readFileSync(await download.path(), 'utf8'));
   };
-  assert.deepEqual((await exported('#export-sources')).sources, [finite, general, assessment]);
-  assert.deepEqual((await exported('#export-history')).results, [general, assessment]);
+  assert.deepEqual((await exported('#export-sources')).sources, [finite, unsupported, general, assessment]);
+  assert.deepEqual((await exported('#export-history')).results, [unsupported, general, assessment]);
   await page.locator(`#history-rows a[href$="${finite.id}"]`).click();
   assert.match(await page.locator('#finite-title').textContent(), /Suggested practice · th/);
   assert.deepEqual(await exported('#export-result'), finite);
@@ -318,11 +329,15 @@ test('the evidence read pages past drills and skips just the sentence with obsol
   const assessment = JSON.parse(readFileSync(new URL('../fixtures/legacy-v1.json', import.meta.url), 'utf8'));
   const original = assessment.sentences[0];
   const obsolete = { ...original, pairs: { at: { count: 1, sum: 100 } } };
-  const mixed = { ...assessment, id: crypto.randomUUID(), mode: 'practice', sentences: [obsolete, original],
+  // The surviving row alone would look like a one-prompt Suggested block.
+  const mixed = { ...assessment, id: crypto.randomUUID(), mode: 'practice', sentences: [obsolete, { ...original, promptId: 'practice-003' }],
     completedAt: '2026-10-01T12:00:00.000Z' };
+  const oldSuggested = { ...mixed, id: crypto.randomUUID(), sentences: [
+    { ...obsolete, promptId: 'practice-003' }, { ...original, promptId: 'practice-019' }, { ...original, promptId: 'practice-048' },
+  ] };
   const drills = Array.from({ length: 101 }, () => ({ ...assessment, id: crypto.randomUUID(), mode: 'practice',
     manualDrill: { pair: 'th', source: 'manual' }, completedAt: '2026-11-01T12:00:00.000Z' }));
-  const page = await openPractice(t, [assessment, mixed, ...drills], '/lab.html');
+  const page = await openPractice(t, [assessment, mixed, oldSuggested, ...drills], '/lab.html');
   const readout = page.locator('.coach-readout');
   await readout.waitFor();
   assert.match(await readout.innerText(), /of 2 pair checks across 1 sentence/);

@@ -69,12 +69,10 @@ function practiceContext() {
 const ended=runInNewContext(`${stripTypeScriptTypes(source.slice(source.indexOf('const ended = '),source.indexOf('\n',source.indexOf('const ended = '))))}; ended`,{});
 function fixture():SessionResult{return JSON.parse(readFileSync(new URL('./fixtures/legacy-v1.json',import.meta.url),'utf8'));}
 
-test('unsupported calibration never reads history; supported sparse pages retain newest ten chronologically',async()=>{
- let reads=0;const unsupported=await calibration(async()=>{reads++;return [];})(settings(false));
- assert.equal(reads,0);assert.equal(unsupported.sentences.length,0);
+test('calibration reads sparse pages and retains the newest ten compatible sentences chronologically',async()=>{
  const base=fixture();base.settings=settings(true);
  const page=(day:number,eligible:number)=>Array.from({length:100},(_,i)=>({...structuredClone(base),id:`00000000-0000-4000-8000-${String(day*1000+i).padStart(12,'0')}`,completedAt:`2026-09-${String(day).padStart(2,'0')}T12:00:00.000Z`,mode:i<eligible?'assessment' as const:'practice' as const,sentences:[{...structuredClone(base.sentences[0]),promptId:`${day}-${i}`}]}));
- const pages=[page(30,2),page(29,0),page(28,9)];reads=0;
+ const pages=[page(30,2),page(29,0),page(28,9)];let reads=0;
  const supported=await calibration(async()=>pages[reads++]??[])(settings(true));
  assert.equal(reads,3);assert.equal(supported.sentences.length,10);
  assert.deepEqual(Array.from(supported.sentences,s=>s.promptId),selectHistory(pages.flat(),settings(true)).map(s=>s.promptId));
@@ -84,8 +82,8 @@ test('unsupported calibration never reads history; supported sparse pages retain
 // Restart host: every free name the actual handler reads, with neutral defaults a test overrides.
 function restartContext(overrides: Record<string, unknown> = {}) {
  const context: any = {...practiceContext(),performance:{now:()=>10},paint:()=>({state:'running'}),engine:{abort:()=>{}},
-  input:{disabled:false,readOnly:false,value:'old',focus:()=>{}},qwerty:{checked:true,disabled:false},duration:{disabled:false},durationMs:60000,
-  settings,params:new URLSearchParams(),mode:'practice',origin:null,sourceAssessmentId:undefined,excluded:[],lineageMessage:'',history:[],historyKey:'true|60000',
+  input:{disabled:false,readOnly:false,value:'old',focus:()=>{}},duration:{disabled:false},durationMs:60000,
+  settings,params:new URLSearchParams(),mode:'practice',origin:null,sourceAssessmentId:undefined,excluded:[],lineageMessage:'',history:[],historyKey:60000,runHistory:[],
   prepAbort:null, frozen:null, coach:null, coachFresh:true, suggestedPair:null, coachMessage:'', fallbackForBlock:false,
   refreshSuggestion:async()=>{}, showPair:()=>{}, choosePrompts:()=>[],prompts:[],makeEngine:()=>({abort:()=>{}}),clearSlot:()=>{},prepare:()=>{},startTimer:()=>{},loadEvidence:()=>{},
   changeSettings:()=>{},queueMicrotask,clearInterval:()=>{},timer:1,restarting:false,disposed:false,restartGeneration:0,lastPromptKey:'old',lastState:'running',
@@ -104,7 +102,7 @@ test('General restart never waits on optional evidence: input returns after prep
  const handler=restartHandler();const log:string[]=[];
  const restart={disabled:false},completionPanel={hidden:false,innerHTML:'old'},input={disabled:false,readOnly:true,value:'old',focus:()=>log.push('focus')};
  const old=[{promptId:'kept'}];
- const context=restartContext({input,history:old,
+ const context=restartContext({input,history:old,runHistory:[{promptId:'discarded'}],engine:{keyboardLayout:'unsupported',abort:()=>{}},
   calibration:()=>{log.push('calibration');return new Promise(()=>{});},
   makeEngine:()=>{log.push('new-engine');return {abort:()=>log.push('abort')};},
   prepare:()=>{assert.equal(input.disabled,true);log.push('prepare');},
@@ -118,9 +116,9 @@ test('General restart never waits on optional evidence: input returns after prep
  assert.deepEqual(log.filter(item=>item!=='abort'),['new-engine','prepare','focus','status','evidence']);
  assert.equal(input.disabled,false);assert.equal(restart.disabled,false);assert.equal(input.value,'');assert.equal(context.undoUsed,false);
  assert.equal(context.before,null);assert.equal(context.key,null);assert.equal(context.composing,false);assert.equal(context.frozen,null);
- assert.equal(context.history,old,'same keyboard and duration: earlier eligible sentences are kept');
+ assert.equal(context.history,old,'same duration: earlier eligible sentences are kept');
  context.durationMs=30000;await run();
- assert.deepEqual(Array.from(context.history),[],'a different setting starts its own timing history');assert.equal(context.historyKey,'true|30000');
+ assert.deepEqual(Array.from(context.history),[],'a different setting starts its own timing history');assert.equal(context.historyKey,30000);
  // Stopped runs use this same restart path: clear their frozen UI state.
  context.paint=()=>({state:'stopped'});context.finished=true;input.readOnly=true;completionPanel.hidden=false;context.previousPromptText='stopped prompt';
  await run();assert.equal(context.finished,false);assert.equal(input.readOnly,false);assert.equal(completionPanel.hidden,true);assert.equal(context.previousPromptText,'');
@@ -181,7 +179,7 @@ test('flow input installs next predictions only after accepted value and eligibl
   const input = { value: 'ab cd ' };
   let frozenAt = 0;
   const context: any = { restarting: false, disposed: false, input, performance: {now: () => 25}, ended, frozen: null, freezeRun: () => { frozenAt++; },
-   before: {value:'ab cd',start:5,end:5,type:'insertText',data:' '}, key: {key:' ',time:25,repeat:false}, composing:false, mode, history:[],previousPromptText:'',
+   before: {value:'ab cd',start:5,end:5,type:'insertText',data:' '}, key: {key:' ',time:25,repeat:false}, composing:false, mode, runHistory:[],previousPromptText:'',
    reconstructEdit: () => ({start:5,end:5,text:' ',tracked:true}),
    engine: {tick: () => snapshot, edit: () => log.push('edit'), snapshot: () => ({...snapshot,sentenceIndex:1,value:''}),submittedSummaries:[summary]},
    appendHistory: (history: unknown[], value: unknown) => {assert.equal(value,summary);log.push('history');return [...history,value];},
@@ -231,7 +229,7 @@ test('stopped input permits Tab, selection and copying while terminal edit guard
  const editBegin = keyEnd + "\n  input.addEventListener('beforeinput', ".length;
  const editEnd = source.indexOf('\n  const acceptInput = ', editBegin);
  const editHandler = source.slice(editBegin,editEnd).trim().replace(/\);$/, '');
- const context:any={restarting:false,disposed:false,performance:{now:()=>5},paint:()=>({state:'stopped',value:'accepted'}),before:{},key:{},ended};
+ const context:any={restarting:false,disposed:false,performance:{now:()=>5},composing:false,engine:{keydown:()=>{}},paint:()=>({state:'stopped',value:'accepted'}),before:{},key:{},ended};
  const keydown=runInNewContext(stripTypeScriptTypes(`(${keyHandler})`),context);
  let prevented=0;
  // Native Tab/Shift+Tab default actions can now move focus to recovery controls.
@@ -249,8 +247,8 @@ test('flagged safety-stop warning remains truthful after repeated paint and keyb
  const nodes=new Map<string,any>();const node=(selector:string)=>{if(!nodes.has(selector))nodes.set(selector,{hidden:true,textContent:''});return nodes.get(selector);};
  const value='accepted';const snapshot={state:'stopped',value,sentenceIndex:0,remainingMs:1000,elapsedMs:500,
   metrics:{wpm:0,accuracy:0},qualityFlags:['interrupted']};
- const context:any={performance:{now:()=>500},engine:{tick:()=>snapshot,stoppedSnapshot:()=>({id:'diagnostic',stopReason:'result-limit'})},
-  qwerty:{},duration:{},practiceKind:null,manualPair:null,restarting:false,disposed:false,
+ const context:any={performance:{now:()=>500},composing:false,engine:{keydown:()=>{},tick:()=>snapshot,stoppedSnapshot:()=>({id:'diagnostic',stopReason:'result-limit'})},
+  duration:{},practiceKind:null,manualPair:null,restarting:false,disposed:false,
   input:{selectionStart:8,selectionEnd:8,selectionDirection:'none',value,readOnly:false},
   lastPromptKey:'0:accepted:8:8:8',lastState:'running',finished:false,before:{},key:{},timer:1,
   clearInterval:()=>{},format:String,accuracy:String,setRunState:()=>{},$:node,warning:(message:string)=>{node('#exercise-warning').textContent=message;},download:()=>{},ended};
@@ -270,7 +268,7 @@ test('Enter is a no-op and clears stale edit metadata without calling submit', (
  const end = source.indexOf("\n  input.addEventListener('beforeinput'", begin);
  const handler = source.slice(begin,end).trim().replace(/\);$/, '');
  let prevented=0;let message='';
- const context:any={restarting:false,disposed:false,performance:{now:()=>5},paint:()=>({state:'running'}),before:{},key:{},warning:(value:string)=>message=value,ended};
+ const context:any={restarting:false,disposed:false,performance:{now:()=>5},composing:false,engine:{keydown:()=>{}},paint:()=>({state:'running'}),before:{},key:{},warning:(value:string)=>message=value,ended};
  runInNewContext(stripTypeScriptTypes(`(${handler})`),context)({key:'Enter',isComposing:false,preventDefault:()=>prevented++});
  assert.equal(prevented,1);assert.equal(context.before,null);assert.equal(context.key,null);assert.match(message,/Space/);
 });
@@ -400,7 +398,7 @@ test('the initial engine uses its selected bank and a Suggested request starts o
       crypto: { randomUUID: () => 'new-run' }, durationMs: 30000, CORPUS_VERSION,
       TypingEngine: class { constructor(options: Options) { configuration = options; } },
     });
-    makeEngine(true);
+    makeEngine();
     assert.equal(configuration.durationMs, 30000);
     assert.equal(configuration.inputMode, 'flow-v1');
     assert.equal(configuration.corpusVersion, CORPUS_VERSION);
@@ -415,12 +413,15 @@ test('the initial engine uses its selected bank and a Suggested request starts o
 });
 
 
-test('keyboard query is explicit, inherits only when absent and fails safely with feedback',()=>{
- const code=source.slice(source.indexOf('function parseQwerty('),source.indexOf('type PracticeKind'));
- const parse=runInNewContext(`${stripTypeScriptTypes(code)}; parseQwerty`,{});
- assert.equal(parse(null).qwerty,false);assert.equal(parse(null,true).qwerty,true);
- assert.equal(parse('1',false).qwerty,true);assert.equal(parse('0',true).qwerty,false);
- for(const value of ['','true','false','2',' 1']){assert.equal(parse(value,true).qwerty,false);assert.match(parse(value,true).reason,/undeclared/i);}
+test('a newer unsupported assessment cannot enter or displace the Physical QWERTY trend', () => {
+ const code = source.slice(source.indexOf('  const newest = history.find('), source.indexOf('  const recent = valid.slice('));
+ assert.ok(code.includes('const valid ='));
+ const supported = fixture();
+ supported.settings.qwerty = true;
+ const unsupported = { ...supported, id: 'unsupported', settings: { ...supported.settings, qwerty: false } };
+ const trend = (history: SessionResult[]) => runInNewContext(code + '; valid.map(row => row.id)', {history, compatible, CORPUS_VERSION: supported.settings.corpusVersion});
+ assert.deepEqual(Array.from(trend([unsupported, supported])), [supported.id]);
+ assert.deepEqual(Array.from(trend([unsupported])), []);
 });
 
 // Old: the results page also ran the old selector over calibration. New invariant: it reads the current record through the
@@ -434,7 +435,7 @@ test('optional corrupt or deleted origins retain current results, export/delete 
   const context:any={params:new URLSearchParams(`id=${result.id}`),getSavedSource:async(id:string)=>id===result.id?result:undefined,
    getResult:async(id:string)=>{assert.notEqual(id,result.id,'the current record comes from the source union');if(state==='corrupt')throw Error('corrupt origin');return undefined;},
    isFiniteSource,finiteResultPage:()=>assert.fail('a timed result is never shown as finite'),getStorageDiagnostics:()=>[],assessmentPrompts:[{id:'fresh',text:'cat'}],
-   settings,resolveRetest,shell:(value:string)=>{html=value;},metricCards:(value:SessionResult)=>`metrics:${value.metrics.wpm}`,
+   settings:(durationMs:number)=>({...settings(true),durationMs,inputMode:'flow-v1'}),resolveRetest,shell:(value:string)=>{html=value;},metricCards:(value:SessionResult)=>`metrics:${value.metrics.wpm}`,
    format:String,date:(value:string)=>value,accuracy:String,storageNotice:()=>{},renderPredictionComparison:()=>{},renderResultDetails:()=>{},encodeURIComponent,
    $:(selector:string)=>{if(!nodes.has(selector))nodes.set(selector,{});return nodes.get(selector);},download:(value:unknown)=>{exported=value;},
    window:{confirm:()=>true},deleteResult:async(id:string)=>{deleted=id;},location:{assign:()=>{}},
@@ -442,10 +443,11 @@ test('optional corrupt or deleted origins retain current results, export/delete 
   await runInNewContext(`${stripTypeScriptTypes(code)}; results`,context)();
   assert.ok(html.includes(`metrics:${result.metrics.wpm}`));nodes.get('#export-result').onclick();assert.equal(exported,result);
   await nodes.get('#delete-result').onclick();assert.equal(deleted,result.id);
-  const fallback=new URL(nodes.get('#retest').href,'https://typeforge.example/');assert.equal(fallback.searchParams.get('duration'),'30');assert.equal(fallback.searchParams.get('qwerty'),'1');
+  const fallback=new URL(nodes.get('#retest').href,'https://typeforge.example/');assert.equal(fallback.searchParams.get('duration'),'30');assert.equal(fallback.searchParams.has('qwerty'),false);
   if(mode==='practice'){assert.match(nodes.get('#coach-explanation').textContent,/unavailable/i);assert.equal(fallback.searchParams.has('retest'),false);}
   else assert.match(nodes.get('#origin-comparison').textContent,/unavailable/i);
-  assert.match(html,/practice=manual&pair=th&duration=30&qwerty=1|practice=general&duration=30&qwerty=1/);
+  assert.match(html,/practice=manual&pair=th&duration=30|practice=general&duration=30/);
+  assert.doesNotMatch(html, /[?&]qwerty=/);
  }
  // The current record is mandatory, unlike lineage evidence.
  const run=runInNewContext(`${stripTypeScriptTypes(code)}; results`,{params:new URLSearchParams('id=current'),getSavedSource:async()=>{throw Error('corrupt current result');}});
@@ -465,9 +467,9 @@ test('assessment from URLs never acquire retest lineage on restart; explicit pra
  for(const scenario of ['assessment-from','practice-from','retest'] as const){
   let configuration:any;const mode=scenario==='practice-from'?'practice':'assessment';
   const context:any=restartContext({paint:()=>({state:'idle'}),
-   input:{disabled:false,readOnly:false,value:'',focus:()=>{}},durationMs:15000,historyKey:'true|15000',
+   input:{disabled:false,readOnly:false,value:'',focus:()=>{}},durationMs:15000,historyKey:15000,
    params:new URLSearchParams(`${scenario==='retest'?'retest':'from'}=${origin.id}&duration=15&qwerty=1`),originId:origin.id,origin,sourceAssessmentId:undefined,excluded:[],lineageMessage:'',mode,
-   settings:(qwerty:boolean,durationMs:15000|30000=15000)=>({...settings(qwerty),durationMs,inputMode:'flow-v1'}),compatible,resolveRetest,assessmentPrompts:[{id:'fresh',text:'cat'}],
+   settings:(durationMs:15000|30000)=>({...settings(true),durationMs,inputMode:'flow-v1'}),compatible,resolveRetest,assessmentPrompts:[{id:'fresh',text:'cat'}],
    getResult:async()=>origin,practicePrompts:[],
    choosePrompts:()=>[{id:'fresh',text:'cat'}],prompts:[{id:'fresh',text:'cat'}],
    crypto:{randomUUID:()=> 'new-run'},CORPUS_VERSION:'original-v1',TypingEngine:class{constructor(value:any){configuration=value;}abort(){}},
@@ -475,7 +477,7 @@ test('assessment from URLs never acquire retest lineage on restart; explicit pra
   context.makeEngine=runInNewContext(`${stripTypeScriptTypes(source.slice(makeStart,makeEnd))}; makeEngine`,context);
   const restart=runInNewContext(stripTypeScriptTypes(`(${handler})`),context);
   for(const changed of [false,true,false]){
-   context.qwerty.checked=!changed;context.durationMs=changed?30000:15000;await restart();
+   context.durationMs=changed?30000:15000;await restart();
    const expectsOrigin=scenario!=='assessment-from'&&!changed;
    assert.equal(context.sourceAssessmentId,expectsOrigin?origin.id:undefined,`${scenario}, changed=${changed}`);
    assert.equal(configuration.sourceAssessmentId,expectsOrigin?origin.id:undefined);
@@ -487,22 +489,40 @@ test('assessment from URLs never acquire retest lineage on restart; explicit pra
 
 const sliceBetween=(start:string,end:string)=>{const b=source.indexOf(start),e=source.indexOf(end,b+start.length);assert.ok(b>=0&&e>b,`ordered nonempty boundaries: ${start}`);return source.slice(b,e);};
 
-test('the Lab explains when the fit check starts until eight sentences have been checked', async () => {
+test('Suggested prioritizes stopped fit, then the latest keyboard only when evidence is absent', () => {
+  const show = sliceBetween('  function showCoach()', '  async function refreshSuggestion(');
+  for (const [stopped, hasEvidence, latestNonQwerty, expected] of [
+    [true, false, true, 'expectations don’t fit'], [false, false, true, 'keyboard reason'],
+    [false, true, true, 'don’t show a clear pair'], [false, false, false, 'No saved timings yet'],
+  ] as const) {
+    const node = { innerHTML: '' };
+    runInNewContext(stripTypeScriptTypes(show) + '; showCoach()', {
+      $: () => node, wantsSuggested: () => true, coach: {fit: {stopped}, hasEvidence}, latestNonQwerty,
+      coachMessage: '', keyboardSuggestedLine: 'keyboard reason', finished: false, engine: {state: 'idle'}, slotLevel: 0, warning: () => {},
+    });
+    assert.ok(node.innerHTML.includes(expected), node.innerHTML);
+  }
+});
+
+test('the Lab distinguishes missing evidence from measured gaps and explains when the fit check starts', async () => {
   const readout = sliceBetween('async function renderCoachReadout()', '\nfunction lab()');
   const coverage = '<strong>97%</strong> inside the model’s 80% ranges · 61 of 63 pair checks across ';
   const note = ' · the check starts at 8 sentences.';
-  for (const [sentences, expected] of [
-    [0, 'No pair checks yet across 0 sentences' + note],
-    [7, coverage + '7 sentences' + note],
-    [8, coverage + '8 sentences.'],
+  for (const [sentences, hasEvidence, expected] of [
+    [0, false, 'No pair checks yet' + note],
+    [0, true, 'No pair checks yet' + note],
+    [7, true, coverage + '7 sentences' + note],
+    [8, true, coverage + '8 sentences.'],
   ] as const) {
     const target = { innerHTML: '' };
     const fit = { sentences, coverage: sentences ? 61 / 63 : null, inside: sentences ? 61 : 0, checks: sentences ? 63 : 0 };
     const render = runInNewContext(`(${readout})`, {
-      $: () => target, readCoach: async () => ({ fit, speed: null, gaps: [] }), FIT_MIN_SENTENCES,
+      $: () => target, savedCoachContext: async () => ({coach: { fit, hasEvidence, speed: null, gaps: [] }, latestNonQwerty: false}), FIT_MIN_SENTENCES,
     });
     await render();
     assert.equal(target.innerHTML.match(/<dt>Recent fit<\/dt><dd>(.*?)<\/dd>/)?.[1], expected);
+    assert.equal(target.innerHTML.match(/<dt>Largest pair gaps<\/dt><dd>(.*?)<\/dd>/)?.[1],
+      hasEvidence ? 'No pair is slower than expected at your speed.' : 'No saved timings yet.');
   }
 });
 
