@@ -1,5 +1,5 @@
 // Playwright MCP browser_run_code_unsafe function; see README.md in this directory.
-async (page, base = 'http://127.0.0.1:5324') => {
+async (page, base = 'http://127.0.0.1:5324', screenshot = async () => {}) => {
   const browser = page.context().browser();
   // Storage isolation: before any app code, indexedDB.open('typeforge') is redirected to a UUID synthetic name;
   // other names and deleteDatabase are refused. Saved sources live in C's `currentResults` store.
@@ -56,6 +56,49 @@ async (page, base = 'http://127.0.0.1:5324') => {
       results.push({name: `${name}: execution`, status: 'FAIL', details: String(error)});
     } finally { await context.close(); }
   }
+  await run('passage Tab shortcut', '/?practice=general&duration=30', async (p, input) => {
+    const stage = p.locator('#stage');
+    const ids = () => stage.getAttribute('data-prompt-ids');
+    const focused = () => input.evaluate(el => el === document.activeElement);
+    const chromium = browser.browserType().name() === 'chromium';
+    const initial = await ids();
+    check('idle passage has native focus and the Tab restart hint', await focused()
+      && (await p.locator('.foot-hints .wide-only').last().innerText()).trim() === '· tab restart');
+    if (chromium) await screenshot(p, 'idle-tab-hint');
+    await p.keyboard.press('Tab');
+    const second = await ids();
+    check('idle Tab loads fresh prompts and keeps the empty passage focused',
+      second !== initial && await focused() && await input.inputValue() === '' && await stage.getAttribute('data-state') === 'idle');
+    check('idle Tab saves nothing', (await saved(p)).length === 0);
+
+    await p.keyboard.type((await target(p)).slice(0, 5));
+    await p.clock.fastForward(2100);
+    check('typing starts the countdown before Tab', await stage.getAttribute('data-state') === 'running'
+      && Number(await p.locator('#remaining').innerText()) < 30);
+    if (chromium) await screenshot(p, 'running-before-tab');
+    await p.keyboard.press('Tab');
+    const third = await ids();
+    check('running Tab loads fresh prompts, clears the response and resets the countdown',
+      third !== second && await input.inputValue() === '' && await stage.getAttribute('data-state') === 'idle'
+      && await p.locator('#remaining').innerText() === '30');
+    check('running Tab keeps native focus and clears the notice slot', await focused()
+      && await stage.getAttribute('data-focus') === 'in' && await p.locator('#slot').innerText() === '');
+    await screenshot(p, 'fresh-after-tab');
+    check('the abandoned run was never saved', (await saved(p)).length === 0);
+    const letter = (await target(p))[0];
+    await p.keyboard.press(letter);
+    check('the first key starts the replacement passage', await input.inputValue() === letter
+      && await stage.getAttribute('data-state') === 'running');
+
+    await p.keyboard.press('Shift+Tab');
+    check('Shift+Tab leaves the running passage and flags the interruption',
+      !await focused() && (await p.locator('#exercise-warning').innerText()).includes('Focus left the typing field') && await ids() === third);
+    await input.focus();
+    await p.keyboard.press('Escape');
+    await p.keyboard.press('Tab');
+    check('Escape then Tab reaches Restart without changing prompts',
+      await p.locator('#restart').evaluate(el => el === document.activeElement) && await ids() === third);
+  }, {viewport:{width:1280, height:900}});
   await run('native safety stop', '/practice.html?duration=120', async (p, input) => {
     await input.focus();
     // Native key/beforeinput/input sequences, never a bulk value assignment.
@@ -64,8 +107,8 @@ async (page, base = 'http://127.0.0.1:5324') => {
     check('600 native characters remain accepted', (await input.inputValue()).length === 600);
     check('600 characters do not stop prematurely', !await input.evaluate(e => e.readOnly));
     // A native blur flags the run; later paints must retain the partial-only warning.
-    await input.press('Tab');
-    await p.keyboard.press('Shift+Tab');
+    await input.press('Shift+Tab');
+    await input.focus();
     await input.press('x');
     check('601st native character safely stops without overwriting',
       (await input.inputValue()) === 'x'.repeat(600) && await input.evaluate(e => e.readOnly));
@@ -233,6 +276,23 @@ async (page, base = 'http://127.0.0.1:5324') => {
     await p.keyboard.press('Enter');
     await p.waitForFunction(() => document.querySelector('#stage').dataset.state === 'idle' && !document.querySelector('#typing-input').disabled);
     check('Enter on Again starts a fresh ready block with native focus', await input.evaluate(e => e === document.activeElement && e.value === ''));
+  });
+  await run('native Tab exit to an unsaved result', '/?duration=15', async (p, input) => {
+    await p.evaluate(() => {
+      IDBObjectStore.prototype.add = () => { throw new DOMException('Test quota failure', 'QuotaExceededError'); };
+    });
+    await input.press('a');
+    await p.clock.fastForward(15000);
+    await p.locator('#retry-save').waitFor();
+    await p.locator('#again').click();
+    const ids = await p.locator('#stage').getAttribute('data-prompt-ids');
+    await p.keyboard.press('Escape');
+    for (const action of ['retry', 'export', 'discard']) {
+      await p.keyboard.press('Tab');
+      check('Escape then native Tab reaches unsaved ' + action,
+        await p.locator(`#carried [data-act="${action}"]`).evaluate(el => el === document.activeElement)
+        && await p.locator('#stage').getAttribute('data-prompt-ids') === ids);
+    }
   });
   await run('legacy fallback explanations', '/TypingDrill.html?duration=bogus&practice=manual&pair=zz', async (p) => {
     check('legacy invalid duration visibly explains fallback',

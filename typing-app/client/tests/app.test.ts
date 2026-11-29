@@ -87,7 +87,7 @@ function restartContext(overrides: Record<string, unknown> = {}) {
   prepAbort:null, frozen:null, coach:null, coachFresh:true, suggestedPair:null, coachMessage:'', fallbackForBlock:false,
   refreshSuggestion:async()=>{}, showPair:()=>{}, choosePrompts:()=>[],prompts:[],makeEngine:()=>({abort:()=>{}}),clearSlot:()=>{},prepare:()=>{},startTimer:()=>{},loadEvidence:()=>{},
   changeSettings:()=>{},queueMicrotask,clearInterval:()=>{},timer:1,restarting:false,disposed:false,restartGeneration:0,lastPromptKey:'old',lastState:'running',
-  before:{},key:{},composing:true,finished:false,repeatRequested:false,previousPromptText:'',previousResponse:'',undoUsed:true,
+  before:{},key:{},composing:true,allowTabExit:true,finished:false,repeatRequested:false,previousPromptText:'',previousResponse:'',undoUsed:true,
   $:()=>({hidden:false,disabled:false,textContent:''}),
  };
  return Object.assign(context,overrides);
@@ -116,6 +116,7 @@ test('General restart never waits on optional evidence: input returns after prep
  assert.deepEqual(log.filter(item=>item!=='abort'),['new-engine','prepare','focus','status','evidence']);
  assert.equal(input.disabled,false);assert.equal(restart.disabled,false);assert.equal(input.value,'');assert.equal(context.undoUsed,false);
  assert.equal(context.before,null);assert.equal(context.key,null);assert.equal(context.composing,false);assert.equal(context.frozen,null);
+ assert.equal(context.allowTabExit,false);
  assert.equal(context.history,old,'same duration: earlier eligible sentences are kept');
  context.durationMs=30000;await run();
  assert.deepEqual(Array.from(context.history),[],'a different setting starts its own timing history');assert.equal(context.historyKey,30000);
@@ -229,7 +230,7 @@ test('stopped input permits Tab, selection and copying while terminal edit guard
  const editBegin = keyEnd + "\n  input.addEventListener('beforeinput', ".length;
  const editEnd = source.indexOf('\n  const acceptInput = ', editBegin);
  const editHandler = source.slice(editBegin,editEnd).trim().replace(/\);$/, '');
- const context:any={restarting:false,disposed:false,performance:{now:()=>5},composing:false,engine:{keydown:()=>{}},paint:()=>({state:'stopped',value:'accepted'}),before:{},key:{},ended};
+ const context:any={restarting:false,disposed:false,input:{disabled:false},performance:{now:()=>5},composing:false,engine:{keydown:()=>{}},paint:()=>({state:'stopped',value:'accepted'}),before:{},key:{},ended};
  const keydown=runInNewContext(stripTypeScriptTypes(`(${keyHandler})`),context);
  let prevented=0;
  // Native Tab/Shift+Tab default actions can now move focus to recovery controls.
@@ -249,7 +250,7 @@ test('flagged safety-stop warning remains truthful after repeated paint and keyb
   metrics:{wpm:0,accuracy:0},qualityFlags:['interrupted']};
  const context:any={performance:{now:()=>500},composing:false,engine:{keydown:()=>{},tick:()=>snapshot,stoppedSnapshot:()=>({id:'diagnostic',stopReason:'result-limit'})},
   duration:{},practiceKind:null,manualPair:null,restarting:false,disposed:false,
-  input:{selectionStart:8,selectionEnd:8,selectionDirection:'none',value,readOnly:false},
+  input:{selectionStart:8,selectionEnd:8,selectionDirection:'none',value,readOnly:false,disabled:false},
   lastPromptKey:'0:accepted:8:8:8',lastState:'running',finished:false,before:{},key:{},timer:1,
   clearInterval:()=>{},format:String,accuracy:String,setRunState:()=>{},$:node,warning:(message:string)=>{node('#exercise-warning').textContent=message;},download:()=>{},ended};
  const paint=runInNewContext(`${stripTypeScriptTypes(code)}; paint`,context);context.paint=paint;
@@ -268,9 +269,128 @@ test('Enter is a no-op and clears stale edit metadata without calling submit', (
  const end = source.indexOf("\n  input.addEventListener('beforeinput'", begin);
  const handler = source.slice(begin,end).trim().replace(/\);$/, '');
  let prevented=0;let message='';
- const context:any={restarting:false,disposed:false,performance:{now:()=>5},composing:false,engine:{keydown:()=>{}},paint:()=>({state:'running'}),before:{},key:{},warning:(value:string)=>message=value,ended};
+ const context:any={restarting:false,disposed:false,input:{disabled:false},performance:{now:()=>5},composing:false,engine:{keydown:()=>{}},paint:()=>({state:'running'}),before:{},key:{},warning:(value:string)=>message=value,ended};
  runInNewContext(stripTypeScriptTypes(`(${handler})`),context)({key:'Enter',isComposing:false,preventDefault:()=>prevented++});
  assert.equal(prevented,1);assert.equal(context.before,null);assert.equal(context.key,null);assert.match(message,/Space/);
+});
+
+function keydownListener(target: 'input' | 'document', context: Record<string, unknown>) {
+ const marker = `  ${target}.addEventListener('keydown', `;
+ const start = source.indexOf(marker);
+ const end = source.indexOf('\n  });', start);
+ assert.ok(start >= 0 && end > start + marker.length);
+ const listener = source.slice(start + marker.length, end) + '\n  }';
+ return runInNewContext(stripTypeScriptTypes(`(${listener})`), context);
+}
+
+function passageKeyboard(state = 'idle') {
+ let restarts = 0;
+ const context = {restarting:false, disposed:false, composing:false, allowTabExit:false, ended,
+  before:{}, key:{}, input:{disabled:false, selectionStart:0, selectionEnd:0}, performance:{now:()=>5},
+  engine:{keydown() {}}, paint:()=>({state}), $:(selector:string)=>{
+   assert.equal(selector, '#restart');
+   return {click:()=>{ restarts++; }};
+  }};
+ const keydown = keydownListener('input', context);
+ const press = (key: string, options: Partial<KeyboardEvent> = {}) => {
+  let prevented = 0;
+  keydown({key, ...options, preventDefault:()=>{ prevented++; }});
+  return prevented;
+ };
+ return {context, press, restarts:()=>restarts};
+}
+
+for (const state of ['idle', 'running']) {
+ test(`Tab while ${state} restarts once and clears pending edit metadata`, () => {
+  const keys = passageKeyboard(state);
+  assert.equal(keys.press('Tab'), 1);
+  assert.equal(keys.restarts(), 1);
+  assert.equal(keys.context.before, null);
+  assert.equal(keys.context.key, null);
+ });
+}
+
+test('holding Tab consumes repeats without restarting again', () => {
+ const keys = passageKeyboard();
+ assert.equal(keys.press('Tab'), 1);
+ assert.equal(keys.press('Tab', {repeat:true}), 1);
+ assert.equal(keys.restarts(), 1);
+});
+
+test('Tab delivered to the passage during a restart is prevented', () => {
+ const keys = passageKeyboard();
+ keys.context.restarting = true;
+ assert.equal(keys.press('Tab'), 1);
+ assert.equal(keys.restarts(), 0);
+});
+
+test('a disabled passage prevents Tab, Shift+Tab and letters before they reach the engine', () => {
+ const keys = passageKeyboard();
+ keys.context.input.disabled = true;
+ const pendingKey = keys.context.key;
+ let engineKeydowns = 0;
+ keys.context.engine.keydown = () => { engineKeydowns++; };
+ assert.equal(keys.press('Tab'), 1);
+ assert.equal(keys.press('Tab', {shiftKey:true}), 1);
+ assert.equal(keys.press('a'), 1);
+ assert.equal(keys.restarts(), 0);
+ assert.equal(engineKeydowns, 0);
+ assert.equal(keys.context.key, pendingKey);
+});
+
+test('modified and composing Tabs keep their native behaviour', () => {
+ const keys = passageKeyboard();
+ for (const option of ['shiftKey','ctrlKey','altKey','metaKey','isComposing']) {
+  assert.equal(keys.press('Tab', {[option]:true}), 0, option);
+ }
+ keys.context.composing = true;
+ assert.equal(keys.press('Tab'), 0);
+ assert.equal(keys.restarts(), 0);
+});
+
+test('Escape allows one native Tab and the next letter cancels that exit', () => {
+ const keys = passageKeyboard();
+ assert.equal(keys.press('Escape'), 0);
+ assert.equal(keys.press('Tab'), 0);
+ assert.equal(keys.restarts(), 0);
+ assert.equal(keys.press('Tab'), 1);
+ assert.equal(keys.press('Escape'), 0);
+ assert.equal(keys.press('a'), 0);
+ assert.equal(keys.press('Tab'), 1);
+ assert.equal(keys.restarts(), 2);
+});
+
+test('Tab lets the deadline reached by this keydown show its result', () => {
+ const keys = passageKeyboard('completed');
+ assert.equal(keys.press('Tab'), 0);
+ assert.equal(keys.restarts(), 0);
+});
+
+test('neutral focus consumes only plain Tab while an unfinished passage is disabled', () => {
+ const body = {}, stage = {};
+ const context = {document:{body, activeElement:body}, stage, disposed:false, composing:false,
+  restarting:true, finished:false, input:{disabled:true}};
+ const keydown = keydownListener('document', context);
+ const tab = (options: Partial<KeyboardEvent> = {}) => {
+  let prevented = 0;
+  keydown({key:'Tab', ...options, preventDefault:()=>{ prevented++; }});
+  return prevented;
+ };
+ assert.equal(tab(), 1, 'awaiting the origin during restart');
+ context.restarting = false;
+ context.document.activeElement = stage;
+ assert.equal(tab({repeat:true}), 1, 'awaiting the Suggested check');
+ for (const option of ['shiftKey','ctrlKey','altKey','metaKey','isComposing','defaultPrevented']) {
+  assert.equal(tab({[option]:true}), 0, option);
+ }
+ context.document.activeElement = {};
+ assert.equal(tab(), 0, 'a focusable control');
+ context.document.activeElement = body;
+ context.finished = true;
+ assert.equal(tab(), 0, 'the result');
+ context.finished = false;
+ context.input.disabled = false;
+ assert.equal(tab(), 0, 'an enabled passage');
 });
 
 
