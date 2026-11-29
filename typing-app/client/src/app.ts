@@ -692,10 +692,7 @@ async function practice(requested: URLSearchParams = new URLSearchParams(locatio
   }
 
   input.addEventListener('keydown', (event) => {
-    if (restarting || disposed) {
-      event.preventDefault();
-      return;
-    }
+    if (restarting || disposed || input.disabled) { event.preventDefault(); return; }
     const now = performance.now();
     if (!composing) engine.keydown(event, now);
     const snapshot = paint(now);

@@ -230,7 +230,7 @@ test('stopped input permits Tab, selection and copying while terminal edit guard
  const editBegin = keyEnd + "\n  input.addEventListener('beforeinput', ".length;
  const editEnd = source.indexOf('\n  const acceptInput = ', editBegin);
  const editHandler = source.slice(editBegin,editEnd).trim().replace(/\);$/, '');
- const context:any={restarting:false,disposed:false,performance:{now:()=>5},composing:false,engine:{keydown:()=>{}},paint:()=>({state:'stopped',value:'accepted'}),before:{},key:{},ended};
+ const context:any={restarting:false,disposed:false,input:{disabled:false},performance:{now:()=>5},composing:false,engine:{keydown:()=>{}},paint:()=>({state:'stopped',value:'accepted'}),before:{},key:{},ended};
  const keydown=runInNewContext(stripTypeScriptTypes(`(${keyHandler})`),context);
  let prevented=0;
  // Native Tab/Shift+Tab default actions can now move focus to recovery controls.
@@ -250,7 +250,7 @@ test('flagged safety-stop warning remains truthful after repeated paint and keyb
   metrics:{wpm:0,accuracy:0},qualityFlags:['interrupted']};
  const context:any={performance:{now:()=>500},composing:false,engine:{keydown:()=>{},tick:()=>snapshot,stoppedSnapshot:()=>({id:'diagnostic',stopReason:'result-limit'})},
   duration:{},practiceKind:null,manualPair:null,restarting:false,disposed:false,
-  input:{selectionStart:8,selectionEnd:8,selectionDirection:'none',value,readOnly:false},
+  input:{selectionStart:8,selectionEnd:8,selectionDirection:'none',value,readOnly:false,disabled:false},
   lastPromptKey:'0:accepted:8:8:8',lastState:'running',finished:false,before:{},key:{},timer:1,
   clearInterval:()=>{},format:String,accuracy:String,setRunState:()=>{},$:node,warning:(message:string)=>{node('#exercise-warning').textContent=message;},download:()=>{},ended};
  const paint=runInNewContext(`${stripTypeScriptTypes(code)}; paint`,context);context.paint=paint;
@@ -269,7 +269,7 @@ test('Enter is a no-op and clears stale edit metadata without calling submit', (
  const end = source.indexOf("\n  input.addEventListener('beforeinput'", begin);
  const handler = source.slice(begin,end).trim().replace(/\);$/, '');
  let prevented=0;let message='';
- const context:any={restarting:false,disposed:false,performance:{now:()=>5},composing:false,engine:{keydown:()=>{}},paint:()=>({state:'running'}),before:{},key:{},warning:(value:string)=>message=value,ended};
+ const context:any={restarting:false,disposed:false,input:{disabled:false},performance:{now:()=>5},composing:false,engine:{keydown:()=>{}},paint:()=>({state:'running'}),before:{},key:{},warning:(value:string)=>message=value,ended};
  runInNewContext(stripTypeScriptTypes(`(${handler})`),context)({key:'Enter',isComposing:false,preventDefault:()=>prevented++});
  assert.equal(prevented,1);assert.equal(context.before,null);assert.equal(context.key,null);assert.match(message,/Space/);
 });
@@ -286,7 +286,7 @@ function keydownListener(target: 'input' | 'document', context: Record<string, u
 function passageKeyboard(state = 'idle') {
  let restarts = 0;
  const context = {restarting:false, disposed:false, composing:false, allowTabExit:false, ended,
-  before:{}, key:{}, input:{selectionStart:0, selectionEnd:0}, performance:{now:()=>5},
+  before:{}, key:{}, input:{disabled:false, selectionStart:0, selectionEnd:0}, performance:{now:()=>5},
   engine:{keydown() {}}, paint:()=>({state}), $:(selector:string)=>{
    assert.equal(selector, '#restart');
    return {click:()=>{ restarts++; }};
@@ -322,6 +322,20 @@ test('Tab delivered to the passage during a restart is prevented', () => {
  keys.context.restarting = true;
  assert.equal(keys.press('Tab'), 1);
  assert.equal(keys.restarts(), 0);
+});
+
+test('a disabled passage prevents Tab, Shift+Tab and letters before they reach the engine', () => {
+ const keys = passageKeyboard();
+ keys.context.input.disabled = true;
+ const pendingKey = keys.context.key;
+ let engineKeydowns = 0;
+ keys.context.engine.keydown = () => { engineKeydowns++; };
+ assert.equal(keys.press('Tab'), 1);
+ assert.equal(keys.press('Tab', {shiftKey:true}), 1);
+ assert.equal(keys.press('a'), 1);
+ assert.equal(keys.restarts(), 0);
+ assert.equal(engineKeydowns, 0);
+ assert.equal(keys.context.key, pendingKey);
 });
 
 test('modified and composing Tabs keep their native behaviour', () => {

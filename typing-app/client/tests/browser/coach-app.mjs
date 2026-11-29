@@ -221,7 +221,14 @@ async function suggestedDoubleTab(page) {
       const hold = () => { if (holding) store.get('hold-suggested-read').onsuccess = hold; };
       hold();
       db.close();
-      window.releaseSuggestedRead = () => { holding = false; };
+      const restart = document.querySelector('#restart');
+      window.suggestedRestartClicks = 0;
+      const countRestart = () => { window.suggestedRestartClicks++; };
+      restart.addEventListener('click', countRestart);
+      window.releaseSuggestedRead = () => {
+        holding = false;
+        restart.removeEventListener('click', countRestart);
+      };
       Math.random = () => 0; // A different shuffle from the real phase's fixed initial order.
       resolve();
     };
@@ -229,12 +236,19 @@ async function suggestedDoubleTab(page) {
   try {
     await page.keyboard.press('Tab');
     await page.keyboard.press('Tab');
-    const pending = await page.evaluate(() => ({
-      disabled: document.querySelector('#typing-input').disabled,
-      neutral: [document.body, document.querySelector('#stage')].includes(document.activeElement),
-      coverVisible: document.querySelector('#continue-typing').getClientRects().length > 0,
-    }));
-    check('second Tab keeps neutral focus during the Suggested read', 'real', pending.disabled && pending.neutral, pending);
+    const pending = await page.evaluate(() => {
+      const passage = document.querySelector('#typing-input');
+      const active = document.activeElement;
+      return {
+        disabled: passage.disabled,
+        focusAllowed: [passage, document.body, document.querySelector('#stage')].includes(active),
+        activeElement: active?.id || active?.tagName,
+        restartClicks: window.suggestedRestartClicks,
+        coverVisible: document.querySelector('#continue-typing').getClientRects().length > 0,
+      };
+    });
+    check('Suggested double Tab restarts once and keeps focus on the passage, body or stage during the read', 'real',
+      pending.disabled && pending.focusAllowed && pending.restartClicks === 1, pending);
   } finally {
     await page.evaluate(() => window.releaseSuggestedRead());
   }
