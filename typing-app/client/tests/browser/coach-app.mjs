@@ -205,6 +205,49 @@ async function keyboardFlows() {
   }
 }
 
+async function suggestedDoubleTab(page) {
+  const input = page.locator('#typing-input');
+  const stage = page.locator('#stage');
+  const before = await stage.getAttribute('data-prompt-ids');
+  await input.focus();
+  // Hold reads on this fixture's saved timings until both native Tabs have arrived.
+  await page.evaluate(() => new Promise((resolve, reject) => {
+    const open = indexedDB.open('typeforge');
+    open.onerror = () => reject(open.error);
+    open.onsuccess = () => {
+      const db = open.result;
+      const store = db.transaction('currentResults', 'readwrite').objectStore('currentResults');
+      let holding = true;
+      const hold = () => { if (holding) store.get('hold-suggested-read').onsuccess = hold; };
+      hold();
+      db.close();
+      window.releaseSuggestedRead = () => { holding = false; };
+      Math.random = () => 0; // A different shuffle from the real phase's fixed initial order.
+      resolve();
+    };
+  }));
+  try {
+    await page.keyboard.press('Tab');
+    await page.keyboard.press('Tab');
+    const pending = await page.evaluate(() => ({
+      disabled: document.querySelector('#typing-input').disabled,
+      neutral: [document.body, document.querySelector('#stage')].includes(document.activeElement),
+      coverVisible: document.querySelector('#continue-typing').getClientRects().length > 0,
+    }));
+    check('second Tab keeps neutral focus during the Suggested read', 'real', pending.disabled && pending.neutral, pending);
+  } finally {
+    await page.evaluate(() => window.releaseSuggestedRead());
+  }
+  await page.locator('#block-identity').filter({hasText: /Suggested practice\s*·\s*th/}).waitFor();
+  check('Suggested double Tab restores passage focus and loads new prompts', 'real',
+    await input.evaluate(el => el === document.activeElement && !el.disabled) && await stage.getAttribute('data-prompt-ids') !== before);
+  await capture(page, 'suggested-double-tab', 'real', [[1280, 900]]);
+  const letter = (await page.locator('#target-description').textContent()).replace('Passage to copy: ', '')[0];
+  await page.keyboard.press(letter);
+  check('the first key starts the new Suggested run', 'real',
+    await stage.getAttribute('data-state') === 'running' && await input.inputValue() === letter);
+}
+
 async function realFlows() {
   const w = await world('coach');
   await w.context.addInitScript(() => { Math.random = () => 0.999999; });
@@ -245,6 +288,7 @@ async function realFlows() {
   check('Why explains the measured gap and extrapolated speed', 'real', /timings[\s\S]*32 to 150 WPM[\s\S]*fit check/i.test(await page.locator('#coach-why').textContent()));
   await capture(page, 'pair-why', 'real');
   await page.locator('#why button').click();
+  await suggestedDoubleTab(page);
   await page.reload();
   await label.filter({ hasText: /Suggested practice\s*·\s*th/ }).waitFor();
   check('reload retains the selected duration, suggestion and saved reason', 'real', /15/.test(await label.textContent()) && /timings/.test(await warning.textContent()));
@@ -305,7 +349,7 @@ async function realFlows() {
 async function typingFlow() {
   const page = await (await browser.newContext()).newPage();
   const run = (0, eval)(readFileSync(new URL('./typing-flow.js', import.meta.url), 'utf8'));
-  const report = await run(page, BASE);
+  const report = await run(page, BASE, (p, name) => capture(p, name, 'typing-flow', [[1280, 900]]));
   writeFileSync(path.join(OUT, 'typing-flow.json'), JSON.stringify(report, null, 1));
   for (const result of report.results) check(`typing-flow: ${result.name}`, 'real', result.status === 'PASS', result.details);
   check('typing-flow: no page errors', 'real', report.errors.length === 0, report.errors);
