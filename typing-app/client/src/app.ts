@@ -21,7 +21,7 @@ let artifact: ModelArtifact | null = null;
 try { artifact = parseModelArtifact(generated['./generated/model.json']); } catch { /* honest no-model state */ }
 const settings = (durationMs: DurationMs): SessionResult['settings'] => ({durationMs, inputMode: 'flow-v1', language: 'en', qwerty: true, corpusVersion: CORPUS_VERSION});
 function typingHelp(prompt: string, value: string): string {
-  const instructions = 'Space advances words; Backspace corrects the current passage. Enter does not advance. Completed passages cannot be edited.';
+  const instructions = 'Space advances words; Backspace corrects the current passage. Enter does not advance. Tab restarts with new sentences; Shift+Tab, or Escape then Tab, leaves the passage. Completed passages cannot be edited.';
   for (let index = 0; index < value.length; index++) {
     if (value[index] === prompt[index]) continue;
     const correction = index >= prompt.length ? 'remove the extra character' : `expected ${prompt[index] === ' ' ? 'a space' : JSON.stringify(prompt[index])}`;
@@ -236,7 +236,7 @@ async function practice(requested: URLSearchParams = new URLSearchParams(locatio
     </div>
     <label class="sr-only" for="typing-input">Type the passage</label>
     <p id="target-description" class="sr-only"></p>
-    <p id="typing-help" class="sr-only">Space advances words; Backspace corrects the current passage. Enter does not advance. Completed passages cannot be edited.</p>
+    <p id="typing-help" class="sr-only">Space advances words; Backspace corrects the current passage. Enter does not advance. Tab restarts with new sentences; Shift+Tab, or Escape then Tab, leaves the passage. Completed passages cannot be edited.</p>
     <div class="surface-wrap">
       <div class="stage-cover"><button class="key key-primary" id="continue-typing" type="button">start typing ↵</button></div>
       <div class="typing-surface" id="typing-viewport">
@@ -250,7 +250,7 @@ async function practice(requested: URLSearchParams = new URLSearchParams(locatio
       <div class="slot" id="slot" role="status" aria-live="polite"><div class="carried" id="carried" hidden></div><p id="layout-status" class="slot-text" hidden>${keyboardTimingLine}</p><p id="exercise-warning" class="slot-text"></p></div>
       <button class="key" id="restart" type="button">restart</button>
     </div>
-    <p class="foot-hints"><kbd>space</kbd> next<span class="wide-only"> passage</span> · <kbd>backspace</kbd> fix<span class="wide-only"> · <kbd>tab</kbd> <kbd>enter</kbd> restart</span></p>
+    <p class="foot-hints"><kbd>space</kbd> next<span class="wide-only"> passage</span> · <kbd>backspace</kbd> fix<span class="wide-only"> · <kbd>tab</kbd> restart</span></p>
     <p id="exercise-state" class="sr-only" role="status">Ready when you are.</p>
     <div id="completion" class="completion" hidden></div>
   </section>
@@ -300,6 +300,7 @@ async function practice(requested: URLSearchParams = new URLSearchParams(locatio
   let before: PendingEdit | null = null;
   let key: PhysicalKey | null = null;
   let composing = false;
+  let allowTabExit = false;
   let finished = false;
   let restarting = false;
   let disposed = false;
@@ -691,7 +692,10 @@ async function practice(requested: URLSearchParams = new URLSearchParams(locatio
   }
 
   input.addEventListener('keydown', (event) => {
-    if (restarting || disposed) { event.preventDefault(); return; }
+    if (restarting || disposed) {
+      if (event.key !== 'Tab') event.preventDefault();
+      return;
+    }
     const now = performance.now();
     if (!composing) engine.keydown(event, now);
     const snapshot = paint(now);
@@ -701,6 +705,16 @@ async function practice(requested: URLSearchParams = new URLSearchParams(locatio
       before = null; key = null;
       return;
     }
+    if (event.key === 'Tab' && !allowTabExit && !composing && !event.isComposing
+      && !event.shiftKey && !event.ctrlKey && !event.altKey && !event.metaKey) {
+      event.preventDefault();
+      if (!event.repeat) {
+        before = null; key = null;
+        $('#restart').click();
+      }
+      return;
+    }
+    allowTabExit = event.key === 'Escape';
     if (event.key === 'Enter' && !event.isComposing) {
       event.preventDefault();
       before = null;
@@ -774,7 +788,10 @@ async function practice(requested: URLSearchParams = new URLSearchParams(locatio
     composing = false; key = null; before = null;
   });
   for (const type of ['paste', 'drop']) input.addEventListener(type, (event) => { event.preventDefault(); warning('Please type the sentence. Pasted or dropped text does not count.'); });
-  const interrupt = () => { if (!finished && !restarting && !disposed) { engine.interrupt(performance.now()); key = null; before = null; paint(); } };
+  const interrupt = () => {
+    allowTabExit = false;
+    if (!finished && !restarting && !disposed) { engine.interrupt(performance.now()); key = null; before = null; paint(); }
+  };
   input.addEventListener('blur', interrupt);
   window.addEventListener('blur', interrupt);
   document.addEventListener('visibilitychange', () => { if (document.hidden) interrupt(); });
@@ -790,10 +807,16 @@ async function practice(requested: URLSearchParams = new URLSearchParams(locatio
     if (!finished && !restarting && !disposed && !input.disabled) input.focus();
   });
   document.addEventListener('keydown', (event) => {
-    if (event.key !== 'Enter' || event.isComposing || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
+    if ((event.key !== 'Enter' && event.key !== 'Tab') || event.isComposing || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
     const active = document.activeElement;
     if (active && active !== document.body && active !== stage) return;
-    if (disposed || restarting || finished || input.disabled) return;
+    if (disposed || finished) return;
+    if (event.key === 'Tab') {
+      // A second Tab during a restart or Suggested read must leave focus available to the passage.
+      if (active && input.disabled && !composing && !event.defaultPrevented) event.preventDefault();
+      return;
+    }
+    if (restarting || input.disabled) return;
     event.preventDefault();
     input.focus();
   });
@@ -885,6 +908,7 @@ async function practice(requested: URLSearchParams = new URLSearchParams(locatio
     input.disabled = true;
     $<HTMLButtonElement>('#restart').disabled = true;
     before = null; key = null; composing = false;
+    allowTabExit = false;
     frozen = null; coach = null; suggestedPair = null; coachMessage = ''; fallbackForBlock = false;
     if (originId) {
       let refreshedOrigin: SessionResult | null = null;
