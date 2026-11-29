@@ -693,7 +693,7 @@ async function practice(requested: URLSearchParams = new URLSearchParams(locatio
 
   input.addEventListener('keydown', (event) => {
     if (restarting || disposed) {
-      if (event.key !== 'Tab') event.preventDefault();
+      event.preventDefault();
       return;
     }
     const now = performance.now();

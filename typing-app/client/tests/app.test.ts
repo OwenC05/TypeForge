@@ -317,6 +317,13 @@ test('holding Tab consumes repeats without restarting again', () => {
  assert.equal(keys.restarts(), 1);
 });
 
+test('Tab delivered to the passage during a restart is prevented', () => {
+ const keys = passageKeyboard();
+ keys.context.restarting = true;
+ assert.equal(keys.press('Tab'), 1);
+ assert.equal(keys.restarts(), 0);
+});
+
 test('modified and composing Tabs keep their native behaviour', () => {
  const keys = passageKeyboard();
  for (const option of ['shiftKey','ctrlKey','altKey','metaKey','isComposing']) {
