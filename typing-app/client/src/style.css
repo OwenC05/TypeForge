@@ -139,6 +139,11 @@ body[data-run=completed] .today { display: block; }
 .prompt .correct { color: var(--ink); }
 .prompt .wrong { color: var(--vermilion); text-decoration: underline wavy var(--vermilion); text-decoration-skip-ink: none; text-underline-offset: 6px; text-decoration-thickness: 1.5px; }
 .prompt .selected { color: var(--paper); background: var(--ink); }
+/* A Space typed over a letter keeps its space (same wrap points as the textarea); the replaced
+   letter is drawn over it out of flow. A focused caret on the same glyph takes ::before instead. */
+.prompt .typed-space { position: relative; }
+.prompt .typed-space::before { content: attr(data-letter); position: absolute; left: 0; top: 0; color: var(--vermilion); pointer-events: none; }
+.prompt .selected.typed-space::before { color: var(--paper); }
 .prompt .cursor { position: relative; }
 .stage[data-focus=in] .prompt .cursor::before { content: ''; position: absolute; left: -1px; top: .18em; height: 1.24em; border-left: 3px solid var(--cobalt); }
 /* First unresolved mismatch: the expected glyph sits above it, out of flow (the mirror is aria-hidden). */
@@ -344,8 +349,8 @@ summary { cursor: pointer; padding-block: 8px; }
   /* Typed progress (F-2), colour only: untyped GrayText, typed CanvasText; geometry is untouched. */
   .typing-surface .prompt { forced-color-adjust: none; color: GrayText; }
   .prompt .correct { color: CanvasText; }
-  .prompt .wrong { color: CanvasText; text-decoration-color: CanvasText; }
-  .prompt .selected { background: Highlight; color: HighlightText; }
+  .prompt .wrong, .prompt .typed-space::before { color: CanvasText; text-decoration-color: CanvasText; }
+  .prompt .selected, .prompt .selected.typed-space::before { background: Highlight; color: HighlightText; }
   .stage[data-focus=in] .prompt .cursor::before { border-left-color: Highlight; }
   .prompt .first-mismatch::after { background: CanvasText; color: Canvas; }
   .prompt .cursor[data-pointer]::after { background: Canvas; color: CanvasText; border-color: CanvasText; }

@@ -183,6 +183,17 @@ async (page, base = 'http://127.0.0.1:5324', screenshot = async () => {}) => {
   await run('native editing and rolling passage', '/practice.html', async (p, input) => {
     await input.focus();
     const prompt = await target(p);
+    if (prompt[1] !== ' ') {
+      // Space over a letter keeps the space (a textarea wrap point) and still shows the letter.
+      await input.press(prompt[0]);
+      await input.press('Space');
+      const ghost = await p.locator('#prompt .typed-space').evaluate(e => ({ letter: e.dataset.letter, text: e.textContent,
+        content: getComputedStyle(e, '::before').content, wrong: e.classList.contains('wrong') }));
+      check('Space typed over a letter still shows that letter', ghost.letter === prompt[1] && ghost.text === ' '
+        && ghost.content === JSON.stringify(prompt[1]) && ghost.wrong, ghost);
+      await input.press('Backspace');
+      await input.press('Backspace');
+    }
     const wrong = prompt[0] === 'x' ? 'z' : 'x';
     await input.press(wrong);
     check('mistake exposes expected character correction',

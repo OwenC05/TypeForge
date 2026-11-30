@@ -490,6 +490,10 @@ async function practice(requested: URLSearchParams = new URLSearchParams(locatio
         const wrong = index < snapshot.value.length && snapshot.value[index] !== snapshot.prompt.text[index];
         span.className = [index < snapshot.value.length ? (wrong ? 'wrong' : 'correct') : '',
           index >= start && index < end ? 'selected' : '', index === caret ? 'cursor' : ''].filter(Boolean).join(' ');
+        // A Space typed over a letter would draw a blank. The space stays (it is a wrap point in the
+        // textarea too) and CSS draws the replaced letter over it, out of flow.
+        const replaced = snapshot.prompt.text[index];
+        if (wrong && displayed[index] === ' ' && replaced && replaced !== ' ') { span.classList.add('typed-space'); span.dataset.letter = replaced; }
         if (wrong && !mismatch) {
           // Lowest positional mismatch only; no edit-distance alignment is inferred.
           mismatch = span;
