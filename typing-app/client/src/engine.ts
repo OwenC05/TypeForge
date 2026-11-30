@@ -1,5 +1,6 @@
 import type { PracticeFocus } from './profile.ts';
 import { pairPositions } from './model.ts';
+import { SentenceEvidenceCapture, type TypingEvidenceV1 } from './typing-evidence.ts';
 export const SUPPORTED_DURATIONS = [15000, 30000, 60000, 120000] as const;
 export type DurationMs = typeof SUPPORTED_DURATIONS[number];
 export const DURATION_MS = 60_000;
@@ -42,6 +43,7 @@ export interface SentencePrediction {
   pairs: Record<string, { count: number; observedLogSum: number; baselinePredictedLogSum: number; candidatePredictedLogSum?: number }>;
 }
 export interface SentenceSummary {
+  typingEvidence?: TypingEvidenceV1;
   prediction?: SentencePrediction;
   promptId: string;
   promptText: string;
@@ -147,6 +149,7 @@ export class TypingEngine {
   private predictedPairs: SentencePrediction['pairs'] = {};
   private assembled: SessionResult | null = null;
   private stopped: StoppedSnapshot | null = null;
+  private evidence?: SentenceEvidenceCapture;
 
   constructor(options: EngineOptions) {
     if (!options.id || options.prompts.length === 0 || options.prompts.some(prompt =>
@@ -164,6 +167,7 @@ export class TypingEngine {
       Object.keys(options.manualDrill).length !== 2)) throw new RangeError('Provide practice-only manual pair metadata.');
     this.options = structuredClone(options);
     this.prompts = options.prompts.map(prompt => ({ ...prompt }));
+    this.evidence = new SentenceEvidenceCapture(this.currentPrompt().text);
   }
 
   get nextPrompt(): Prompt {
@@ -319,15 +323,20 @@ export class TypingEngine {
       return false;
     }
     const unmatchedData = edit.inputData && /[a-z]/i.test(edit.inputData) && edit.inputData !== text;
+    // The browser marks native character-key matches explicitly, including on
+    // other layouts. For direct engine callers use the observed keydown.
+    const traced = edit.tracked ?? (!/[a-z]/i.test(text) || text === this.pendingLetter);
     if (unmatchedData || (/[a-z]/i.test(text) && (text !== this.pendingLetter || edit.tracked === false || edit.composing))) {
       this.rejectLayout();
     }
     this.pendingLetter = null;
     if (boundary) {
+      if (!traced || edit.repeat) this.evidence?.edit({ ...edit, tracked: false }, this.response, now);
       if (edit.tracked === false) this.invalidInput();
       if (edit.repeat) this.sentenceFlags.add('repeat');
       return this.commit();
     }
+    this.evidence?.edit({ ...edit, tracked: traced }, this.response, now);
     if (start === end && text.length === 0) {
       if (edit.tracked === false || edit.composing) this.invalidInput();
       return true;
@@ -405,7 +414,9 @@ export class TypingEngine {
     if (this.layout === 'unsupported') qualityFlags.add('unsupported-layout');
     if (submitted && this.response !== this.currentPrompt().text) qualityFlags.add('incorrect');
     const eligible = submitted && qualityFlags.size === 0;
+    const typingEvidence = this.evidence?.summary(this.response, submitted);
     return {
+      ...(typingEvidence ? { typingEvidence } : {}),
       ...(eligible && this.frozen && Object.keys(this.predictedPairs).length ? { prediction: {
         featureVersion: 1 as const, baseline: structuredClone(this.frozen.baseline),
         ...(this.frozen.candidate ? { candidate: structuredClone(this.frozen.candidate) } : {}),
@@ -436,6 +447,7 @@ export class TypingEngine {
     this.submittedBytes += serializedBytes(summary);
     this.retained += matches(this.response, this.currentPrompt().text);
     this.submitted.push(summary);
+    this.evidence = new SentenceEvidenceCapture(this.currentPrompt().text);
     this.response = '';
     this.sentenceEdited = false;
     this.frozen = null;
@@ -454,6 +466,7 @@ export class TypingEngine {
     if (!this.advance(now) || this.runState !== 'running') return;
     this.flags.add('interrupted');
     this.sentenceFlags.add('interrupted');
+    this.evidence?.interrupt(this.response.length);
     this.previousPress = null;
   }
 
@@ -474,6 +487,7 @@ export class TypingEngine {
     this.frozen = null;
     this.predictedPairs = {};
     this.submitted = [];
+    this.evidence = new SentenceEvidenceCapture(this.currentPrompt().text);
     this.submittedBytes = 0;
     this.retained = this.attempted = this.correct = this.deleted = 0;
     this.diagnostics = this.sentenceDiagnostics = true;
@@ -519,8 +533,22 @@ export class TypingEngine {
     // Reserve the longest Date.toISOString() form, including signed six-digit years.
     const metadataBytes = serializedBytes(this.resultData('+275760-09-13T00:00:00.000Z', []));
     const count = this.submitted.length + Number(active !== undefined);
-    return metadataBytes + this.submittedBytes + (active ? serializedBytes(active) : 0) +
-      Math.max(0, count - 1) <= MAX_RESULT_BYTES;
+    const baseBytes = metadataBytes + Math.max(0, count - 1);
+    const activeBytes = active ? serializedBytes(active) : 0;
+    if (baseBytes + this.submittedBytes + activeBytes <= MAX_RESULT_BYTES) return true;
+    // Keep the current evidence if there is room after shedding older optional
+    // observations. Existing core/prediction capacity and stop rules still apply.
+    for (const sentence of this.submitted) {
+      if (!sentence.typingEvidence) continue;
+      const before = serializedBytes(sentence);
+      delete sentence.typingEvidence;
+      this.submittedBytes -= before - serializedBytes(sentence);
+      if (baseBytes + this.submittedBytes + activeBytes <= MAX_RESULT_BYTES) return true;
+    }
+    if (!active?.typingEvidence) return false;
+    delete active.typingEvidence;
+    this.evidence = undefined;
+    return baseBytes + this.submittedBytes + serializedBytes(active) <= MAX_RESULT_BYTES;
   }
 
   result(completedAt: string): SessionResult | null {

@@ -75,6 +75,79 @@ function resultId(value: unknown): void {
   check(typeof value === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value), 'id');
 }
 
+function evidenceArray(value: unknown, field: string, max: number): unknown[] {
+  check(Array.isArray(value) && value.length <= max && Object.keys(value).length === value.length, field);
+  return value;
+}
+
+function pairOffsets(value: unknown, field: string, length: number, allowed?: Set<number>): Set<number> {
+  const offsets = new Set<number>();
+  for (const item of evidenceArray(value, field, length - 1)) {
+    const offset = count(item, field, length - 2);
+    check(!offsets.has(offset) && (!allowed || allowed.has(offset)), field);
+    offsets.add(offset);
+  }
+  return offsets;
+}
+
+function validateTypingEvidence(value: unknown, path: string, prompt: string, response: string,
+  keys: Record<string, unknown>, durationMs: number) {
+  const evidence = record(value, path, ['version', 'confusions', 'words']);
+  check(evidence.version === 1, path);
+  const confusions = new Set<string>();
+  const errors = new Map<string, number>();
+  for (const item of evidenceArray(evidence.confusions, path, prompt.length)) {
+    const entry = record(item, path, ['expected', 'actual', 'count']);
+    const expected = string(entry.expected, path, 1), actual = string(entry.actual, path, 1);
+    const amount = count(entry.count, path, prompt.length);
+    check(amount > 0 && /^[a-z ]$/.test(expected) && /^[a-z ]$/.test(actual) &&
+      expected !== actual && !confusions.has(expected + actual), path);
+    confusions.add(expected + actual);
+    const total = (errors.get(expected) ?? 0) + amount;
+    const observed = keys[expected] as { firstErrors: number } | undefined;
+    check(observed && total <= observed.firstErrors && total <= prompt.split(expected).length - 1, path);
+    errors.set(expected, total);
+  }
+  const words = Array.from(prompt.matchAll(/[a-z]+/g));
+  const indices = new Set<number>();
+  let removed = 0, recoveryMs = 0;
+  for (const item of evidenceArray(evidence.words, path, words.length)) {
+    const raw = record(item, path);
+    const clean = Object.hasOwn(raw, 'cleanMs');
+    const word = record(raw, path, ['index', 'firstPass', 'outcome', 'edited', 'pairAttempts', 'pairMisses',
+      'swaps', 'repairCount', 'removedCharacters', 'timedRepairs', 'recoveryMs', ...(clean ? ['cleanMs'] : [])]);
+    const index = count(word.index, path, words.length - 1);
+    check(!indices.has(index), path);
+    indices.add(index);
+    const { 0: text, index: start } = words[index];
+    check(['correct', 'missed', 'unknown'].includes(word.firstPass as string) &&
+      ['correct', 'incorrect', 'unfinished', 'unknown'].includes(word.outcome as string) && typeof word.edited === 'boolean', path);
+    if (word.outcome === 'correct' || word.outcome === 'incorrect') {
+      const end = start + text.length;
+      check(response.length > start && (response.length <= end || response[end] === ' ') &&
+        (word.outcome === 'correct') === (response.slice(start, end) === text), path);
+    }
+    const attempts = pairOffsets(word.pairAttempts, path, text.length);
+    const misses = pairOffsets(word.pairMisses, path, text.length, attempts);
+    const swaps = pairOffsets(word.swaps, path, text.length, misses);
+    for (const offset of swaps) check(text[offset] !== text[offset + 1], path);
+    check(word.firstPass !== 'correct' || misses.size === 0, path);
+    if (clean) {
+      check(word.firstPass === 'correct' && word.outcome === 'correct' && !word.edited &&
+        number(word.cleanMs, path, (text.length - 1) * 5000) > 0, path);
+    }
+    const deleted = count(word.removedCharacters, path);
+    const repairs = count(word.repairCount, path, deleted);
+    const timed = count(word.timedRepairs, path, repairs);
+    const elapsed = number(word.recoveryMs, path, durationMs);
+    check((deleted === 0 || word.edited) && (timed === 0) === (elapsed === 0), path);
+    removed += deleted;
+    recoveryMs += elapsed;
+  }
+  check(indices.size > 0 || confusions.size > 0, path);
+  return { removed, recoveryMs };
+}
+
 export function validateResultShape(value: unknown): asserts value is SessionResult {
   const root = record(value, 'record');
   const result = record(value, 'record', [
@@ -135,12 +208,14 @@ export function validateResultShape(value: unknown): asserts value is SessionRes
   check(metrics.wpm === (metrics.correctCharacters as number) * 12000 / durationMs, 'metrics.wpm');
 
   check(Array.isArray(result.sentences) && result.sentences.length <= MAX_SENTENCES, 'sentences');
+  let evidenceRemoved = 0, evidenceRecoveryMs = 0;
   for (const [index, value] of result.sentences.entries()) {
     const path = `sentences[${index}]`;
     const rawSentence = record(value, path);
     const sentence = record(value, path, [
       'promptId', 'promptText', 'response', 'submitted', 'eligible', 'diagnosticsAvailable', 'qualityFlags', 'keys', 'pairs',
       ...(Object.hasOwn(rawSentence, 'prediction') ? ['prediction'] : []),
+      ...(Object.hasOwn(rawSentence, 'typingEvidence') ? ['typingEvidence'] : []),
     ]);
     string(sentence.promptId, `${path}.promptId`, 128);
     check(/^[a-z ]+$/.test(string(sentence.promptText, `${path}.promptText`, MAX_PROMPT_LENGTH)), `${path}.promptText`);
@@ -160,6 +235,13 @@ export function validateResultShape(value: unknown): asserts value is SessionRes
       count(stats.correct, `${path}.keys.${key}.correct`, attempts);
       const first = count(stats.firstAttempts, `${path}.keys.${key}.firstAttempts`, attempts);
       count(stats.firstErrors, `${path}.keys.${key}.firstErrors`, first);
+    }
+    if (Object.hasOwn(sentence, 'typingEvidence')) {
+      const totals = validateTypingEvidence(sentence.typingEvidence, `${path}.typingEvidence`,
+        sentence.promptText as string, sentence.response as string, keys, durationMs);
+      evidenceRemoved += totals.removed;
+      evidenceRecoveryMs += totals.recoveryMs;
+      check(evidenceRemoved <= (metrics.deletedCharacters as number) && evidenceRecoveryMs <= durationMs + 1e-6, `${path}.typingEvidence totals`);
     }
     const pairs = record(sentence.pairs, `${path}.pairs`);
     check(sentence.eligible || Object.keys(pairs).length === 0, `${path}.pairs`);

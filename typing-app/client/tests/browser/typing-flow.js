@@ -99,6 +99,35 @@ async (page, base = 'http://127.0.0.1:5324', screenshot = async () => {}) => {
     check('Escape then Tab reaches Restart without changing prompts',
       await p.locator('#restart').evaluate(el => el === document.activeElement) && await ids() === third);
   }, {viewport:{width:1280, height:900}});
+  await run('native correction capture and saved export', '/?practice=general&duration=15', async (p, input) => {
+    const words = (await target(p)).split(' ');
+    const index = words.findIndex(word => word.length > 1 && word[0] !== word[1]);
+    if (index < 0) throw new Error('Expected a word with two distinct opening letters');
+    const word = words[index];
+    await input.focus();
+    const press = async key => { await p.keyboard.press(key); await p.clock.runFor(15); };
+    for (const earlier of words.slice(0, index)) {
+      for (const char of earlier) await press(char);
+      await press('Space');
+    }
+    await press(word[1]); await press(word[0]);
+    await press('Backspace'); await press('Backspace');
+    for (const char of word) await press(char);
+    await p.clock.fastForward(15000);
+    await savedInPlace(p);
+    const [source] = await saved(p);
+    const row = source.sentences[0].typingEvidence.words.find(w => w.index === index);
+    check('native reversal and two Backspaces survive IndexedDB', row.firstPass === 'missed' &&
+      row.outcome === 'correct' && row.edited && row.swaps.length === 1 && row.swaps[0] === 0 &&
+      row.removedCharacters === 2 && row.repairCount === 1 && row.timedRepairs === 1 && row.recoveryMs === 45);
+    await p.goto(base + '/results.html?id=' + encodeURIComponent(source.id));
+    const [download] = await Promise.all([p.waitForEvent('download'), p.locator('#export-result').click()]);
+    let json = '';
+    for await (const chunk of await download.createReadStream()) json += chunk;
+    const reopened = JSON.parse(json);
+    check('reopened result exports the original evidence', reopened.id === source.id &&
+      JSON.stringify(reopened.sentences[0].typingEvidence) === JSON.stringify(source.sentences[0].typingEvidence));
+  });
   await run('native safety stop', '/practice.html?duration=120', async (p, input) => {
     await input.focus();
     // Native key/beforeinput/input sequences, never a bulk value assignment.
