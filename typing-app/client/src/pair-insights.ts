@@ -83,8 +83,8 @@ function section(title: string) {
   return area;
 }
 
-/** Mount on an empty result-details host, with the in-memory or reopened source. */
-export async function mountResultPairInsights(host: HTMLElement, source: SavedSource) {
+/** Render this run immediately. The in-place result calls the returned function when a save settles. */
+export function mountResultPairInsights(host: HTMLElement, source: SavedSource, saved = true) {
   const area = section('Letter-pair timing');
   const observations = observedPairTimes(source.settings.qwerty ? source.sentences : []);
   const observed = [...observations.keys()].sort();
@@ -92,6 +92,8 @@ export async function mountResultPairInsights(host: HTMLElement, source: SavedSo
   const choices = [...new Set([...observed, ...(target ? [target] : [])])].sort();
   const focus = el('div', 'Reading the current coach focus…');
   focus.className = 'pair-focus';
+  const followUp = el('a');
+  followUp.hidden = !saved;
   if (choices.length) {
     const detail = el('div');
     const show = (pair: string) => {
@@ -100,7 +102,9 @@ export async function mountResultPairInsights(host: HTMLElement, source: SavedSo
       detail.replaceChildren(el('p', stats ? `${intervalLabel(stats)} · ${timings(stats.count)} on this run${stats.count === 1 ? ' (single observation)' : ''}.` :
         `No clean timing for “${pair}” on this run.`));
       if (words.length) detail.append(el('p', `Words in the timed passages include ${words.join(', ')}.`));
-      detail.append(pairPractice(pair), link(`See later “${pair}” timings`, progressHref(pair, source.id)));
+      followUp.textContent = `See later “${pair}” timings`;
+      followUp.href = progressHref(pair, source.id);
+      detail.append(pairPractice(pair), followUp);
     };
     const first = target ?? observed.reduce((a, b) => observations.get(a)!.count >= observations.get(b)!.count ? a : b);
     area.append(el('p', 'Time between adjacent letters in fully correct, unedited passages, reported as a geometric mean.'),
@@ -112,7 +116,15 @@ export async function mountResultPairInsights(host: HTMLElement, source: SavedSo
   }
   area.append(focus);
   host.replaceChildren(area);
-  showFocus(focus, await readCoach().catch(() => null));
+  function refreshSavedContext(persisted: boolean) {
+    followUp.hidden = !persisted;
+    // A retry may finish before an earlier history read. Only the latest read has a visible target.
+    const current = el('div', 'Reading the current coach focus…');
+    focus.replaceChildren(current);
+    void readCoach().then(coach => showFocus(current, coach), () => showFocus(current, null));
+  }
+  if (saved) refreshSavedContext(true);
+  return refreshSavedContext;
 }
 
 function historyScope(read: HistoryRead) {

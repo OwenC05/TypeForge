@@ -38,7 +38,7 @@ function continuationHost() {
   const context: any = {
     finished: false, timer: 1, before: null, key: null, input: { value: 't', disabled: false, readOnly: false, focus: () => {} },
     clearInterval: () => {}, setInterval: () => 1, performance: { now: () => 30000 }, queueMicrotask,
-    engine: null, resultPanel: () => '<result>', mountResultKeys: () => {}, mayFocusInput: () => false, esc: (text: string) => text,
+    engine: null, resultPanel: () => '<result>', mountResultInsights: () => () => {}, mayFocusInput: () => false, esc: (text: string) => text,
     document: { getElementById: (id: string) => node(`#${id}`), querySelector: () => null }, $: node,
     download: (value: unknown) => { downloads.push(value); }, restartGeneration: 0, disposed: false, repeatRequested: false,
     saveSource, newSaveRecord, applyOutcome, unsavedLine,
