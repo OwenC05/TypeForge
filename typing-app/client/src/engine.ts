@@ -55,6 +55,20 @@ export interface SentenceSummary {
   keys: Record<string, KeyCounts>;
   pairs: Record<string, PairCounts>;
 }
+
+/** Remove complete optional documents oldest first, without changing the core sentence. */
+function trimTypingEvidence(sentences: SentenceSummary[], excess: number): number {
+  let removed = 0;
+  for (const sentence of sentences) {
+    if (removed >= excess) break;
+    if (!sentence.typingEvidence) continue;
+    const before = serializedBytes(sentence);
+    delete sentence.typingEvidence;
+    removed += before - serializedBytes(sentence);
+  }
+  return removed;
+}
+
 export interface ManualDrill { pair: string; source: 'manual' }
 export interface StoppedSnapshot {
   id: string; settings: SessionResult['settings']; elapsedMs: number;
@@ -186,6 +200,7 @@ export class TypingEngine {
     this.stopped = { id: this.options.id, settings: this.settings(), elapsedMs: this.elapsed, stopReason,
       metrics: this.metrics(), value: this.response,
       sentences: [...structuredClone(this.submitted), ...(this.response || this.sentenceAttempted > 0 ? [this.sentenceSummary(false)] : [])] };
+    trimTypingEvidence(this.stopped.sentences, serializedBytes(this.stopped) - MAX_RESULT_BYTES);
   }
 
   get state(): RunState { return this.runState; }
@@ -535,16 +550,13 @@ export class TypingEngine {
     const count = this.submitted.length + Number(active !== undefined);
     const baseBytes = metadataBytes + Math.max(0, count - 1);
     const activeBytes = active ? serializedBytes(active) : 0;
-    if (baseBytes + this.submittedBytes + activeBytes <= MAX_RESULT_BYTES) return true;
+    const excess = baseBytes + this.submittedBytes + activeBytes - MAX_RESULT_BYTES;
+    if (excess <= 0) return true;
     // Keep the current evidence if there is room after shedding older optional
     // observations. Existing core/prediction capacity and stop rules still apply.
-    for (const sentence of this.submitted) {
-      if (!sentence.typingEvidence) continue;
-      const before = serializedBytes(sentence);
-      delete sentence.typingEvidence;
-      this.submittedBytes -= before - serializedBytes(sentence);
-      if (baseBytes + this.submittedBytes + activeBytes <= MAX_RESULT_BYTES) return true;
-    }
+    const trimmed = trimTypingEvidence(this.submitted, excess);
+    this.submittedBytes -= trimmed;
+    if (trimmed >= excess) return true;
     if (!active?.typingEvidence) return false;
     delete active.typingEvidence;
     this.evidence = undefined;

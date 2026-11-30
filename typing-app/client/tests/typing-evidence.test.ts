@@ -265,7 +265,7 @@ test('strict validation bounds all word indices, offsets, outcomes, timing, coun
   }
 });
 
-test('the engine sheds optional evidence before a valid core result crosses the byte limit', () => {
+function nearCapacity() {
   const prompt = Array(40).fill('a').join(' ');
   const engine = new TypingEngine({ id, prompts: [{ id: 'many-words', text: prompt }], inputMode: 'flow-v1' });
   let now = 0;
@@ -275,6 +275,11 @@ test('the engine sheds optional evidence before a valid core result crosses the 
       assert.ok(engine.edit({ start: engine.value.length, end: engine.value.length, text: key, pressTime: now }, now));
     }
   }
+  return { engine, now, prompt };
+}
+
+test('the engine sheds optional evidence before a valid core result crosses the byte limit', () => {
+  const { engine, prompt } = nearCapacity();
   engine.tick(60_001);
   const result = engine.result(date)!;
   validateResult(result);
@@ -283,4 +288,20 @@ test('the engine sheds optional evidence before a valid core result crosses the 
   assert.ok(result.sentences.some(row => !Object.hasOwn(row, 'typingEvidence')));
   assert.equal(result.sentences.at(-1)!.typingEvidence!.words.length, 40);
   assert.ok(Buffer.byteLength(JSON.stringify(result)) <= MAX_RESULT_BYTES);
+});
+
+test('an active word-rich passage cannot inflate a safety-stop export beyond the byte limit', () => {
+  const run = nearCapacity();
+  const { engine, prompt } = run;
+  for (const key of prompt) {
+    qwertyKeydown(engine, key, ++run.now);
+    assert.ok(engine.edit({ start: engine.value.length, end: engine.value.length, text: key, pressTime: run.now }, run.now));
+  }
+  assert.equal(engine.edit({ start: prompt.length, end: prompt.length, text: 'x'.repeat(601) }, ++run.now), false);
+  const stopped = engine.stoppedSnapshot()!;
+  assert.equal(stopped.stopReason, 'response-limit');
+  assert.equal(stopped.value, prompt);
+  assert.equal(stopped.sentences.length, 151);
+  assert.equal(stopped.sentences.at(-1)!.typingEvidence!.words.length, 40);
+  assert.ok(Buffer.byteLength(JSON.stringify(stopped)) <= MAX_RESULT_BYTES);
 });
