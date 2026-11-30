@@ -1,5 +1,13 @@
 # Local verification
 
+## Focused practice integration · 30 November 2026
+
+On Windows at `c069073`, `npm run check` passed 269 client tests with seven existing skips, followed by TypeScript checking and the production build. Unit tests checked word exercises against the permitted practice banks and validated the saved target and passage count. Even clean, fully typed word drills supplied no coach evidence, ordinary pair timings or assessment calibration.
+
+On Chrome 158.0.8127.38, all three focused-practice cases and all 104 native-flow checks passed against the production build on port 5366. Native keyboard input under an accelerated clock produced recurring mistakes in two General runs. The result and Progress links opened exercises for the words “the” and “kitchen” and the pair “he”. After each exercise, the reopened result and exported JSON matched the target and the text typed. **Keep practising** retained the target and duration. Progress showed two ordinary sessions and three targeted runs, and its pair timing table contained only the two General sessions.
+
+“Kitchen” had a single matching passage. The app labelled the repetition and served the same passage on replay. The unsupported word “because” opened General with an explanation. Switching from word practice to General cleared the word target from the next saved result. The suite exercised the practice controls at a 320-pixel viewport. To repeat it after building, set `PLAYWRIGHT_MODULE` and `BROWSER_PORT` and run `node tests/browser/focused-practice.mjs` from `typing-app/client`. [Focused browser checks](../typing-app/client/tests/browser/focused-practice.mjs)
+
 ## Typing analytics integration · 30 November 2026
 
 On Windows, the combined capture, letter, pair and correction changes at `5e297fc` passed `npm run check` with Node 24.21.0. The client suite passed 265 tests, skipped seven existing eligibility fixtures, and completed TypeScript checking and the Vite production build. All 88 focused tests covering capture, result rendering, pair and word analysis, saving and continuation passed.
@@ -14,7 +22,9 @@ On Windows, the combined capture, letter, pair and correction changes at `5e297f
 
 Native keyboard input produced an adjacent reversal followed by two Backspaces. The immediate result, reopened result and Progress showed the same word outcome, one repair and its 45 ms recovery under the accelerated test clock. An injected save failure preserved the letter, word and pair views. Retrying enabled follow-up for the selected pair and refreshed the coach from saved evidence. Older timed results retained their measured letters and pair intervals. The older timed and fixed-length results both showed unavailable word tracking.
 
-The production checks used isolated browser profiles. The word-focused practice route and independent verification of the combined candidate follow this integration stage. Browser runner commands and coverage are documented with the tests. [Browser runner](../typing-app/client/tests/browser/README.md)
+The production checks used isolated browser profiles. [Browser runner](../typing-app/client/tests/browser/README.md)
+
+## Production browser regressions · 25 November 2026
 
 On **25 November 2026**, a clean `npm ci` and `npm run check` on `8e92a86` passed TypeScript checking and the production build. Of 209 client tests, 202 passed and seven eligibility fixtures were skipped because the browser input model cannot represent those cases. The pinned WSL Python suite passed all 71 tests.
 

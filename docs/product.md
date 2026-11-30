@@ -43,6 +43,15 @@ After a run, open **Inspect letters and run details**. The same observations app
 
 Progress checks up to 20 recent sessions for word and correction patterns, grouping ordinary typing and targeted practice separately. It shows how many sessions supplied each pattern, how many lacked tracking and when older history falls outside the view. Pair timing trends show sample counts. A session needs two clean timings for a trend value.
 
+## Practise a recurring mistake
+
+In a completed result or its saved copy, open **Words and corrections**. In Progress, open **Recent words and corrections** to use observations across sessions.
+
+- **Word practice** appears when you repaired the same word on at least two occurrences or missed it on the first pass at least twice. The exercise shuffles up to 16 distinct practice passages containing that exact word. If only one passage matches, the block is labelled **repeated passage** and uses it again when you advance. Assessment sentences and passages reserved for individual pair exercises stay out of word practice.
+- **Pair practice** appears when you missed a pair in at least two different words and made at least two observed attempts at that pair in each word. The action opens the existing manual exercise for the pair. When a qualifying word or pair has no dedicated exercise, its row offers **Start General practice**.
+
+The saved result and its JSON export retain the target word and number of distinct passages selected, or the manual pair you practised. **Keep practising** reopens that target at the saved duration. Progress groups these runs under **Targeted practice**. The Suggested coach, ordinary pair timing trends and assessment scores exclude them.
+
 ## ML evidence and coaching
 
 Suggested reads the latest 200 clean, submitted sentences from saved assessments and General practice typed on a physical QWERTY keyboard. TypeForge detects the keyboard from each letter’s key position. Each timing is the interval between two lowercase letters in the same word. A mistake or edit excludes that sentence. Flagged runs and all drills are excluded, including earlier Suggested blocks. Existing eligible records count on the same terms as new typing.
@@ -59,7 +68,7 @@ L5 learned from full-size and laptop QWERTY keyboards. Its supported speed range
 | --- | --- |
 | `engine.ts`, `app.ts` | Typing, scoring, input events and page views |
 | `typing-evidence.ts`, `result-keys.ts`, `pattern-insights.ts`, `pair-insights.ts` | Exercise input observations, letter and word results, and pair timing follow-up |
-| `corpus.ts`, `corpus-v2.ts` | General, assessment and Pair sentences |
+| `corpus.ts`, `corpus-v2.ts`, `word-drill.ts` | General, assessment and focused practice passages, plus saved word-drill identity |
 | `coach-model.ts`, `coach.ts` | L5 predictions, evidence selection and fit checks |
 | `model.ts`, `profile.ts` | Ridge predictions, assessment comparisons and retest history |
 | `storage.ts` | Result validation, IndexedDB upgrades and history reads |
