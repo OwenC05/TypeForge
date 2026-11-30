@@ -323,6 +323,97 @@ async (page, base = 'http://127.0.0.1:5324', screenshot = async () => {}) => {
         && await p.locator('#stage').getAttribute('data-prompt-ids') === ids);
     }
   });
+  await run('letter inspection before and after saving', '/?duration=15', async (p, input) => {
+    const first = await target(p);
+    for (const char of first + ' ') {
+      await p.clock.fastForward(40);
+      await input.press(char === ' ' ? 'Space' : char);
+    }
+    const expected = (await target(p))[0];
+    await input.press(expected === 'z' ? 'x' : 'z');
+    await input.press('Backspace');
+    await input.press(expected);
+    await p.evaluate(() => {
+      window.__originalAdd = IDBObjectStore.prototype.add;
+      IDBObjectStore.prototype.add = () => { throw new DOMException('Test quota failure', 'QuotaExceededError'); };
+    });
+    await p.clock.fastForward(15100);
+    await p.locator('#retry-save').waitFor();
+    const again = p.locator('#again');
+    const toggle = p.getByRole('button', {name: 'Inspect letters and run details'});
+    const focused = el => el === document.activeElement;
+    check('unsaved General result keeps Again focused and details collapsed',
+      await again.evaluate(focused) && !await p.locator('#letter-inspector').isVisible());
+    for (let i = 0; i < 4 && !await toggle.evaluate(focused); i++) await p.keyboard.press('Tab');
+    check('Tab from Again reaches the letter inspector', await toggle.evaluate(focused));
+    await p.keyboard.press('Enter');
+    const observed = await p.locator('#key-observation').innerText();
+    const count = [...first].filter(ch => ch === expected).length + 1;
+    check('repaired first entry is one miss on the expected letter',
+      observed.startsWith(`${expected.toUpperCase()} was missed on 1 of ${count} first attempt`));
+    await p.keyboard.press('Tab');
+    const chosen = p.locator('.letter-cap input:checked');
+    check('Tab enters the keyboard on the observed letter', await chosen.evaluate(focused) && await chosen.inputValue() === expected);
+    await p.keyboard.press('ArrowRight');
+    const nextKey = await chosen.inputValue();
+    check('arrow keys inspect another letter with one group tab stop',
+      nextKey !== expected && await chosen.evaluate(focused)
+      && (await p.locator('.letter-reading h4').innerText()).toLowerCase() === (nextKey === ' ' ? 'space' : nextKey));
+    await p.keyboard.press('Tab');
+    const all = p.locator('.letter-list summary');
+    check('Tab leaves the map for the equivalent list', await all.evaluate(focused));
+    await p.keyboard.press('Enter');
+    const table = p.locator('.letter-list table');
+    const before = await table.innerText();
+    check('all 27 rows include clean incoming time, sample size, and the Space exclusion',
+      await table.locator('tbody tr').count() === 27 && /40 ms · \d+ interval/.test(before) && before.includes('Space is excluded'));
+    check('320px result fits the viewport with the full list open',
+      await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    await p.evaluate(() => { IDBObjectStore.prototype.add = window.__originalAdd; delete window.__originalAdd; });
+    await p.locator('#retry-save').click();
+    await savedInPlace(p);
+    await p.locator('#full-result').click();
+    await p.locator('.letter-list summary').click();
+    check('saved letter counts, intervals, and observation match the unsaved view',
+      await table.innerText() === before && await p.locator('#key-observation').innerText() === observed);
+    check('320px reopened result fits the viewport', await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    await p.setViewportSize({width: 1280, height: 900});
+    await p.locator('#result-keys').evaluate(panel => panel.scrollIntoView({block: 'start'}));
+    await screenshot(p, 'saved-letter-inspector');
+  }, {viewport: {width: 320, height: 640}});
+  await run('layout-neutral letter inspection', '/?duration=15', async (p, input) => {
+    const expected = (await target(p))[0];
+    await input.evaluate(el => el.addEventListener('keydown', original => {
+      original.stopImmediatePropagation();
+      el.dispatchEvent(new KeyboardEvent('keydown', { key: original.key, code: original.key === 'q' ? 'KeyA' : 'KeyQ', bubbles: true }));
+    }, {capture: true, once: true}));
+    await input.press(expected);
+    await p.clock.fastForward(15100);
+    await savedInPlace(p);
+    await p.getByRole('button', {name: 'Inspect letters and run details'}).click();
+    const picker = p.getByRole('combobox', {name: 'Inspect a letter'});
+    check('unsupported physical layout keeps observed letter counts and uses an alphabetical selector',
+      await picker.inputValue() === expected && await p.locator('.letter-board').count() === 0
+      && (await p.locator('.letter-reading').innerText()).includes('0 / 1 (0%)')
+      && (await p.locator('.letter-reading').innerText()).includes('Layout unsupported'));
+    await picker.selectOption(' ');
+    check('an unattempted Space has no recorded attempts or incoming timing',
+      (await p.locator('.letter-reading').innerText()).includes('No recorded attempts')
+      && (await p.locator('.letter-reading').innerText()).includes('Space is excluded'));
+  });
+  await run('untracked first attempts', '/?duration=15', async (p) => {
+    await p.keyboard.insertText((await target(p))[0]);
+    await p.clock.fastForward(15100);
+    await savedInPlace(p);
+    const text = await p.locator('#key-observation').innerText();
+    check('untracked input has unavailable letter counts', text.includes('unavailable'));
+    await p.getByRole('button', {name: 'Inspect letters and run details'}).click();
+    check('untracked input shows its coverage without a keyboard of false zeroes',
+      (await p.locator('#letter-inspector').innerText()).includes('0 of 1 passage')
+      && await p.locator('.letter-board, .letter-list').count() === 0);
+    await p.locator('#full-result').click();
+    check('reopening preserves the unavailable result', await p.locator('#key-observation').innerText() === text);
+  });
   await run('legacy fallback explanations', '/TypingDrill.html?duration=bogus&practice=manual&pair=zz', async (p) => {
     check('legacy invalid duration visibly explains fallback',
       await value(p, '#duration') === '60' && (await p.locator('#exercise-warning').innerText()).includes('Unsupported duration'));
