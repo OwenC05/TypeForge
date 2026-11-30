@@ -120,13 +120,31 @@ async (page, base = 'http://127.0.0.1:5324', screenshot = async () => {}) => {
     check('native reversal and two Backspaces survive IndexedDB', row.firstPass === 'missed' &&
       row.outcome === 'correct' && row.edited && row.swaps.length === 1 && row.swaps[0] === 0 &&
       row.removedCharacters === 2 && row.repairCount === 1 && row.timedRepairs === 1 && row.recoveryMs === 45);
-    await p.goto(base + '/results.html?id=' + encodeURIComponent(source.id));
+    async function readWord(host) {
+      await host.locator('summary').filter({hasText: 'Word outcomes and repairs'}).click();
+      const label = host.getByRole('listitem').filter({has: p.getByText(word, {exact: true})});
+      return label.innerText();
+    }
+    await p.getByRole('button', {name: 'Inspect letters and run details'}).click();
+    const patterns = p.locator('#result-patterns');
+    const wordDetails = await readWord(patterns);
+    check('the live word reports the witnessed repair and timed recovery', wordDetails.includes('1 repair episode')
+      && wordDetails.includes('2 characters deleted') && wordDetails.includes('Recovery averaged 45 ms (1/1 repairs timed)'));
+    await patterns.locator('summary').filter({hasText: 'Letter-pair accuracy and reversals'}).click();
+    const reversal = patterns.locator('li p').filter({hasText: `Typed “${word[1]}${word[0]}” for “${word.slice(0, 2)}”`});
+    check('the live pair names the observed reversal', (await reversal.innerText()).includes('attempts in 1 session'));
+    await p.locator('#full-result').click();
+    check('the saved result shows the same word outcome and recovery cost', await readWord(patterns) === wordDetails);
     const [download] = await Promise.all([p.waitForEvent('download'), p.locator('#export-result').click()]);
     let json = '';
     for await (const chunk of await download.createReadStream()) json += chunk;
     const reopened = JSON.parse(json);
     check('reopened result exports the original evidence', reopened.id === source.id &&
       JSON.stringify(reopened.sentences[0].typingEvidence) === JSON.stringify(source.sentences[0].typingEvidence));
+    await p.getByRole('link', {name: /^progress$/i}).click();
+    const history = p.locator('#pattern-history');
+    check('Progress attributes the same word evidence to one ordinary session',
+      (await history.innerText()).includes('General practice and assessments · 1 session') && await readWord(history) === wordDetails);
   });
   await run('native safety stop', '/practice.html?duration=120', async (p, input) => {
     await input.focus();
@@ -369,10 +387,25 @@ async (page, base = 'http://127.0.0.1:5324', screenshot = async () => {}) => {
       await table.locator('tbody tr').count() === 27 && /40 ms · \d+ interval/.test(before) && before.includes('Space is excluded'));
     check('320px result fits the viewport with the full list open',
       await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    const pairPanel = p.locator('#result-pairs');
+    const pairPicker = pairPanel.getByLabel('Pair on this run');
+    const pair = first.split(' ').find(word => word.length >= 2).slice(0, 2);
+    await pairPicker.selectOption(pair);
+    const pairTime = await pairPanel.getByText(/^40 ms · .* on this run/).innerText();
+    await pairPanel.getByText(/coach needs clean physical QWERTY/i).waitFor();
+    check('a failed save keeps the actual pair timing and hides its saved-history link',
+      await pairPanel.getByRole('link', {name: /See later/}).count() === 0 &&
+      (await p.locator('#result-patterns').innerText()).includes('correct on the first pass'));
     await p.evaluate(() => { IDBObjectStore.prototype.add = window.__originalAdd; delete window.__originalAdd; });
     await p.locator('#retry-save').click();
     await savedInPlace(p);
+    await pairPanel.getByText(/Fit check warming up/).waitFor();
+    check('saving refreshes the coach and enables follow-up for the inspected pair',
+      await pairPicker.inputValue() === pair && await pairPanel.getByRole('link', {name: `See later “${pair}” timings`}).isVisible());
     await p.locator('#full-result').click();
+    await pairPicker.selectOption(pair);
+    check('reopened pair timing agrees with the in-memory observation',
+      await pairPanel.getByText(/^40 ms · .* on this run/).innerText() === pairTime);
     await p.locator('.letter-list summary').click();
     check('saved letter counts, intervals, and observation match the unsaved view',
       await table.innerText() === before && await p.locator('#key-observation').innerText() === observed);
