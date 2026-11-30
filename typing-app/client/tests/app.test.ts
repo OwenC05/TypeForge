@@ -435,7 +435,7 @@ const saveSlice=()=>{
  return source.slice(begin,end);
 };
 const saveHost=(overrides:Record<string,unknown>)=>({restartGeneration:0,disposed:false,source:{id:'test',mode:'practice'},
- newSaveRecord,applyOutcome,isFiniteSource,currentSave:null,paintResultActions:()=>{},afterResultRendered:()=>{},refreshToday:()=>{},...overrides});
+ newSaveRecord,applyOutcome,isFiniteSource,currentSave:null,mountResultKeys:()=>{},paintResultActions:()=>{},afterResultRendered:()=>{},refreshToday:()=>{},...overrides});
 
 test('save retries are single-flight and late save success/failure cannot navigate or mutate disposed pages',async()=>{
  for(const outcome of ['success','failure','throw','generation'] as const){
@@ -556,7 +556,7 @@ test('optional corrupt or deleted origins retain current results, export/delete 
    getResult:async(id:string)=>{assert.notEqual(id,result.id,'the current record comes from the source union');if(state==='corrupt')throw Error('corrupt origin');return undefined;},
    isFiniteSource,finiteResultPage:()=>assert.fail('a timed result is never shown as finite'),getStorageDiagnostics:()=>[],assessmentPrompts:[{id:'fresh',text:'cat'}],
    settings:(durationMs:number)=>({...settings(true),durationMs,inputMode:'flow-v1'}),resolveRetest,shell:(value:string)=>{html=value;},metricCards:(value:SessionResult)=>`metrics:${value.metrics.wpm}`,
-   format:String,date:(value:string)=>value,accuracy:String,storageNotice:()=>{},renderPredictionComparison:()=>{},renderResultDetails:()=>{},encodeURIComponent,
+   format:String,date:(value:string)=>value,accuracy:String,savedLetterPanel:'',storageNotice:()=>{},renderPredictionComparison:()=>{},renderResultDetails:()=>{},encodeURIComponent,
    $:(selector:string)=>{if(!nodes.has(selector))nodes.set(selector,{});return nodes.get(selector);},download:(value:unknown)=>{exported=value;},
    window:{confirm:()=>true},deleteResult:async(id:string)=>{deleted=id;},location:{assign:()=>{}},
   };
@@ -648,7 +648,7 @@ test('the Lab distinguishes missing evidence from measured gaps and explains whe
 
 test('timed result headings use only the mode and explicit stored practice metadata', () => {
   const template = sliceBetween('  shell(`<div class="page-heading"><div><p class="eyebrow">${result.settings.durationMs', "\n  $('#result-date')");
-  const render = runInNewContext(`(result, metricCards, shell) => { const originId = null; ${template} }`);
+  const render = runInNewContext(`(result, metricCards, shell) => { const originId = null; ${template} }`, { savedLetterPanel: '' });
   const focus = { pair: 'th', evidenceCount: 8, source: 'baseline', baselineVersion: 'v1', score: 1 } as const;
   const cases: [Partial<SessionResult>, string][] = [
     [{ mode: 'assessment' }, 'ASSESSMENT'],

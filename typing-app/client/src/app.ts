@@ -1,4 +1,6 @@
 import './style.css';
+import './result-keys.css';
+import { mountResultKeys } from './result-keys.ts';
 import '@ui-sdk/web/segmented-control';
 import '@ui-sdk/web/collapsible';
 import type { UiChangeEvent, UiCollapsibleElement, UiSegmentedControlElement, UiSelectElement } from '@ui-sdk/web';
@@ -644,6 +646,7 @@ async function practice(requested: URLSearchParams = new URLSearchParams(locatio
     const completion = $('#completion');
     completion.hidden = false;
     completion.innerHTML = resultPanel(source, identity);
+    mountResultKeys($('#letter-inspector'), source, $('#key-observation'));
     const generation = restartGeneration;
     const record = newSaveRecord(source);
     currentSave = record;
@@ -1011,21 +1014,6 @@ function integrityCopy(flags: readonly string[], undoUsed: boolean) {
   return 'Focus left the typing field: this run is flagged and excluded from headline progress. The timer kept running.';
 }
 
-function observedTakeaway(result: SavedSource) {
-  if (result.metrics.accuracy === null) return 'Accuracy is unavailable for this run: Undo or an unsupported edit was used.';
-  const keys = new Map<string, {count: number; errors: number}>();
-  for (const sentence of result.sentences) {
-    for (const [key, counts] of Object.entries(sentence.diagnosticsAvailable ? sentence.keys : {})) {
-      const sum = keys.get(key) ?? {count: 0, errors: 0};
-      sum.count += counts.firstAttempts; sum.errors += counts.firstErrors; keys.set(key, sum);
-    }
-  }
-  const worst = [...keys].filter(([, value]) => value.errors > 0).sort((a, b) => b[1].errors - a[1].errors || a[0].localeCompare(b[0]))[0];
-  if (!worst) return keys.size ? 'No first-attempt key errors recorded.' : 'Key diagnostics are unavailable for this run.';
-  const label = worst[0] === ' ' ? 'space' : `“${worst[0]}”`;
-  return `Most first-attempt misses: ${label} (${worst[1].errors} of ${worst[1].count}). An observation, not a diagnosis.`;
-}
-
 const flaggedLine = 'Flagged: this run was interrupted or used unsupported input. It is saved with a label and excluded from headline progress.';
 // The result replaces the passage in place: the frozen run label, figures, one observed takeaway and the actions.
 function resultPanel(source: SessionResult, identity: { label: string }) {
@@ -1034,13 +1022,18 @@ function resultPanel(source: SessionResult, identity: { label: string }) {
   const label = `${identity.label} · ${seconds} s · complete`;
   const figures = `<dl class="result-figures"><div><dt>wpm</dt><dd>${format(source.metrics.wpm)}</dd></div><div><dt>accuracy</dt><dd>${accuracy(source.metrics.accuracy)}</dd></div></dl>`;
   const timedFlag = flagged ? `<p class="result-flag">${source.metrics.accuracy === null ? 'Excluded from progress: Undo or an unsupported edit was used, so accuracy is unavailable.' : flaggedLine}</p>` : '';
-  const body = `${figures}<p class="result-observation">${observedTakeaway(source)}</p>${source.settings.qwerty ? '' : `<p class="result-flag">${keyboardResultLine}</p>`}${timedFlag}`;
+  const body = `${figures}<p class="result-observation" id="key-observation"></p>${source.settings.qwerty ? '' : `<p class="result-flag">${keyboardResultLine}</p>`}${timedFlag}`;
   return `<h2 class="micro result-label">${esc(label)}</h2>
     ${body}
     <div class="result-actions" id="result-actions"></div>
     <div class="save-row"><p id="save-state" class="micro save-state" role="status">Saving to this browser…</p><button id="retry-save" class="key key-small" type="button" hidden>retry saving</button><button id="export-current" class="key key-small" type="button">export</button></div>
-    <ui-collapsible class="result-details"><ui-collapsible-trigger><button type="button" class="text-button">details</button></ui-collapsible-trigger><ui-collapsible-panel keep-mounted hidden>${metricCards(source)}<p class="micro">Accuracy includes mistakes you corrected. Deleted characters are reported separately. ${source.sentences.filter(sentence => sentence.submitted).length} passages submitted.</p><a id="full-result" class="text-link" href="./results.html?id=${encodeURIComponent(source.id)}" hidden>full result, timing and export options →</a></ui-collapsible-panel></ui-collapsible>`;
+    <ui-collapsible class="result-details"><ui-collapsible-trigger><button type="button" class="text-button">Inspect letters and run details</button></ui-collapsible-trigger><ui-collapsible-panel keep-mounted hidden>
+      <section id="result-keys" class="result-keys" aria-labelledby="letters-title"><h3 id="letters-title">Letters</h3><div id="letter-inspector"></div></section>
+      ${metricCards(source)}<p class="micro">Accuracy includes mistakes you corrected. Deleted characters are reported separately. ${source.sentences.filter(sentence => sentence.submitted).length} passages submitted.</p><a id="full-result" class="text-link" href="./results.html?id=${encodeURIComponent(source.id)}" hidden>full result, timing and export options →</a></ui-collapsible-panel></ui-collapsible>`;
 }
+
+const savedLetterPanel = `<section id="result-keys" class="result-keys" aria-labelledby="letters-title"><h2 id="letters-title">Letters</h2>
+  <p class="letter-observation" id="key-observation"></p><div id="letter-inspector"></div></section>`;
 
 type Activity = { practice: number; practiceMs: number; flagged: number; flaggedMs: number; assessments: number; complete: boolean };
 // Bounded: today's line reads at most five newest-first pages and says when it stopped early.
@@ -1141,11 +1134,11 @@ async function results() {
     ${metricCards(result)}
     <section class="panel coach"><p class="eyebrow">Your next session</p><h2 id="coach-title"></h2><p id="coach-explanation" class="small"></p><a class="button" id="next-action" href="./practice.html?mode=practice">Start practice</a></section>
     <p id="origin-comparison" class="small"></p>
+    ${savedLetterPanel}
     <section class="panel evidence"><h2>Predictions, checked against this run</h2><p class="small">The Ridge model and its historical baseline predict each sentence before you type it. This comparison uses their matching eligible timings.</p><ul id="prediction-comparison" class="list"></ul><p class="small">These are geometric mean intervals, not per-keystroke MAE or proof of learning. <a href="./lab.html">Inspect the held-out benchmark →</a></p></section>
     <div class="two-col"><section class="panel"><h2>Your pace</h2><p class="small">Cumulative speed through this ${result.settings.durationMs / 1000} second session.</p><div id="pace-chart"></div><div class="chart-labels"><span>0 seconds</span><span>${result.settings.durationMs / 1000} seconds</span></div><p id="pace-summary" class="small"></p></section>
     <section class="panel"><h2>What went into this result</h2><ul class="list" id="result-detail"></ul><p class="small">Accuracy includes mistakes you corrected. Deleted characters are reported separately.</p></section></div>
-    <div class="two-col"><section class="panel"><h2>First attempts by key</h2><p class="small">Errors at the first entry to each position. Corrections do not add opportunities.</p><ul class="list" id="key-errors"></ul></section>
-    <section class="panel"><h2>Observed pair timing</h2><p class="small">Typical intervals from fully correct, unedited sentences. These are observations, not predictions.</p><ul class="list" id="pair-times"></ul></section></div>
+    <section class="panel"><h2>Observed pair timing</h2><p class="small">Typical intervals from fully correct, unedited sentences. These are observations, not predictions.</p><ul class="list" id="pair-times"></ul></section>
     <div class="actions"><a class="button secondary" id="retest" href="./practice.html">${result.mode === 'assessment' ? 'Retest with fresh passages' : 'Take an assessment'}</a><a class="button secondary" href="./practice.html?mode=practice&practice=${result.manualDrill ? `manual&pair=${encodeURIComponent(result.manualDrill.pair)}` : result.practiceFocus?.source === 'model' ? 'recommended' : 'general'}&duration=${result.settings.durationMs / 1000}${originId ? `&from=${encodeURIComponent(originId)}` : ''}">Keep practising</a><button class="button secondary" id="export-result">Export result</button><button class="button secondary danger" id="delete-result">Delete result</button></div>
     <p id="result-status" class="status" role="status"></p>
     <details><summary>How your scores are calculated</summary><p>WPM is the number of matching characters at their prompt positions, multiplied by 12000 and divided by the selected duration in milliseconds (${result.settings.durationMs} ms). It includes submitted sentences and your final partial response. ${result.settings.inputMode === 'flow-v1' ? 'Flow uses Space to advance; the terminal separator does not count.' : 'This legacy run used Enter to submit; it is not compared with flow runs.'} Accuracy is correct inserted characters divided by all inserted characters; corrections do not erase past mistakes. A timing sample requires a complete, correct first pass, with an interval no longer than five seconds.</p></details>`);
@@ -1191,8 +1184,10 @@ function finiteResultPage(result: FinitePracticeResult) {
     ${flagged ? `<p class="notice">${flaggedLine}</p>` : `${metricCards(result)}<p class="small" id="finite-figures"></p>`}
     <section class="panel"><h2>What this block was</h2><p class="small" id="finite-explanation"></p><ul class="list" id="result-detail"></ul></section>
     <div class="actions"><a class="button secondary" href="./index.html?mode=practice&practice=recommended&duration=30">Suggested again</a><a class="button secondary" href="./index.html?mode=practice&practice=general">General practice</a><button class="button secondary" id="export-result">Export result</button><button class="button secondary danger" id="delete-result">Delete result</button></div>
+    ${savedLetterPanel}
     <p id="result-status" class="status" role="status"></p>`);
   $('#finite-title').textContent = `Suggested practice · ${result.plan.pair}`;
+  mountResultKeys($('#letter-inspector'), result, $('#key-observation'));
   $('#result-date').textContent = `${date(result.completedAt)} · Saved in this browser · ended early`;
   if (!flagged) $('#finite-figures').textContent = `Figures cover the ${format(result.metrics.elapsedMs / 1000)} seconds typed.`;
   $('#finite-explanation').textContent = 'This earlier version ended the block when you finished its fixed set of sentences.';
@@ -1246,6 +1241,7 @@ function addListRow(list: HTMLElement, label: string, value: string, code = fals
 
 function renderResultDetails(result: SessionResult) {
   // These summaries use the exact saved engine output, never sample statistics.
+  mountResultKeys($('#letter-inspector'), result, $('#key-observation'));
   const detail = $('#result-detail');
   if (result.manualDrill) addListRow(detail, 'Manual pair', `${result.manualDrill.pair} · chosen manually, not an evidence-backed recommendation`);
   const focus = result.practiceFocus;
@@ -1257,15 +1253,8 @@ function renderResultDetails(result: SessionResult) {
   addListRow(detail, 'Timing-eligible sentences', String(result.sentences.filter((sentence) => sentence.eligible).length));
   drawChart(result.chartSamples.map((sample) => ({ x: sample.elapsedMs / 1000, y: sample.wpm })), $('#pace-chart'), result.settings.durationMs / 1000);
   $('#pace-summary').textContent = `Finished at ${format(result.metrics.wpm)} WPM. ${result.chartSamples.length} recorded time point${result.chartSamples.length === 1 ? '' : 's'}; gaps are not estimated.`;
-  const keys = new Map<string, { count: number; errors: number }>();
   const pairs = new Map<string, { count: number; logSum: number }>();
   for (const sentence of result.sentences) {
-    for (const [key, counts] of Object.entries(sentence.diagnosticsAvailable ? sentence.keys : {})) {
-      const sum = keys.get(key) ?? { count: 0, errors: 0 };
-      sum.count += counts.firstAttempts;
-      sum.errors += counts.firstErrors;
-      keys.set(key, sum);
-    }
     for (const [pair, counts] of Object.entries(sentence.pairs)) {
       const sum = pairs.get(pair) ?? { count: 0, logSum: 0 };
       sum.count += counts.count;
@@ -1273,9 +1262,6 @@ function renderResultDetails(result: SessionResult) {
       pairs.set(pair, sum);
     }
   }
-  [...keys].filter(([, value]) => value.errors > 0).sort((a, b) => b[1].errors - a[1].errors).slice(0, 6)
-    .forEach(([key, value]) => addListRow($('#key-errors'), key === ' ' ? 'space' : key, `${value.errors} error${value.errors === 1 ? '' : 's'} / ${value.count} first attempts`, true));
-  if (!$('#key-errors').children.length) addListRow($('#key-errors'), result.metrics.accuracy === null ? 'Key diagnostics are unavailable for this run' : 'No first-attempt key errors recorded', '');
   [...pairs].sort((a, b) => Math.exp(b[1].logSum / b[1].count) - Math.exp(a[1].logSum / a[1].count)).slice(0, 6)
     .forEach(([pair, value]) => addListRow($('#pair-times'), pair, `${format(Math.exp(value.logSum / value.count))} ms · ${value.count} observation${value.count === 1 ? '' : 's'}`, true));
   if (!$('#pair-times').children.length) addListRow($('#pair-times'), result.settings.qwerty ? 'No eligible timing observations yet' : 'No eligible physical QWERTY timings', '');
