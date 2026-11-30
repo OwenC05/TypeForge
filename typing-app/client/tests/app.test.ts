@@ -9,6 +9,7 @@ import { newSaveRecord, applyOutcome } from '../src/unsaved.ts';
 import { isFiniteSource } from '../src/finite-practice-result.ts';
 import { FIT_MIN_SENTENCES } from '../src/coach.ts';
 import { TypingEngine } from '../src/engine.ts';
+import { wordDrillLabel } from '../src/word-drill.ts';
 import { CORPUS_VERSION, practicePrompts, selectPrompts } from '../src/corpus.ts';
 import { manualPairs, selectAssessmentPrompts, selectPairPrompts } from '../src/corpus-v2.ts';
 
@@ -647,12 +648,14 @@ test('the Lab distinguishes missing evidence from measured gaps and explains whe
 });
 
 test('timed result headings use only the mode and explicit stored practice metadata', () => {
-  const template = sliceBetween('  shell(`<div class="page-heading"><div><p class="eyebrow">${result.settings.durationMs', "\n  $('#result-date')");
-  const render = runInNewContext(`(result, metricCards, shell) => { const originId = null; ${template} }`, { savedResultInsights: '' });
+  const template = sliceBetween('  const replayChoice = ', "\n  $('#result-date')");
+  const render = runInNewContext(`(result, metricCards, shell) => { const originId = null; ${template} }`, { savedResultInsights: '', wordDrillLabel });
   const focus = { pair: 'th', evidenceCount: 8, source: 'baseline', baselineVersion: 'v1', score: 1 } as const;
   const cases: [Partial<SessionResult>, string][] = [
     [{ mode: 'assessment' }, 'ASSESSMENT'],
     [{ mode: 'practice', manualDrill: { pair: 'th', source: 'manual' } }, 'MANUAL PAIR th'],
+    [{ mode: 'practice', wordDrill: {word: 'morning', passageCount: 1} }, 'Word practice · morning · repeated passage'],
+    [{ mode: 'practice', wordDrill: {word: 'the', passageCount: 16} }, 'Word practice · the'],
     [{ mode: 'practice', practiceFocus: focus }, 'RECOMMENDED PRACTICE'],
     [{ mode: 'practice', practiceFocus: { source: 'model', pair: 'th' } }, 'SUGGESTED PAIR th'],
     [{ mode: 'practice' }, 'PRACTICE'],

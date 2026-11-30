@@ -8,7 +8,7 @@ export type { PatternSource, PracticeIntent } from './pattern-stats.ts';
 export interface PatternOptions {
   /** Return a real exercise URL for this intent, or undefined when the bank cannot supply it. */
   practiceHref?: (intent: PracticeIntent) => string | undefined;
-  /** Additional saved drill provenance, e.g. focused words. Manual and Suggested are recognised here. */
+  /** Optional additional drill provenance supplied by the caller. */
   isAdditionalDrill?: (source: PatternSource) => boolean;
   /** Set when the caller supplied an incomplete history read. */
   historyIncomplete?: boolean;
@@ -29,12 +29,12 @@ function rate(count: number, total: number) {
 function meanMs(sum: number, n: number) { return `${Math.round(sum / n)} ms`; }
 
 function practiceLink(row: HTMLElement, intent: PracticeIntent | undefined, options: PatternOptions) {
-  if (!intent) return;
-  const href = options.practiceHref?.(intent);
-  if (!href) return;
+  if (!intent || !options.practiceHref) return;
+  const href = options.practiceHref(intent);
   const target = intent.kind === 'word' ? intent.word : intent.pair;
-  const link = node('a', `Practise the ${intent.kind} “${target}”`);
-  link.href = href;
+  if (!href) row.append(node('p', `No dedicated exercise for “${target}”.`));
+  const link = node('a', href ? `Practise the ${intent.kind} “${target}”` : 'Start General practice');
+  link.href = href ?? './index.html?mode=practice&practice=general';
   row.append(link);
 }
 

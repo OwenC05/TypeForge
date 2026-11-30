@@ -297,6 +297,7 @@ summary { cursor: pointer; padding-block: 8px; }
   .nav-menu { display: block; }
   .main-stage { padding-top: 20px; }
   .rail { gap: 10px 8px; }
+  .rail-group:has([value="word"]) { flex-wrap: wrap; }
   .rail-rule { display: none; }
   ui-segmented-control.keys { gap: 5px; }
   .key, ui-segmented-control-item { padding: 0 12px; min-width: 40px; font-size: 16px; }

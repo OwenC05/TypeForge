@@ -10,6 +10,7 @@ import {
   type SessionResult,
 } from './engine.ts';
 import { validateFinitePracticeResult, type SavedSource } from './finite-practice-result.ts';
+import { isWordDrill } from './word-drill.ts';
 
 const DATABASE = 'typeforge';
 export const STORE = 'results';
@@ -153,7 +154,7 @@ export function validateResultShape(value: unknown): asserts value is SessionRes
   const result = record(value, 'record', [
     'id', 'owner', 'schemaVersion', 'metricVersion', 'completedAt', 'mode',
     'settings', 'qualityFlags', 'eligibleForProgress', 'metrics', 'sentences', 'chartSamples',
-    ...['practiceFocus', 'manualDrill', 'sourceAssessmentId'].filter(key => Object.hasOwn(root, key)),
+    ...['practiceFocus', 'manualDrill', 'wordDrill', 'sourceAssessmentId'].filter(key => Object.hasOwn(root, key)),
   ]);
   resultId(result.id);
   if (Object.hasOwn(result, 'sourceAssessmentId')) {
@@ -177,6 +178,11 @@ export function validateResultShape(value: unknown): asserts value is SessionRes
       typeof manual.pair === 'string' && /^[a-z]{2}$/.test(manual.pair) && manual.source === 'manual', 'manualDrill');
   }
   check(result.owner === 'guest', 'owner');
+  const wordDrill = isWordDrill(result.wordDrill) ? result.wordDrill : undefined;
+  if (Object.hasOwn(result, 'wordDrill')) {
+    check(wordDrill && result.mode === 'practice' &&
+      !Object.hasOwn(result, 'manualDrill') && !Object.hasOwn(result, 'practiceFocus'), 'wordDrill');
+  }
   check(result.schemaVersion === 1 && result.metricVersion === 1, 'version');
   const completedAt = string(result.completedAt, 'completedAt', 24);
   check(Number.isFinite(Date.parse(completedAt)) && new Date(completedAt).toISOString() === completedAt, 'completedAt');
@@ -209,6 +215,7 @@ export function validateResultShape(value: unknown): asserts value is SessionRes
 
   check(Array.isArray(result.sentences) && result.sentences.length <= MAX_SENTENCES, 'sentences');
   let evidenceRemoved = 0, evidenceRecoveryMs = 0;
+  const drillPassages = wordDrill ? new Set<string>() : undefined;
   for (const [index, value] of result.sentences.entries()) {
     const path = `sentences[${index}]`;
     const rawSentence = record(value, path);
@@ -219,6 +226,11 @@ export function validateResultShape(value: unknown): asserts value is SessionRes
     ]);
     string(sentence.promptId, `${path}.promptId`, 128);
     check(/^[a-z ]+$/.test(string(sentence.promptText, `${path}.promptText`, MAX_PROMPT_LENGTH)), `${path}.promptText`);
+    if (drillPassages && wordDrill) {
+      const text = sentence.promptText as string;
+      drillPassages.add(text);
+      check(text.split(' ').includes(wordDrill.word) && drillPassages.size <= wordDrill.passageCount, 'wordDrill');
+    }
     string(sentence.response, `${path}.response`, MAX_RESPONSE_LENGTH, 0);
     check(typeof sentence.submitted === 'boolean' && typeof sentence.eligible === 'boolean'
       && typeof sentence.diagnosticsAvailable === 'boolean', path);

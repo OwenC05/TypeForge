@@ -1,5 +1,6 @@
 import { coachSentences } from './coach.ts';
-import { selectPairPrompts } from './corpus-v2.ts';
+import { selectPairPrompts, wordPassages } from './corpus-v2.ts';
+import type { PracticeIntent } from './pattern-stats.ts';
 import type { PairCounts, SentenceSummary, SessionResult } from './engine.ts';
 import type { SavedSource } from './finite-practice-result.ts';
 import { compatibleSettings } from './profile.ts';
@@ -40,6 +41,14 @@ export function exampleWords(prompts: readonly string[], pair: string): string[]
 /** Use the same filtered bank that the actual manual and Suggested blocks load. */
 export function exerciseWords(pair: string) {
   return exampleWords(selectPairPrompts(pair, () => 0).map(prompt => prompt.text), pair);
+}
+
+export function practiceHref(intent: PracticeIntent): string | undefined {
+  if (intent.kind === 'pair') {
+    if (exerciseWords(intent.pair).length) return `./index.html?mode=practice&practice=manual&pair=${intent.pair}`;
+  } else if (wordPassages(intent.word).length) {
+    return `./practice.html?mode=practice&practice=word&word=${intent.word}`;
+  }
 }
 
 export function ordinaryPairHistory(sources: readonly SessionResult[]) {

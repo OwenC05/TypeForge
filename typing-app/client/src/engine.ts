@@ -1,4 +1,5 @@
 import type { PracticeFocus } from './profile.ts';
+import { isWordDrill, type WordDrill } from './word-drill.ts';
 import { pairPositions } from './model.ts';
 import { SentenceEvidenceCapture, type TypingEvidenceV1 } from './typing-evidence.ts';
 export const SUPPORTED_DURATIONS = [15000, 30000, 60000, 120000] as const;
@@ -76,6 +77,7 @@ export interface StoppedSnapshot {
   metrics: Metrics; sentences: SentenceSummary[]; value: string;
 }
 export interface SessionResult {
+  wordDrill?: WordDrill;
   manualDrill?: ManualDrill;
   practiceFocus?: PracticeFocus;
   sourceAssessmentId?: string;
@@ -93,6 +95,7 @@ export interface SessionResult {
   chartSamples: ChartSample[];
 }
 export interface EngineOptions {
+  wordDrill?: WordDrill;
   inputMode?: 'flow-v1';
   durationMs?: DurationMs;
   manualDrill?: ManualDrill;
@@ -179,6 +182,12 @@ export class TypingEngine {
     if (options.manualDrill && (options.mode !== 'practice' || options.practiceFocus ||
       options.manualDrill.source !== 'manual' || !/^[a-z]{2}$/.test(options.manualDrill.pair) ||
       Object.keys(options.manualDrill).length !== 2)) throw new RangeError('Provide practice-only manual pair metadata.');
+    const drill = options.wordDrill;
+    if (drill !== undefined && (!isWordDrill(drill) || options.mode !== 'practice' || options.manualDrill ||
+      options.practiceFocus || drill.passageCount !== new Set(options.prompts.map(p => p.text)).size ||
+      options.prompts.some(p => !p.text.split(' ').includes(drill.word)))) {
+      throw new RangeError('Provide matching passages for a practice-only word drill.');
+    }
     this.options = structuredClone(options);
     this.prompts = options.prompts.map(prompt => ({ ...prompt }));
     this.evidence = new SentenceEvidenceCapture(this.currentPrompt().text);
@@ -525,6 +534,7 @@ export class TypingEngine {
   private resultData(completedAt: string, sentences: SentenceSummary[]): SessionResult {
     return {
       ...(this.options.manualDrill ? { manualDrill: this.options.manualDrill } : {}),
+      ...(this.options.wordDrill ? { wordDrill: this.options.wordDrill } : {}),
       ...(this.options.practiceFocus && this.options.mode === 'practice' ? { practiceFocus: this.options.practiceFocus } : {}),
       ...(this.options.sourceAssessmentId ? { sourceAssessmentId: this.options.sourceAssessmentId } : {}),
       id: this.options.id,

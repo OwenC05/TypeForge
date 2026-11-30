@@ -6,7 +6,7 @@ type PatternSentence = Pick<SentenceSummary, 'promptText' | 'diagnosticsAvailabl
 };
 
 /** Projection shared by live results, validated timed history and retired finite practice. */
-export type PatternSource = Pick<SessionResult, 'id' | 'mode' | 'qualityFlags' | 'settings' | 'manualDrill' | 'practiceFocus'> & {
+export type PatternSource = Pick<SessionResult, 'id' | 'mode' | 'qualityFlags' | 'settings' | 'manualDrill' | 'practiceFocus' | 'wordDrill'> & {
   schemaId?: string;
   sentences: readonly PatternSentence[];
 };
@@ -142,7 +142,7 @@ export function pairPracticeIntent(stats: PairStats): PracticeIntent | undefined
 }
 
 export function isPatternDrill(source: PatternSource, additionalDrill?: (source: PatternSource) => boolean) {
-  return !!(source.schemaId || source.manualDrill || source.practiceFocus || additionalDrill?.(source));
+  return !!(source.schemaId || source.manualDrill || source.practiceFocus || source.wordDrill || additionalDrill?.(source));
 }
 
 export const RECENT_PATTERN_SESSIONS = 20;

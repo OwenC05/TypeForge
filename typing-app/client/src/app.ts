@@ -2,12 +2,14 @@ import './style.css';
 import './result-keys.css';
 import { mountResultKeys } from './result-keys.ts';
 import { mountPairProgress, mountResultPairInsights } from './pair-insights.ts';
+import { practiceHref } from './pair-insights-data.ts';
 import { mountPatternHistory, mountPatternResult } from './pattern-insights.ts';
 import '@ui-sdk/web/segmented-control';
 import '@ui-sdk/web/collapsible';
 import type { UiChangeEvent, UiCollapsibleElement, UiSegmentedControlElement, UiSelectElement } from '@ui-sdk/web';
 import { CORPUS_VERSION, selectPrompts } from './corpus.ts';
-import { assessmentPrompts, manualPairs, selectAssessmentPrompts, selectPairPrompts } from './corpus-v2.ts';
+import { assessmentPrompts, manualPairs, selectAssessmentPrompts, selectPairPrompts, selectWordPrompts, wordPassages } from './corpus-v2.ts';
+import { wordDrillLabel } from './word-drill.ts';
 import { TypingEngine, type SessionResult, type SentenceSummary, SUPPORTED_DURATIONS, type DurationMs } from './engine.ts';
 import { getResult, getSavedSource, latestSavedSource, listSavedSources, deleteResult, listResultsPage, getStorageDiagnostics,
   saveSource, subscribeStorageInvalidation, type Persistence } from './storage.ts';
@@ -25,7 +27,7 @@ let artifact: ModelArtifact | null = null;
 try { artifact = parseModelArtifact(generated['./generated/model.json']); } catch { /* honest no-model state */ }
 const settings = (durationMs: DurationMs): SessionResult['settings'] => ({durationMs, inputMode: 'flow-v1', language: 'en', qwerty: true, corpusVersion: CORPUS_VERSION});
 function typingHelp(prompt: string, value: string): string {
-  const instructions = 'Space advances words; Backspace corrects the current passage. Enter does not advance. Tab restarts with new sentences; Shift+Tab, or Escape then Tab, leaves the passage. Completed passages cannot be edited.';
+  const instructions = 'Space advances words; Backspace corrects the current passage. Enter does not advance. Tab restarts the block; Shift+Tab, or Escape then Tab, leaves the passage. Completed passages cannot be edited.';
   for (let index = 0; index < value.length; index++) {
     if (value[index] === prompt[index]) continue;
     const correction = index >= prompt.length ? 'remove the extra character' : `expected ${prompt[index] === ' ' ? 'a space' : JSON.stringify(prompt[index])}`;
@@ -38,8 +40,12 @@ function parseDuration(value: string | null, inherited: DurationMs = 60000): {du
   const supported = SUPPORTED_DURATIONS.find(duration => String(duration / 1000) === value);
   return supported ? {durationMs: supported, reason: ''} : {durationMs: 60000, reason: 'Unsupported duration. Using 60 seconds.'};
 }
-type PracticeKind = 'general' | 'recommended' | 'manual';
-function parsePracticeChoice(kind: string | null, pair: string | null, pairs: readonly string[]): {kind: PracticeKind; pair?: string; reason: string} {
+type PracticeKind = 'general' | 'recommended' | 'manual' | 'word';
+function parsePracticeChoice(kind: string | null, pair: string | null, pairs: readonly string[], word?: string | null): {kind: PracticeKind; pair?: string; word?: string; reason: string} {
+  if (kind === 'word') {
+    if (word && wordPassages(word).length) return {kind, word, reason: ''};
+    return {kind: 'general', reason: 'No matching word exercise. Using General practice.'};
+  }
   if (kind === 'manual') {
     if (pair && pairs.includes(pair)) return {kind, pair, reason: ''};
     return {kind: 'general', reason: 'Unsupported manual pair. Using General practice; choose a pair from the supported list.'};
@@ -188,7 +194,8 @@ async function practice(requested: URLSearchParams = new URLSearchParams(locatio
   let history: SentenceSummary[] = [];
   let historyKey = durationMs;
   let runHistory: SentenceSummary[] = [];
-  let practiceChoice = parsePracticeChoice(params.get('practice'), params.get('pair'), manualPairs);
+  let practiceChoice = parsePracticeChoice(mode === 'practice' ? params.get('practice') : null, params.get('pair'), manualPairs, params.get('word'));
+  const initialWord = practiceChoice.word;
   let coach: CoachReadout | null = null;
   let latestNonQwerty = false;
   let suggestedPair: string | null = null;
@@ -196,6 +203,7 @@ async function practice(requested: URLSearchParams = new URLSearchParams(locatio
   const choosePrompts = () => {
     if (suggestedPair) return selectPairPrompts(suggestedPair);
     if (mode === 'assessment') return selectAssessmentPrompts(excluded);
+    if (practiceChoice.kind === 'word') return selectWordPrompts(practiceChoice.word!);
     if (practiceChoice.kind === 'manual') return selectPairPrompts(practiceChoice.pair!);
     return selectPrompts('practice');
   };
@@ -213,6 +221,7 @@ async function practice(requested: URLSearchParams = new URLSearchParams(locatio
     <div class="rail-group">
       <ui-segmented-control id="practice-kind" class="keys" aria-label="Practice" default-value="${practiceChoice.kind}">
         <ui-segmented-control-item value="general">general</ui-segmented-control-item>
+        ${initialWord ? '<ui-segmented-control-item value="word">word</ui-segmented-control-item>' : ''}
         <ui-segmented-control-item value="manual">pair</ui-segmented-control-item>
         <ui-segmented-control-item value="recommended" id="suggested-item">suggested</ui-segmented-control-item>
       </ui-segmented-control>
@@ -240,7 +249,7 @@ async function practice(requested: URLSearchParams = new URLSearchParams(locatio
     </div>
     <label class="sr-only" for="typing-input">Type the passage</label>
     <p id="target-description" class="sr-only"></p>
-    <p id="typing-help" class="sr-only">Space advances words; Backspace corrects the current passage. Enter does not advance. Tab restarts with new sentences; Shift+Tab, or Escape then Tab, leaves the passage. Completed passages cannot be edited.</p>
+    <p id="typing-help" class="sr-only">Space advances words; Backspace corrects the current passage. Enter does not advance. Tab restarts the block; Shift+Tab, or Escape then Tab, leaves the passage. Completed passages cannot be edited.</p>
     <div class="surface-wrap">
       <div class="stage-cover"><button class="key key-primary" id="continue-typing" type="button">start typing ↵</button></div>
       <div class="typing-surface" id="typing-viewport">
@@ -262,6 +271,7 @@ async function practice(requested: URLSearchParams = new URLSearchParams(locatio
   const makeEngine = () => new TypingEngine({
     id: crypto.randomUUID(), prompts, mode, durationMs, inputMode: 'flow-v1', corpusVersion: CORPUS_VERSION,
     ...(mode === 'practice' && practiceChoice.kind === 'manual' ? { manualDrill: { pair: practiceChoice.pair!, source: 'manual' as const } } : {}),
+    ...(mode === 'practice' && practiceChoice.word ? { wordDrill: { word: practiceChoice.word, passageCount: prompts.length } } : {}),
     ...(suggestedPair ? { practiceFocus: { source: 'model' as const, pair: suggestedPair } } : {}),
     ...(sourceAssessmentId ? { sourceAssessmentId } : {}),
   });
@@ -285,14 +295,24 @@ async function practice(requested: URLSearchParams = new URLSearchParams(locatio
       prepared.set(engine, {sentenceIndex: snapshot.sentenceIndex, preparation});
     }
     $('#prediction-state').textContent = engine.keyboardLayout === 'unsupported' ? keyboardTimingLine : preparation?.status === 'candidate-and-baseline' ? 'Experimental model + historical baseline · predictions frozen before each sentence.' : `${preparation?.status === 'baseline-only' ? 'Historical baseline only' : 'Predictions unavailable'}: ${preparation?.reason ?? 'No supported observations yet.'}`;
-    $('#focus-state').textContent = [lineageMessage, practiceChoice.reason, mode === 'practice' && practiceChoice.kind === 'manual' ? `You chose the pair ${practiceChoice.pair}. Every sentence in this block contains it.` : mode === 'assessment' ? 'Keep typing; a space after the last word brings the next passage.' : ''].filter(Boolean).join(' ');
+    let focus = '';
+    if (mode === 'assessment') focus = 'Keep typing; a space after the last word brings the next passage.';
+    else if (practiceChoice.kind === 'manual') focus = `You chose the pair ${practiceChoice.pair}. Every sentence in this block contains it.`;
+    else if (practiceChoice.word) {
+      focus = prompts.length === 1
+        ? `One practice passage contains “${practiceChoice.word}”. It repeats throughout this block.`
+        : `Each of the ${prompts.length} passages in this block contains “${practiceChoice.word}”.`;
+    }
+    $('#focus-state').textContent = [lineageMessage, practiceChoice.reason, focus].filter(Boolean).join(' ');
     // Observed facts only: the current choice, never an invented target.
     const label = `${frozen?.label ?? blockIdentity()} · ${durationMs / 1000} s`;
-    const displayLabel = label.replaceAll(' · ', ' · ');
+    const displayLabel = practiceChoice.word ? label : label.replaceAll(' · ', ' · ');
     if ($('#block-identity').textContent !== displayLabel) $('#block-identity').textContent = displayLabel;
     if ($('#remaining').textContent !== String(Math.ceil(snapshot.remainingMs / 1000))) $('#remaining').textContent = String(Math.ceil(snapshot.remainingMs / 1000));
-    stage.dataset.bankVersion = mode === 'assessment' || practiceChoice.kind === 'manual' || suggestedPair ? '2' : '1';
-    stage.dataset.longPair = String((practiceChoice.kind === 'manual' || !!suggestedPair) && prompts.some(prompt => prompt.text.length > 49));
+    const v2Passage = mode === 'assessment' || practiceChoice.kind === 'manual' || suggestedPair ||
+      (practiceChoice.word && !snapshot.prompt.id.startsWith('practice-'));
+    stage.dataset.bankVersion = v2Passage ? '2' : '1';
+    stage.dataset.longPair = String((practiceChoice.kind === 'manual' || !!practiceChoice.word || !!suggestedPair) && prompts.some(prompt => prompt.text.length > 49));
     stage.dataset.promptIds = prompts.map(prompt => prompt.id).join(' ');
   }
   const input = $<HTMLTextAreaElement>('#typing-input');
@@ -320,6 +340,7 @@ async function practice(requested: URLSearchParams = new URLSearchParams(locatio
 
   function blockIdentity() {
     if (mode === 'assessment') return sourceAssessmentId ? 'Fresh retest' : 'Assessment';
+    if (practiceChoice.word) return wordDrillLabel({ word: practiceChoice.word, passageCount: prompts.length });
     if (practiceChoice.kind === 'manual') return `Pair practice · ${practiceChoice.pair}`;
     return suggestedPair ? `Suggested practice · ${suggestedPair}` : 'General practice';
   }
@@ -619,7 +640,8 @@ async function practice(requested: URLSearchParams = new URLSearchParams(locatio
       $('#result-actions').innerHTML = actionKeys({ id: 'practice-next', label: 'practise', href: `./index.html?mode=practice&${query}${source.eligibleForProgress && source.settings.qwerty ? `&from=${source.id}` : ''}` },
         { id: 'retest-next', label: fresh ? 'fresh retest' : 'new assessment', href: `./practice.html?${fresh ? `retest=${source.id}&` : ''}${query}` });
     } else {
-      $('#result-actions').innerHTML = actionKeys({ id: 'again', label: 'again' }, null, 'same settings, new sentences');
+      const note = source.wordDrill ? source.wordDrill.passageCount === 1 ? 'repeat this passage' : 'same word, matching passages' : 'same settings, new sentences';
+      $('#result-actions').innerHTML = actionKeys({ id: 'again', label: 'again' }, null, note);
     }
   }
 
@@ -873,7 +895,7 @@ async function practice(requested: URLSearchParams = new URLSearchParams(locatio
     if (!manualPair.hidden) void loadPairs();
   }
   duration.addEventListener('valuechange', guard('duration', value => SUPPORTED_DURATIONS.some(supported => String(supported / 1000) === value)));
-  practiceKind?.addEventListener('valuechange', guard('practice', value => value === 'general' || value === 'manual' || value === 'recommended'));
+  practiceKind?.addEventListener('valuechange', guard('practice', value => value === 'general' || value === 'manual' || value === 'recommended' || (value === 'word' && !!initialWord)));
   const changeSettings = () => {
     if (disposed || engine.state === 'running') return;
     if (restarting) { settingsPending = true; return; }
@@ -891,9 +913,13 @@ async function practice(requested: URLSearchParams = new URLSearchParams(locatio
       url.searchParams.set('practice', kind);
       if (kind === 'manual') { const pair = pairValue(); params.set('pair', pair); url.searchParams.set('pair', pair); }
       else { params.delete('pair'); url.searchParams.delete('pair'); }
+      if (kind === 'word' && initialWord) { params.set('word', initialWord); url.searchParams.set('word', initialWord); }
+      else { params.delete('word'); url.searchParams.delete('word'); }
     }
     // A deliberate choice is remembered locally; `/` keeps its clean URL.
-    savePreferences(mode, {durationSeconds: durationMs / 1000, ...(practiceKind ? {kind} : {}), ...(kind === 'manual' && manualPair ? {pair: pairValue()} : {})});
+    // A word target belongs to its exercise link. Keep the user's usual practice choice on returning home.
+    const choice = kind === 'word' ? loadPreferences().practice : { ...(practiceKind ? {kind} : {}), ...(kind === 'manual' && manualPair ? {pair: pairValue()} : {}) };
+    savePreferences(mode, {...choice, durationSeconds: durationMs / 1000});
     if (!options.home) window.history.replaceState(null, '', url);
     repeatRequested = finished;
     void $('#restart').onclick?.call(stage, new PointerEvent('click'));
@@ -930,7 +956,7 @@ async function practice(requested: URLSearchParams = new URLSearchParams(locatio
         lineageMessage = sourceAssessmentId ? '' : 'Practice origin is unavailable or incompatible; a later assessment will start fresh.';
       }
     }
-    practiceChoice = parsePracticeChoice(params.get('practice'), params.get('pair'), manualPairs);
+    practiceChoice = parsePracticeChoice(mode === 'practice' ? params.get('practice') : null, params.get('pair'), manualPairs, params.get('word'));
     if (practiceKind && manualPair) {
       practiceKind.value = practiceChoice.kind;
       showPair(practiceChoice.kind === 'manual', practiceChoice.pair);
@@ -988,6 +1014,7 @@ async function practice(requested: URLSearchParams = new URLSearchParams(locatio
   loadEvidence();
   void refreshSuggestion(true);
   if (parsedDuration.reason) warning(parsedDuration.reason);
+  else if (mode === 'practice' && params.get('practice') === 'word' && practiceChoice.reason) warning(practiceChoice.reason);
 }
 
 // Committed passages keep static positional error marks; they are rendered once per commit.
@@ -1023,7 +1050,7 @@ const resultInsightHosts = '<div id="result-patterns"></div><div id="result-pair
 
 function mountResultInsights(source: SavedSource, saved = true) {
   mountResultKeys($('#letter-inspector'), source, $('#key-observation'));
-  mountPatternResult($('#result-patterns'), source);
+  mountPatternResult($('#result-patterns'), source, { practiceHref });
   return mountResultPairInsights($('#result-pairs'), source, saved);
 }
 
@@ -1140,7 +1167,10 @@ async function results() {
     catch { /* Optional origin cannot prevent exporting the valid current result. */ }
   }
   const retest = resolveRetest(origin ?? null, settings(result.settings.durationMs), assessmentPrompts);
-  shell(`<div class="page-heading"><div><p class="eyebrow">${result.settings.durationMs / 1000} seconds, well spent</p><h1>A clearer picture of your typing.</h1><p class="small" id="result-date"></p></div><span class="tag">${result.mode === 'assessment' ? 'ASSESSMENT' : result.manualDrill ? `MANUAL PAIR ${result.manualDrill.pair}` : result.practiceFocus?.source === 'model' ? `SUGGESTED PAIR ${result.practiceFocus.pair}` : result.practiceFocus ? 'RECOMMENDED PRACTICE' : 'PRACTICE'}</span></div>
+  const replayChoice = result.wordDrill ? `word&word=${encodeURIComponent(result.wordDrill.word)}` :
+    result.manualDrill ? `manual&pair=${encodeURIComponent(result.manualDrill.pair)}` :
+    result.practiceFocus?.source === 'model' ? 'recommended' : 'general';
+  shell(`<div class="page-heading"><div><p class="eyebrow">${result.settings.durationMs / 1000} seconds, well spent</p><h1>A clearer picture of your typing.</h1><p class="small" id="result-date"></p></div><span class="tag">${result.mode === 'assessment' ? 'ASSESSMENT' : result.wordDrill ? wordDrillLabel(result.wordDrill) : result.manualDrill ? `MANUAL PAIR ${result.manualDrill.pair}` : result.practiceFocus?.source === 'model' ? `SUGGESTED PAIR ${result.practiceFocus.pair}` : result.practiceFocus ? 'RECOMMENDED PRACTICE' : 'PRACTICE'}</span></div>
     ${result.eligibleForProgress ? '' : '<p class="notice">This run includes interrupted or unsupported input. It is saved here and excluded from headline progress.</p>'}
     ${result.settings.qwerty ? '' : `<p class="notice">${keyboardResultLine}</p>`}
     ${metricCards(result)}
@@ -1150,7 +1180,7 @@ async function results() {
     <section class="panel evidence"><h2>Predictions, checked against this run</h2><p class="small">The Ridge model and its historical baseline predict each sentence before you type it. This comparison uses their matching eligible timings.</p><ul id="prediction-comparison" class="list"></ul><p class="small">These are geometric mean intervals, not per-keystroke MAE or proof of learning. <a href="./lab.html">Inspect the held-out benchmark →</a></p></section>
     <div class="two-col"><section class="panel"><h2>Your pace</h2><p class="small">Cumulative speed through this ${result.settings.durationMs / 1000} second session.</p><div id="pace-chart"></div><div class="chart-labels"><span>0 seconds</span><span>${result.settings.durationMs / 1000} seconds</span></div><p id="pace-summary" class="small"></p></section>
     <section class="panel"><h2>What went into this result</h2><ul class="list" id="result-detail"></ul><p class="small">Accuracy includes mistakes you corrected. Deleted characters are reported separately.</p></section></div>
-    <div class="actions"><a class="button secondary" id="retest" href="./practice.html">${result.mode === 'assessment' ? 'Retest with fresh passages' : 'Take an assessment'}</a><a class="button secondary" href="./practice.html?mode=practice&practice=${result.manualDrill ? `manual&pair=${encodeURIComponent(result.manualDrill.pair)}` : result.practiceFocus?.source === 'model' ? 'recommended' : 'general'}&duration=${result.settings.durationMs / 1000}${originId ? `&from=${encodeURIComponent(originId)}` : ''}">Keep practising</a><button class="button secondary" id="export-result">Export result</button><button class="button secondary danger" id="delete-result">Delete result</button></div>
+    <div class="actions"><a class="button secondary" id="retest" href="./practice.html">${result.mode === 'assessment' ? 'Retest with fresh passages' : 'Take an assessment'}</a><a class="button secondary" href="./practice.html?mode=practice&practice=${replayChoice}&duration=${result.settings.durationMs / 1000}${originId ? `&from=${encodeURIComponent(originId)}` : ''}">Keep practising</a><button class="button secondary" id="export-result">Export result</button><button class="button secondary danger" id="delete-result">Delete result</button></div>
     <p id="result-status" class="status" role="status"></p>
     <details><summary>How your scores are calculated</summary><p>WPM is the number of matching characters at their prompt positions, multiplied by 12000 and divided by the selected duration in milliseconds (${result.settings.durationMs} ms). It includes submitted sentences and your final partial response. ${result.settings.inputMode === 'flow-v1' ? 'Flow uses Space to advance; the terminal separator does not count.' : 'This legacy run used Enter to submit; it is not compared with flow runs.'} Accuracy is correct inserted characters divided by all inserted characters; corrections do not erase past mistakes. A timing sample requires a complete, correct first pass, with an interval no longer than five seconds.</p></details>`);
   $('#result-date').textContent = `${date(result.completedAt)} · ${result.settings.durationMs / 1000} seconds · ${result.settings.inputMode === 'flow-v1' ? 'Space flow' : 'Legacy Enter'} · Saved in this browser`;
@@ -1254,7 +1284,11 @@ function renderResultDetails(result: SessionResult) {
   // These summaries use the exact saved engine output, never sample statistics.
   mountResultInsights(result);
   const detail = $('#result-detail');
-  if (result.manualDrill) addListRow(detail, 'Manual pair', `${result.manualDrill.pair} · chosen manually, not an evidence-backed recommendation`);
+  if (result.wordDrill) {
+    const {word, passageCount} = result.wordDrill;
+    addListRow(detail, 'Word practice', passageCount === 1 ? `“${word}” · one repeated passage` : `“${word}” · ${passageCount} matching passages selected`);
+  }
+  if (result.manualDrill) addListRow(detail, 'Manual pair', `${result.manualDrill.pair} · selected pair workout`);
   const focus = result.practiceFocus;
   if (focus) addListRow(detail, 'Practice focus', focus.source === 'model' ? `${focus.pair} · Suggested practice` :
     `${focus.pair} · ${focus.evidenceCount} observations · baseline ${focus.baselineVersion}`);
@@ -1275,7 +1309,7 @@ async function progress() {
     <div id="history-content"></div><p id="history-status" class="status" role="status"></p>`);
   renderActivity(history);
   const notices = getStorageDiagnostics();
-  mountPatternHistory($('#pattern-history'), rows, { historyIncomplete: notices.length > 0 });
+  mountPatternHistory($('#pattern-history'), rows, { practiceHref, historyIncomplete: notices.length > 0 });
   const pairHost = $('#pair-progress');
   void mountPairProgress(pairHost, rows, new URLSearchParams(location.search))
     .catch(() => { pairHost.textContent = 'Letter-pair progress could not be loaded.'; });
@@ -1304,7 +1338,7 @@ async function progress() {
     const values = isFiniteSource(result)
       ? [`Suggested practice · ${result.plan.pair}`, `${format(result.metrics.elapsedMs / 1000)} s of 30 · all ${result.plan.sentenceCount} sentences`,
         flagged ? '—' : format(result.metrics.wpm), flagged ? '—' : accuracy(result.metrics.accuracy), flagged ? 'Flagged' : 'Ended early · practice only']
-      : [result.mode === 'assessment' ? 'Assessment' : result.practiceFocus?.source === 'model' ? `Suggested practice · ${result.practiceFocus.pair}` : result.manualDrill ? `Pair practice · ${result.manualDrill.pair}` : 'Practice', `${result.settings.durationMs / 1000}s · ${result.settings.inputMode === 'flow-v1' ? 'Space flow' : 'Legacy Enter'}`, format(result.metrics.wpm), accuracy(result.metrics.accuracy), result.eligibleForProgress ? 'Complete' : 'Flagged'];
+      : [result.mode === 'assessment' ? 'Assessment' : result.wordDrill ? wordDrillLabel(result.wordDrill) : result.practiceFocus?.source === 'model' ? `Suggested practice · ${result.practiceFocus.pair}` : result.manualDrill ? `Pair practice · ${result.manualDrill.pair}` : 'Practice', `${result.settings.durationMs / 1000}s · ${result.settings.inputMode === 'flow-v1' ? 'Space flow' : 'Legacy Enter'}`, format(result.metrics.wpm), accuracy(result.metrics.accuracy), result.eligibleForProgress ? 'Complete' : 'Flagged'];
     for (const value of values) {
       const cell = document.createElement('td');
       cell.textContent = value;
