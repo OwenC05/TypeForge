@@ -31,6 +31,26 @@ bulk input. Deadlines use Playwright's accelerated clock. Transient storage
 failure is injected only in the isolated context, after the load-time status
 check has created the database, and its method patch is restored.
 
+## Typing analytics
+
+The native typing flow checks word repairs through save, reopen, export and
+Progress. It also checks letter counts and pair timings while saving fails
+and after a successful retry. The P3 suite checks the same result pages with
+older stored records.
+
+After `npm run build`, set `PLAYWRIGHT_MODULE` and your assigned
+`BROWSER_PORT`, then run these scripts one at a time on that port.
+
+```sh
+node tests/browser/pair-insights.mjs
+node tests/browser/pattern-insights.mjs
+```
+
+The pair suite exercises the result component on a development server and
+the built Progress route with seeded history. The pattern suite uses a
+development-server fixture for word and pair counts, keyboard interaction
+and narrow layout.
+
 ## Settings rail agent contract (`ui-sdk-agent.mjs`)
 
 Starts its own hidden Vite dev server on `SDK_PORT` (default 5324,

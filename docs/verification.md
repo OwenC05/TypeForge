@@ -1,5 +1,21 @@
 # Local verification
 
+## Typing analytics integration · 30 November 2026
+
+On Windows, the combined capture, letter, pair and correction changes at `5e297fc` passed `npm run check` with Node 24.21.0. The client suite passed 265 tests, skipped seven existing eligibility fixtures, and completed TypeScript checking and the Vite production build. All 88 focused tests covering capture, result rendering, pair and word analysis, saving and continuation passed.
+
+| Chrome 158.0.8127.38 on port 5366 | Result |
+| --- | --- |
+| Production native typing | 97 browser assertions passed, 104/104 including harness checks |
+| Production General, Suggested and manual Pair flows | 62/62 checks passed |
+| Production history and input regressions | 11/11 cases passed |
+| Pair inspector and Progress | Three cases passed, one development-server component case and two production Progress cases |
+| Word and correction details | Chromium fixture passed keyboard disclosure, pagination and 320px layout |
+
+Native keyboard input produced an adjacent reversal followed by two Backspaces. The immediate result, reopened result and Progress showed the same word outcome, one repair and its 45 ms recovery under the accelerated test clock. An injected save failure preserved the letter, word and pair views. Retrying enabled follow-up for the selected pair and refreshed the coach from saved evidence. Older timed results retained their measured letters and pair intervals. The older timed and fixed-length results both showed unavailable word tracking.
+
+The production checks used isolated browser profiles. The word-focused practice route and independent verification of the combined candidate follow this integration stage. Browser runner commands and coverage are documented with the tests. [Browser runner](../typing-app/client/tests/browser/README.md)
+
 On **25 November 2026**, a clean `npm ci` and `npm run check` on `8e92a86` passed TypeScript checking and the production build. Of 209 client tests, 202 passed and seven eligibility fixtures were skipped because the browser input model cannot represent those cases. The pinned WSL Python suite passed all 71 tests.
 
 | Windows production preview | Suggested coach | Native typing flow | P3 regressions |
