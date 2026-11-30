@@ -1,0 +1,27 @@
+.pair-insights {
+  padding-block: 24px;
+  border-top: 1px solid var(--rule);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.pair-insights h2, .pair-insights h3 { margin: 0 0 8px; }
+.pair-insights h3 { font-size: 18px; }
+.pair-insights p { margin: 6px 0 10px; line-height: 1.5; }
+.pair-insights a { color: var(--cobalt); text-underline-offset: 3px; }
+.pair-insights a:hover { text-decoration-thickness: 2px; }
+.pair-insights .pair-focus { padding-block: 16px; }
+.pair-insights .pair-picker { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 10px; margin: 4px 0 12px; max-width: 100%; }
+.pair-insights select {
+  min-height: 44px;
+  max-width: 100%;
+  padding: 0 12px;
+  border: 1px solid var(--edge);
+  border-radius: 6px;
+  background-color: var(--paper-raised);
+  font-family: var(--mono);
+}
+.pair-insights caption { padding-block: 8px; text-align: left; color: var(--muted); }
+.pair-insights td, .pair-insights th { white-space: normal; }
+.pair-insights td small { display: block; color: var(--muted); }
+.pair-insights table + button[hidden] { display: none; }

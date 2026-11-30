@@ -1286,8 +1286,13 @@ async function progress() {
   const history = rows.filter((source): source is SessionResult => !isFiniteSource(source));
   shell(`<div class="page-heading"><div><p class="eyebrow">Small steps, saved</p><h1>Your practice, over time.</h1><p class="small">History is saved in this browser. Export it to keep a separate copy.</p></div><div class="actions"><a class="button" href="./index.html">Practise</a><a class="button secondary" href="./practice.html">New assessment</a></div></div>
     <section class="panel activity" aria-labelledby="activity-title"><h2 id="activity-title">Practice activity</h2><p id="activity-scope" class="small"></p><dl class="activity-grid" id="activity-grid"></dl></section>
+    <div id="pair-progress"></div>
     <div id="history-content"></div><p id="history-status" class="status" role="status"></p>`);
   renderActivity(history);
+  const pairHost = $('#pair-progress');
+  void import('./pair-insights.ts')
+    .then(({ mountPairProgress }) => mountPairProgress(pairHost, rows, new URLSearchParams(location.search)))
+    .catch(() => { pairHost.textContent = 'Letter-pair progress could not be loaded.'; });
   storageNotice(getStorageDiagnostics());
   if (!rows.length) {
     $('#history-content').innerHTML = `<section class="panel empty"><h2>Everyone starts with one session.</h2><p class="lead">Your completed practice blocks and assessments will appear here.</p><a class="button" href="./index.html">Start practising</a></section>`;
