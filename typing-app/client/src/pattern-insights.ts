@@ -67,7 +67,7 @@ function wordRow(stats: WordStats, pairs: readonly PairStats[], options: Pattern
   const edits = `Edited on ${stats.edited}/${stats.occurrences} occurrences.`;
   const repairs = stats.repairs
     ? `${quantity(stats.repairs, 'repair episode')} across ${quantity(stats.repairedOccurrences, 'occurrence')} in ${quantity(stats.repairSessions.size, 'session')}, ${quantity(stats.removed, 'character')} deleted.`
-    : 'No repair episodes observed.';
+    : `No repair episodes observed. ${quantity(stats.removed, 'character')} deleted.`;
   row.append(node('p', `${edits} ${repairs}`));
   const clean = stats.cleanCount
     ? `Clean word time averaged ${meanMs(stats.cleanMs, stats.cleanCount)} (${quantity(stats.cleanCount, 'timing')}).`
@@ -163,11 +163,13 @@ function renderSummary(parent: HTMLElement, summary: PatternSummary, options: Pa
     const word = summary.words[0]!;
     const reversal = summary.pairs.find(pair => pair.swaps);
     if (word.repairedOccurrences >= 2) {
-      note += ` “${word.word}” needed repairs on ${word.repairedOccurrences}/${word.occurrences} occurrences in ${quantity(word.repairSessions.size, 'session')}.`;
+      note += ` You repaired “${word.word}” on ${word.repairedOccurrences}/${word.occurrences} occurrences in ${quantity(word.repairSessions.size, 'session')}.`;
     } else if (reversal) {
       note += ` You typed “${reversal.pair[1]}${reversal.pair[0]}” for “${reversal.pair}” on ${reversal.swaps}/${reversal.attempts} attempts.`;
     } else if (word.repairedOccurrences) {
       note += ` You repaired “${word.word}” on ${word.repairedOccurrences}/${word.occurrences} occurrences.`;
+    } else if (word.outcome.incorrect) {
+      note += ` “${word.word}” finished incorrectly on ${word.outcome.incorrect}/${word.outcome.correct + word.outcome.incorrect} scored completions.`;
     }
     parent.append(node('p', note));
     addList(parent, 'Word outcomes and repairs', summary.words, stats => wordRow(stats, summary.pairs, options),
@@ -218,6 +220,7 @@ export function mountPatternHistory(host: HTMLElement, rows: readonly PatternSou
   for (const [label, summary] of [['General practice and assessments', history.ordinary], ['Targeted practice', history.drills]] as const) {
     if (!summary.sessions) continue;
     block.append(node('h3', `${label} · ${quantity(summary.sessions, 'session')}`));
+    if (summary.sessions === 1) block.append(node('p', 'A second measured session is needed to check whether these patterns repeat over time.'));
     renderSummary(block, summary, options);
   }
   if (!history.ordinary.sessions) block.append(node('p', 'No ordinary typing with usable word tracking in these sessions.'));

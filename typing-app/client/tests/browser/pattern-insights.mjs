@@ -36,6 +36,9 @@ try {
       unknown: () => mountPatternResult(host, run('ambiguous', [passage('be', [
         word(0, { firstPass: 'unknown', outcome: 'unknown', edited: true, repairCount: 1, removedCharacters: 1 }),
       ])])),
+      missed: () => mountPatternResult(host, run('missed', [passage('be', [
+        word(0, { firstPass: 'missed', outcome: 'incorrect', pairAttempts: [0], pairMisses: [0] }),
+      ])])),
       history: () => mountPatternHistory(host, [recent, earlier, old, { ...recent, id: 'manual', manualDrill: { pair: 'be', source: 'manual' } }], options),
       incomplete: () => mountPatternHistory(host, [], { historyIncomplete: true }),
     };
@@ -59,6 +62,7 @@ try {
   assert.match(await host.innerText(), /4 recent sessions checked\. 1 without word tracking/);
   assert.match(await host.innerText(), /General practice and assessments · 2 sessions/);
   assert.match(await host.innerText(), /Targeted practice · 1 session/);
+  assert.match(await host.innerText(), /second measured session is needed/);
   await summary.filter({ hasText: 'Word outcomes' }).first().click();
   const because = page.locator('li').filter({ has: page.getByText('because', { exact: true }) }).first();
   await because.waitFor();
@@ -98,6 +102,11 @@ try {
   assert.match(await host.innerText(), /Recovery time unavailable/);
   assert.match(await host.innerText(), /No scoreable within-word pair attempts/);
   assert.doesNotMatch(await host.innerText(), /0%|NaN|Infinity/);
+  await page.evaluate(() => window.patternCheck.missed());
+  assert.match(await host.innerText(), /“be” finished incorrectly on 1\/1 scored completions/);
+  await summary.first().click();
+  await host.locator('li').waitFor();
+  assert.match(await host.innerText(), /No repair episodes observed\. 0 characters deleted/);
   await page.evaluate(() => window.patternCheck.incomplete());
   assert.match(await host.innerText(), /Only part of your history is shown/);
   assert.deepEqual(errors, []);
