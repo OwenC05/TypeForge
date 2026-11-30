@@ -1,5 +1,7 @@
 import type { PracticeFocus } from './profile.ts';
+import { isWordDrill, type WordDrill } from './word-drill.ts';
 import { pairPositions } from './model.ts';
+import { SentenceEvidenceCapture, type TypingEvidenceV1 } from './typing-evidence.ts';
 export const SUPPORTED_DURATIONS = [15000, 30000, 60000, 120000] as const;
 export type DurationMs = typeof SUPPORTED_DURATIONS[number];
 export const DURATION_MS = 60_000;
@@ -42,6 +44,7 @@ export interface SentencePrediction {
   pairs: Record<string, { count: number; observedLogSum: number; baselinePredictedLogSum: number; candidatePredictedLogSum?: number }>;
 }
 export interface SentenceSummary {
+  typingEvidence?: TypingEvidenceV1;
   prediction?: SentencePrediction;
   promptId: string;
   promptText: string;
@@ -53,6 +56,20 @@ export interface SentenceSummary {
   keys: Record<string, KeyCounts>;
   pairs: Record<string, PairCounts>;
 }
+
+/** Remove complete optional documents oldest first, without changing the core sentence. */
+function trimTypingEvidence(sentences: SentenceSummary[], excess: number): number {
+  let removed = 0;
+  for (const sentence of sentences) {
+    if (removed >= excess) break;
+    if (!sentence.typingEvidence) continue;
+    const before = serializedBytes(sentence);
+    delete sentence.typingEvidence;
+    removed += before - serializedBytes(sentence);
+  }
+  return removed;
+}
+
 export interface ManualDrill { pair: string; source: 'manual' }
 export interface StoppedSnapshot {
   id: string; settings: SessionResult['settings']; elapsedMs: number;
@@ -60,6 +77,7 @@ export interface StoppedSnapshot {
   metrics: Metrics; sentences: SentenceSummary[]; value: string;
 }
 export interface SessionResult {
+  wordDrill?: WordDrill;
   manualDrill?: ManualDrill;
   practiceFocus?: PracticeFocus;
   sourceAssessmentId?: string;
@@ -77,6 +95,7 @@ export interface SessionResult {
   chartSamples: ChartSample[];
 }
 export interface EngineOptions {
+  wordDrill?: WordDrill;
   inputMode?: 'flow-v1';
   durationMs?: DurationMs;
   manualDrill?: ManualDrill;
@@ -147,6 +166,7 @@ export class TypingEngine {
   private predictedPairs: SentencePrediction['pairs'] = {};
   private assembled: SessionResult | null = null;
   private stopped: StoppedSnapshot | null = null;
+  private evidence?: SentenceEvidenceCapture;
 
   constructor(options: EngineOptions) {
     if (!options.id || options.prompts.length === 0 || options.prompts.some(prompt =>
@@ -162,8 +182,15 @@ export class TypingEngine {
     if (options.manualDrill && (options.mode !== 'practice' || options.practiceFocus ||
       options.manualDrill.source !== 'manual' || !/^[a-z]{2}$/.test(options.manualDrill.pair) ||
       Object.keys(options.manualDrill).length !== 2)) throw new RangeError('Provide practice-only manual pair metadata.');
+    const drill = options.wordDrill;
+    if (drill !== undefined && (!isWordDrill(drill) || options.mode !== 'practice' || options.manualDrill ||
+      options.practiceFocus || drill.passageCount !== new Set(options.prompts.map(p => p.text)).size ||
+      options.prompts.some(p => !p.text.split(' ').includes(drill.word)))) {
+      throw new RangeError('Provide matching passages for a practice-only word drill.');
+    }
     this.options = structuredClone(options);
     this.prompts = options.prompts.map(prompt => ({ ...prompt }));
+    this.evidence = new SentenceEvidenceCapture(this.currentPrompt().text);
   }
 
   get nextPrompt(): Prompt {
@@ -182,6 +209,7 @@ export class TypingEngine {
     this.stopped = { id: this.options.id, settings: this.settings(), elapsedMs: this.elapsed, stopReason,
       metrics: this.metrics(), value: this.response,
       sentences: [...structuredClone(this.submitted), ...(this.response || this.sentenceAttempted > 0 ? [this.sentenceSummary(false)] : [])] };
+    trimTypingEvidence(this.stopped.sentences, serializedBytes(this.stopped) - MAX_RESULT_BYTES);
   }
 
   get state(): RunState { return this.runState; }
@@ -319,15 +347,20 @@ export class TypingEngine {
       return false;
     }
     const unmatchedData = edit.inputData && /[a-z]/i.test(edit.inputData) && edit.inputData !== text;
+    // The browser marks native character-key matches explicitly, including on
+    // other layouts. For direct engine callers use the observed keydown.
+    const traced = edit.tracked ?? (!/[a-z]/i.test(text) || text === this.pendingLetter);
     if (unmatchedData || (/[a-z]/i.test(text) && (text !== this.pendingLetter || edit.tracked === false || edit.composing))) {
       this.rejectLayout();
     }
     this.pendingLetter = null;
     if (boundary) {
+      if (!traced || edit.repeat) this.evidence?.edit({ ...edit, tracked: false }, this.response, now);
       if (edit.tracked === false) this.invalidInput();
       if (edit.repeat) this.sentenceFlags.add('repeat');
       return this.commit();
     }
+    this.evidence?.edit({ ...edit, tracked: traced }, this.response, now);
     if (start === end && text.length === 0) {
       if (edit.tracked === false || edit.composing) this.invalidInput();
       return true;
@@ -405,7 +438,9 @@ export class TypingEngine {
     if (this.layout === 'unsupported') qualityFlags.add('unsupported-layout');
     if (submitted && this.response !== this.currentPrompt().text) qualityFlags.add('incorrect');
     const eligible = submitted && qualityFlags.size === 0;
+    const typingEvidence = this.evidence?.summary(this.response, submitted);
     return {
+      ...(typingEvidence ? { typingEvidence } : {}),
       ...(eligible && this.frozen && Object.keys(this.predictedPairs).length ? { prediction: {
         featureVersion: 1 as const, baseline: structuredClone(this.frozen.baseline),
         ...(this.frozen.candidate ? { candidate: structuredClone(this.frozen.candidate) } : {}),
@@ -436,6 +471,7 @@ export class TypingEngine {
     this.submittedBytes += serializedBytes(summary);
     this.retained += matches(this.response, this.currentPrompt().text);
     this.submitted.push(summary);
+    this.evidence = new SentenceEvidenceCapture(this.currentPrompt().text);
     this.response = '';
     this.sentenceEdited = false;
     this.frozen = null;
@@ -454,6 +490,7 @@ export class TypingEngine {
     if (!this.advance(now) || this.runState !== 'running') return;
     this.flags.add('interrupted');
     this.sentenceFlags.add('interrupted');
+    this.evidence?.interrupt(this.response.length);
     this.previousPress = null;
   }
 
@@ -474,6 +511,7 @@ export class TypingEngine {
     this.frozen = null;
     this.predictedPairs = {};
     this.submitted = [];
+    this.evidence = new SentenceEvidenceCapture(this.currentPrompt().text);
     this.submittedBytes = 0;
     this.retained = this.attempted = this.correct = this.deleted = 0;
     this.diagnostics = this.sentenceDiagnostics = true;
@@ -496,6 +534,7 @@ export class TypingEngine {
   private resultData(completedAt: string, sentences: SentenceSummary[]): SessionResult {
     return {
       ...(this.options.manualDrill ? { manualDrill: this.options.manualDrill } : {}),
+      ...(this.options.wordDrill ? { wordDrill: this.options.wordDrill } : {}),
       ...(this.options.practiceFocus && this.options.mode === 'practice' ? { practiceFocus: this.options.practiceFocus } : {}),
       ...(this.options.sourceAssessmentId ? { sourceAssessmentId: this.options.sourceAssessmentId } : {}),
       id: this.options.id,
@@ -519,8 +558,19 @@ export class TypingEngine {
     // Reserve the longest Date.toISOString() form, including signed six-digit years.
     const metadataBytes = serializedBytes(this.resultData('+275760-09-13T00:00:00.000Z', []));
     const count = this.submitted.length + Number(active !== undefined);
-    return metadataBytes + this.submittedBytes + (active ? serializedBytes(active) : 0) +
-      Math.max(0, count - 1) <= MAX_RESULT_BYTES;
+    const baseBytes = metadataBytes + Math.max(0, count - 1);
+    const activeBytes = active ? serializedBytes(active) : 0;
+    const excess = baseBytes + this.submittedBytes + activeBytes - MAX_RESULT_BYTES;
+    if (excess <= 0) return true;
+    // Keep the current evidence if there is room after shedding older optional
+    // observations. Existing core/prediction capacity and stop rules still apply.
+    const trimmed = trimTypingEvidence(this.submitted, excess);
+    this.submittedBytes -= trimmed;
+    if (trimmed >= excess) return true;
+    if (!active?.typingEvidence) return false;
+    delete active.typingEvidence;
+    this.evidence = undefined;
+    return baseBytes + this.submittedBytes + serializedBytes(active) <= MAX_RESULT_BYTES;
   }
 
   result(completedAt: string): SessionResult | null {

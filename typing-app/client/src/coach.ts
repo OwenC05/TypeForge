@@ -36,7 +36,7 @@ function matchesLegacyPlan(sentences: readonly unknown[]): boolean {
 }
 
 export function coachSentences(source: SessionResult, savedSentences: readonly unknown[] = source.sentences): Evidence[] {
-  if (!source.settings.qwerty || source.qualityFlags.length || source.practiceFocus || source.manualDrill) return [];
+  if (!source.settings.qwerty || source.qualityFlags.length || source.practiceFocus || source.manualDrill || source.wordDrill) return [];
   if (source.mode === 'practice' && !('schemaId' in source) && matchesLegacyPlan(savedSentences)) return [];
   return source.sentences.filter(s => s.eligible && s.submitted && hasCurrentPairs(s))
     .map(({ eligible, submitted, pairs }) => ({ eligible, submitted, pairs }));

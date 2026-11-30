@@ -9,6 +9,7 @@ import { newSaveRecord, applyOutcome } from '../src/unsaved.ts';
 import { isFiniteSource } from '../src/finite-practice-result.ts';
 import { FIT_MIN_SENTENCES } from '../src/coach.ts';
 import { TypingEngine } from '../src/engine.ts';
+import { wordDrillLabel } from '../src/word-drill.ts';
 import { CORPUS_VERSION, practicePrompts, selectPrompts } from '../src/corpus.ts';
 import { manualPairs, selectAssessmentPrompts, selectPairPrompts } from '../src/corpus-v2.ts';
 
@@ -435,7 +436,7 @@ const saveSlice=()=>{
  return source.slice(begin,end);
 };
 const saveHost=(overrides:Record<string,unknown>)=>({restartGeneration:0,disposed:false,source:{id:'test',mode:'practice'},
- newSaveRecord,applyOutcome,isFiniteSource,currentSave:null,paintResultActions:()=>{},afterResultRendered:()=>{},refreshToday:()=>{},...overrides});
+ newSaveRecord,applyOutcome,isFiniteSource,currentSave:null,mountResultInsights:()=>()=>{},refreshSavedContext:()=>{},paintResultActions:()=>{},afterResultRendered:()=>{},refreshToday:()=>{},...overrides});
 
 test('save retries are single-flight and late save success/failure cannot navigate or mutate disposed pages',async()=>{
  for(const outcome of ['success','failure','throw','generation'] as const){
@@ -556,7 +557,7 @@ test('optional corrupt or deleted origins retain current results, export/delete 
    getResult:async(id:string)=>{assert.notEqual(id,result.id,'the current record comes from the source union');if(state==='corrupt')throw Error('corrupt origin');return undefined;},
    isFiniteSource,finiteResultPage:()=>assert.fail('a timed result is never shown as finite'),getStorageDiagnostics:()=>[],assessmentPrompts:[{id:'fresh',text:'cat'}],
    settings:(durationMs:number)=>({...settings(true),durationMs,inputMode:'flow-v1'}),resolveRetest,shell:(value:string)=>{html=value;},metricCards:(value:SessionResult)=>`metrics:${value.metrics.wpm}`,
-   format:String,date:(value:string)=>value,accuracy:String,storageNotice:()=>{},renderPredictionComparison:()=>{},renderResultDetails:()=>{},encodeURIComponent,
+   format:String,date:(value:string)=>value,accuracy:String,savedResultInsights:'',storageNotice:()=>{},renderPredictionComparison:()=>{},renderResultDetails:()=>{},encodeURIComponent,
    $:(selector:string)=>{if(!nodes.has(selector))nodes.set(selector,{});return nodes.get(selector);},download:(value:unknown)=>{exported=value;},
    window:{confirm:()=>true},deleteResult:async(id:string)=>{deleted=id;},location:{assign:()=>{}},
   };
@@ -647,12 +648,14 @@ test('the Lab distinguishes missing evidence from measured gaps and explains whe
 });
 
 test('timed result headings use only the mode and explicit stored practice metadata', () => {
-  const template = sliceBetween('  shell(`<div class="page-heading"><div><p class="eyebrow">${result.settings.durationMs', "\n  $('#result-date')");
-  const render = runInNewContext(`(result, metricCards, shell) => { const originId = null; ${template} }`);
+  const template = sliceBetween('  const replayChoice = ', "\n  $('#result-date')");
+  const render = runInNewContext(`(result, metricCards, shell) => { const originId = null; ${template} }`, { savedResultInsights: '', wordDrillLabel });
   const focus = { pair: 'th', evidenceCount: 8, source: 'baseline', baselineVersion: 'v1', score: 1 } as const;
   const cases: [Partial<SessionResult>, string][] = [
     [{ mode: 'assessment' }, 'ASSESSMENT'],
     [{ mode: 'practice', manualDrill: { pair: 'th', source: 'manual' } }, 'MANUAL PAIR th'],
+    [{ mode: 'practice', wordDrill: {word: 'morning', passageCount: 1} }, 'Word practice · morning · repeated passage'],
+    [{ mode: 'practice', wordDrill: {word: 'the', passageCount: 16} }, 'Word practice · the'],
     [{ mode: 'practice', practiceFocus: focus }, 'RECOMMENDED PRACTICE'],
     [{ mode: 'practice', practiceFocus: { source: 'model', pair: 'th' } }, 'SUGGESTED PAIR th'],
     [{ mode: 'practice' }, 'PRACTICE'],

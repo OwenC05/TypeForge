@@ -1,0 +1,134 @@
+// Run from typing-app/client after npm run build, with PLAYWRIGHT_MODULE set.
+import assert from 'node:assert/strict';
+import { after, before, test } from 'node:test';
+import { createServer, preview } from 'vite';
+import { timedPractice } from '../fixtures/timed-practice.ts';
+import { launchBrowser } from './browser-engine.mjs';
+
+const port = Number(process.env.BROWSER_PORT ?? 5363);
+const options = { host: '127.0.0.1', port, strictPort: true };
+const base = `http://127.0.0.1:${port}`;
+let browser;
+before(async () => { ({ browser } = await launchBrowser()); });
+after(async () => { await browser?.close(); });
+
+async function withPage(server, check) {
+  const context = await browser.newContext({ viewport: { width: 320, height: 720 } });
+  try {
+    const page = await context.newPage();
+    const errors = [];
+    page.on('pageerror', error => errors.push(error.message));
+    await page.goto(base + '/progress.html');
+    await page.getByText('No eligible pair timings in the history checked yet.').waitFor();
+    await check(page);
+    assert.deepEqual(errors, []);
+  } finally {
+    await context.close();
+    await server.close();
+  }
+}
+
+// This browser context owns its temporary profile and database.
+async function seed(page, sources) {
+  await page.evaluate(rows => new Promise((resolve, reject) => {
+    const open = indexedDB.open('typeforge');
+    open.onerror = () => reject(open.error);
+    open.onsuccess = () => {
+      const db = open.result;
+      const tx = db.transaction('currentResults', 'readwrite');
+      for (const row of rows) tx.objectStore('currentResults').add(row);
+      tx.onabort = () => { db.close(); reject(tx.error); };
+      tx.oncomplete = () => { db.close(); resolve(); };
+    };
+  }), sources);
+}
+
+const run = (day, prompts) => ({ ...timedPractice(prompts), completedAt: `2026-11-${day}T12:00:00.000Z` });
+
+test('result mount retains the unsaved measurement and links to the chosen pair and later dates', async () => {
+  const server = await createServer({ server: options, logLevel: 'error' });
+  await server.listen();
+  await withPage(server, async page => {
+    const source = { ...run('12', ['001']), manualDrill: { source: 'manual', pair: 'th' } };
+    // Exercise the exported integration seam independently of the result-page wiring.
+    await page.evaluate(async result => {
+      const { mountResultPairInsights } = await import('/src/pair-insights.ts');
+      await mountResultPairInsights(document.querySelector('main'), result);
+    }, source);
+    assert.equal(await page.getByLabel('Pair on this run').inputValue(), 'th');
+    await page.getByText('40 ms · 2 clean timings on this run.').waitFor();
+    await page.getByText('Words in the timed passages include the.').waitFor();
+    await page.getByText(/coach needs clean physical QWERTY/).waitFor();
+    const after = page.getByRole('link', { name: 'See later “th” timings' });
+    assert.equal(await after.getAttribute('href'), `./progress.html?pair=th&after=${source.id}#pair-progress`);
+    await page.getByLabel('Pair on this run').selectOption('ki');
+    await page.getByText('40 ms · 1 clean timing on this run (single observation).').waitFor();
+    await page.getByRole('link', { name: 'See later “ki” timings' }).waitFor();
+    await page.getByLabel('Pair on this run').selectOption('th');
+    await page.getByRole('link', { name: 'Practise “th”', exact: true }).click();
+    await page.locator('#block-identity').filter({ hasText: /th/ }).waitFor();
+  });
+});
+
+test('built Progress shows supported focus, strict follow-up, missing values and working actions at 320px', async () => {
+  await withPage(await preview({ preview: options, logLevel: 'error' }), async page => {
+    const anchor = { ...run('11', ['001']), manualDrill: { source: 'manual', pair: 'th' } };
+    const measured = run('12', ['001', '001', '001', '001']);
+    for (const sentence of measured.sentences) sentence.pairs.th.logSum = sentence.pairs.th.count * Math.log(500);
+    const single = { ...run('13', ['005']), mode: 'assessment' };
+    const missing = run('14', ['016']);
+    const different = run('15', ['001']);
+    different.settings.corpusVersion = 'another';
+    const flagged = { ...run('16', ['001']), qualityFlags: ['interrupted'], eligibleForProgress: false };
+    const timeout = run('17', ['003', '019']);
+    await seed(page, [anchor, measured, single, missing, different, flagged, timeout, run('10', ['001'])]);
+    await page.goto(`${base}/progress.html?pair=th&after=${anchor.id}#pair-progress`);
+    const panel = page.locator('#pair-progress');
+    await panel.getByText(/estimated to take .+% longer than expected/).waitFor();
+    assert.equal(await panel.locator('.pair-focus strong').textContent(), 'th');
+    assert.match(await panel.locator('.pair-focus').innerText(), /13 clean timings/);
+    const table = panel.getByRole('table');
+    assert.deepEqual(await table.locator('tbody tr').evaluateAll(rows => rows.map(row =>
+      [row.querySelector('small').textContent, row.cells[1].textContent, row.cells[2].textContent])), [
+      ['General practice', '0', 'No timing'], ['Assessment', '1', 'Single observation'], ['General practice', '8', '500 ms'],
+    ]);
+    assert.deepEqual(await table.locator('a').evaluateAll(links => links.map(a => new URL(a.href).searchParams.get('id'))),
+      [missing.id, single.id, measured.id]);
+    assert.ok(await panel.evaluate(node => node.scrollWidth <= node.clientWidth));
+    await panel.getByRole('link', { name: 'See all dates' }).click();
+    const settings = panel.getByLabel('Session settings');
+    await settings.selectOption('30 s · Space flow · en · corpus 1');
+    assert.equal(await table.locator('tbody tr').count(), 4);
+    await panel.getByLabel('Pair to follow').focus();
+    await page.keyboard.press('Home');
+    assert.equal(new URL(page.url()).searchParams.get('pair'), await panel.getByLabel('Pair to follow').inputValue());
+    await panel.getByRole('link', { name: 'Start Suggested practice' }).click();
+    await page.locator('#block-identity').filter({ hasText: /Suggested practice.*th/ }).waitFor();
+    await page.goto(`${base}/results.html?id=${measured.id}`);
+    page.once('dialog', dialog => dialog.accept());
+    await page.getByRole('button', { name: 'Delete result' }).click();
+    await page.waitForURL('**/progress.html');
+    await page.goto(`${base}/progress.html?pair=th&after=${anchor.id}#pair-progress`);
+    await panel.getByRole('table').waitFor();
+    assert.deepEqual(await table.locator('a').evaluateAll(links => links.map(a => new URL(a.href).searchParams.get('id'))),
+      [missing.id, single.id]);
+  });
+});
+
+test('built Progress reports the scan boundary and suppresses Suggested on poor fit', async () => {
+  await withPage(await preview({ preview: options, logLevel: 'error' }), async page => {
+    const old = run('01', ['001']);
+    old.manualDrill = { source: 'manual', pair: 'th' };
+    const poor = run('28', Array(12).fill('001'));
+    for (const [i, sentence] of poor.sentences.entries()) {
+      for (const stats of Object.values(sentence.pairs)) stats.logSum = stats.count * Math.log(i % 2 ? 3500 : 3);
+    }
+    await seed(page, [...Array.from({ length: 500 }, () => ({ ...old, id: crypto.randomUUID() })), poor]);
+    await page.reload();
+    const panel = page.locator('#pair-progress');
+    await panel.getByText(/paused because the model fits your recent typing poorly/).waitFor();
+    await panel.getByText(/500 saved records checked.*history scan reached its limit/).waitFor();
+    assert.equal(await panel.getByRole('link', { name: 'Start Suggested practice' }).count(), 0);
+    assert.equal(await panel.getByRole('table').locator('tbody tr').count(), 1);
+  });
+});

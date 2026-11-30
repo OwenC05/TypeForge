@@ -226,6 +226,12 @@ test('an older result with explicit focus retains its recommended tag', async t 
   legacy.practiceFocus = { pair: 'th', evidenceCount: 8, source: 'baseline', baselineVersion: 'v1', score: 1 };
   const page = await openPractice(t, [legacy], `/results.html?id=${legacy.id}`);
   assert.equal(await page.locator('.page-heading .tag').textContent(), 'RECOMMENDED PRACTICE');
+  await page.locator('.letter-list summary').click();
+  const letter = page.locator('.letter-list tbody tr').filter({has: page.getByRole('rowheader', {name: 'A', exact: true})});
+  assert.match(await letter.innerText(), /0 \/ 1 \(0%\)/);
+  await page.getByLabel('Pair on this run').selectOption('ca');
+  assert.match(await page.locator('#result-pairs').innerText(), /100 ms · 1 clean timing on this run/);
+  assert.match(await page.locator('#result-patterns').innerText(), /Word and correction tracking is unavailable/);
   const predictionRow = page.locator('#prediction-comparison li').filter({hasText: 'Not recorded'});
   assert.equal(await predictionRow.locator('span').last().innerText(), 'No eligible frozen prediction observations. Legacy predictions are never reconstructed.');
 });
@@ -304,6 +310,7 @@ test('existing assessment, General and finite history stay readable and exportab
   await page.goto(base + '/progress.html');
   await page.locator('#history-rows tr').first().waitFor();
   assert.equal(await page.locator('#history-rows tr').count(), 4);
+  assert.match(await page.locator('#pattern-history').innerText(), /4 without word tracking/);
   const exported = async id => {
     const [download] = await Promise.all([page.waitForEvent('download'), page.locator(id).click()]);
     return JSON.parse(readFileSync(await download.path(), 'utf8'));
@@ -312,6 +319,8 @@ test('existing assessment, General and finite history stay readable and exportab
   assert.deepEqual((await exported('#export-history')).results, [unsupported, general, assessment]);
   await page.locator(`#history-rows a[href$="${finite.id}"]`).click();
   assert.match(await page.locator('#finite-title').textContent(), /Suggested practice · th/);
+  assert.equal(await page.getByLabel('Pair on this run').inputValue(), 'th');
+  assert.match(await page.locator('#result-patterns').innerText(), /Word and correction tracking is unavailable/);
   assert.deepEqual(await exported('#export-result'), finite);
   const retained = await page.evaluate(() => new Promise((resolve, reject) => {
     const open = indexedDB.open('typeforge');
