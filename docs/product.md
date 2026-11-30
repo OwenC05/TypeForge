@@ -35,20 +35,23 @@ History belongs to this browser profile and site address. Clearing site data rem
 
 ## Inspect a typing result
 
-After a run, open **Inspect letters and run details**. The same observations appear when you reopen the result from Progress. They are available in the completed run even if saving fails.
+Under the speed and accuracy figures, **What stood out** lists up to three things from this run. In order, these are a word that qualifies for practice, an observed reversal (such as “er” typed for “re”), the most-missed key, and words you repaired or left wrong. A key with fewer than five first tries is marked **few tries** and listed after the word findings. With nothing to list, one sentence reports the first-attempt counts.
 
-- **Letters** shows first-attempt misses and attempts for each letter and Space. Fewer than five attempts are labelled sparse. Select a letter or open the full list to see how often you missed it. On a physical QWERTY layout, the incoming time is the geometric mean of clean within-word intervals ending at that letter.
-- **Words and corrections** shows how often you typed a word correctly on the first pass or finished it correctly after editing. Expand a word to see its clean typing time, repair episodes, deleted characters and average recovery time across timed repairs. The pair list shows misses and directly observed reversals with their attempt counts and example words. Earlier results can lack this tracking.
-- **Letter-pair timing** shows the geometric mean interval and sample count for a chosen pair in this run. Current Suggested focus uses saved recent typing. A supported pair links to its practice passages. Once the result is saved, its follow-up link opens Progress at later General or assessment sessions with matching settings.
+Open **Inspect keys and words** for the details. The saved result page shows the same sections, plus its pace chart and a collapsed **Model check** that compares the Ridge and baseline predictions with this run. These observations are available in the completed run even if saving fails.
 
-Progress checks up to 20 recent sessions for word and correction patterns, grouping ordinary typing and targeted practice separately. It shows how many sessions supplied each pattern, how many lacked tracking and when older history falls outside the view. Pair timing trends show sample counts. A session needs two clean timings for a trend value.
+- **Keys** shows the keyboard, with each missed key underlined with its miss rate and untyped keys dotted. Select a key to see its first-try misses and accuracy. Below it, **Typed instead** lists the keys you pressed in place of others. **All keys and counts** lists every key you typed. On a physical QWERTY layout, it adds incoming time: the geometric mean of clean within-word intervals ending at that key. Counts below five are marked sparse.
+- **Words** lists the words with a slip: whether each was right first time, repaired, left wrong, and how long the repair took. Other words are counted rather than listed. **All words** adds occurrences, deleted characters and clean typing time. A repair starts with a corrective deletion, so a word that ran out of time mid-repair is counted as unfinished, never as repaired.
+- **Pairs** lists letter pairs missed on the first pass, with their reversals and the words they were missed in.
+- **Timing** lists clean letter-pair intervals and their sample counts, the practised pair first. Only passages submitted with no mistakes or edits are timed, so a run with mistakes often has none. Once the result is saved, each pair’s **later** link opens Progress at later General or assessment sessions with matching settings. The current Suggested focus follows, read from saved recent typing.
+
+Progress opens with activity, then **Speed**. Speed charts General practice WPM at one block length, with a choice when you have used several, and the assessment trend separately. Both show observed sessions only, with no fitted line. Pair, word and Suggested practice stay out of the speed chart. **Mistakes** checks up to 20 recent sessions, ranks words and pairs by how many sessions they slipped in, and keeps targeted practice in its own disclosure. It says how many sessions lacked tracking and when older history falls outside the view. **Pair timing** follows one pair across sessions with a chart and sample counts. A session needs two clean timings for a trend value.
 
 ## Practise a recurring mistake
 
-In a completed result or its saved copy, open **Words and corrections**. In Progress, open **Recent words and corrections** to use observations across sessions.
+A qualifying word or pair carries a **practise** link in the result’s findings and tables, and in the Progress **Mistakes** tables across sessions.
 
 - **Word practice** appears when you repaired the same word on at least two occurrences or missed it on the first pass at least twice. The exercise shuffles up to 16 distinct practice passages containing that exact word. If only one passage matches, the block is labelled **repeated passage** and uses it again when you advance. Assessment sentences and passages reserved for individual pair exercises stay out of word practice.
-- **Pair practice** appears when you missed a pair in at least two different words and made at least two observed attempts at that pair in each word. The action opens the existing manual exercise for the pair. When a qualifying word or pair has no dedicated exercise, its row offers **Start General practice**.
+- **Pair practice** appears when you missed a pair in at least two different words and made at least two observed attempts at that pair in each word. The action opens the existing manual exercise for the pair. When a qualifying word or pair has no dedicated exercise, its row links to General practice instead.
 
 The saved result and its JSON export retain the target word and number of distinct passages selected, or the manual pair you practised. **Keep practising** reopens that target at the saved duration. Progress groups these runs under **Targeted practice**. The Suggested coach, ordinary pair timing trends and assessment scores exclude them.
 
@@ -67,7 +70,7 @@ L5 learned from full-size and laptop QWERTY keyboards. Its supported speed range
 | Browser source in `typing-app/client/src/` | Responsibility |
 | --- | --- |
 | `engine.ts`, `app.ts` | Typing, scoring, input events and page views |
-| `typing-evidence.ts`, `result-keys.ts`, `pattern-insights.ts`, `pair-insights.ts` | Exercise input observations, letter and word results, and pair timing follow-up |
+| `typing-evidence.ts`, `findings.ts`, `result-keys.ts`, `pattern-insights.ts`, `pair-insights.ts`, `chart.ts` | Exercise input observations, result findings, key, word and pair results, pair timing follow-up and charts |
 | `corpus.ts`, `corpus-v2.ts`, `word-drill.ts` | General, assessment and focused practice passages, plus saved word-drill identity |
 | `coach-model.ts`, `coach.ts` | L5 predictions, evidence selection and fit checks |
 | `model.ts`, `profile.ts` | Ridge predictions, assessment comparisons and retest history |

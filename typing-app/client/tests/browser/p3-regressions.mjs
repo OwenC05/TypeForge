@@ -194,10 +194,10 @@ test('Chromium sends no input for Backspace on empty or Delete at the end', {
 });
 
 const timedCases = [
-  { name: 'General', url: '/index.html?practice=general&duration=30', stage: 'General practice', tag: 'PRACTICE' },
-  { name: 'timer-ended Suggested', url: suggested, stage: /Suggested practice\s*·\s*th/, tag: 'SUGGESTED PAIR th' },
-  { name: 'manual', url: '/index.html?practice=manual&pair=th&duration=30', stage: 'Pair practice · th', tag: 'MANUAL PAIR th' },
-  { name: 'assessment', url: '/practice.html?duration=30', stage: 'Assessment', tag: 'ASSESSMENT' },
+  { name: 'General', url: '/index.html?practice=general&duration=30', stage: 'General practice', tag: 'General practice' },
+  { name: 'timer-ended Suggested', url: suggested, stage: /Suggested practice\s*·\s*th/, tag: 'Suggested practice · th' },
+  { name: 'manual', url: '/index.html?practice=manual&pair=th&duration=30', stage: 'Pair practice · th', tag: 'Pair practice · th' },
+  { name: 'assessment', url: '/practice.html?duration=30', stage: 'Assessment', tag: 'Assessment' },
 ];
 for (const { name, url, stage, tag } of timedCases) {
   test(`${name} full result displays ${tag}`, async t => {
@@ -215,23 +215,24 @@ for (const { name, url, stage, tag } of timedCases) {
     assert.equal(Object.hasOwn(result, 'manualDrill'), name === 'manual');
     const href = await page.locator('#full-result').getAttribute('href');
     await page.goto(new URL(href, base).href);
-    assert.equal(await page.locator('.page-heading .tag').textContent(), tag);
+    assert.equal(await page.locator('.page-heading h1').textContent(), tag);
     if (url === suggested) await page.screenshot({ path: `${screenshots}/timer-ended-suggested-result.png` });
   });
 }
 
-test('an older result with explicit focus retains its recommended tag', async t => {
+test('an older result with explicit focus retains its recommended title', async t => {
   const legacy = JSON.parse(readFileSync(new URL('../fixtures/legacy-v1.json', import.meta.url), 'utf8'));
   legacy.mode = 'practice';
   legacy.practiceFocus = { pair: 'th', evidenceCount: 8, source: 'baseline', baselineVersion: 'v1', score: 1 };
   const page = await openPractice(t, [legacy], `/results.html?id=${legacy.id}`);
-  assert.equal(await page.locator('.page-heading .tag').textContent(), 'RECOMMENDED PRACTICE');
+  assert.equal(await page.locator('.page-heading h1').textContent(), 'Recommended practice');
   await page.locator('.letter-list summary').click();
   const letter = page.locator('.letter-list tbody tr').filter({has: page.getByRole('rowheader', {name: 'A', exact: true})});
-  assert.match(await letter.innerText(), /0 \/ 1 \(0%\)/);
-  await page.getByLabel('Pair on this run').selectOption('ca');
-  assert.match(await page.locator('#result-pairs').innerText(), /100 ms · 1 clean timing on this run/);
+  assert.deepEqual(await letter.evaluate(tr => [...tr.cells].map(cell => cell.textContent)), ['A', '0', '1', '100% sparse', '100 ms · 1 interval · sparse']);
+  const ca = page.locator('#result-pairs tbody tr').filter({has: page.getByRole('rowheader', {name: 'ca', exact: true})});
+  assert.deepEqual(await ca.evaluate(tr => [...tr.cells].slice(0, 3).map(cell => cell.textContent)), ['ca', '100 ms', '1']);
   assert.match(await page.locator('#result-patterns').innerText(), /Word and correction tracking is unavailable/);
+  await page.locator('summary', {hasText: 'Predictions against this run'}).click();
   const predictionRow = page.locator('#prediction-comparison li').filter({hasText: 'Not recorded'});
   assert.equal(await predictionRow.locator('span').last().innerText(), 'No eligible frozen prediction observations. Legacy predictions are never reconstructed.');
 });
@@ -319,7 +320,7 @@ test('existing assessment, General and finite history stay readable and exportab
   assert.deepEqual((await exported('#export-history')).results, [unsupported, general, assessment]);
   await page.locator(`#history-rows a[href$="${finite.id}"]`).click();
   assert.match(await page.locator('#finite-title').textContent(), /Suggested practice · th/);
-  assert.equal(await page.getByLabel('Pair on this run').inputValue(), 'th');
+  assert.match(await page.locator('#result-pairs').innerText(), /This run has no clean letter-pair timings/);
   assert.match(await page.locator('#result-patterns').innerText(), /Word and correction tracking is unavailable/);
   assert.deepEqual(await exported('#export-result'), finite);
   const retained = await page.evaluate(() => new Promise((resolve, reject) => {

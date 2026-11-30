@@ -39,7 +39,7 @@ async function typePassage(page, text, repairHe = false) {
 async function finish(page) {
   await page.clock.fastForward(125000);
   await page.locator('#save-state').filter({hasText: 'Saved in this browser'}).waitFor();
-  await page.getByRole('button', {name: 'Inspect letters and run details'}).click();
+  await page.getByRole('button', {name: 'Inspect keys and words'}).click();
 }
 
 async function readSaved(page) {
@@ -49,14 +49,9 @@ async function readSaved(page) {
   return JSON.parse(text);
 }
 
+// Practice targets lead their tables, so the link is visible without opening a disclosure.
 async function openFinding(host, name, kind) {
-  const disclosure = host.locator('details').filter({has: host.page().locator('summary', {
-    hasText: kind === 'word' ? 'Word outcomes and repairs' : 'Letter-pair accuracy and reversals',
-  })}).first();
-  if (!await disclosure.evaluate(el => el.open)) {
-    await disclosure.locator('summary').click();
-  }
-  const link = disclosure.getByRole('link', {name: `Practise the ${kind} “${name}”`, exact: true});
+  const link = host.getByRole('link', {name: `Practise the ${kind} “${name}”`, exact: true}).first();
   await link.waitFor();
   return link;
 }
@@ -89,7 +84,7 @@ async function completeDrill(page, name, kind) {
   if (kind === 'word') assert.deepEqual(row.wordDrill, {word: name, passageCount: plan.length});
   else assert.deepEqual(row.manualDrill, {source: 'manual', pair: name});
   assert.match(await page.locator('#result-patterns').innerText(), /selected practice text/);
-  const savedLabel = page.locator('.tag');
+  const savedLabel = page.locator('h1');
   assert.match(await savedLabel.innerText(), new RegExp(name, 'i'));
   if (repeat) assert.match(await savedLabel.innerText(), /repeated passage/i);
   await page.getByRole('link', {name: 'Keep practising'}).click();
@@ -132,8 +127,8 @@ test('native General findings open matching word and pair workouts and persist t
     }
     await page.goto(base + '/progress.html?pair=he');
     const history = page.locator('#pattern-history');
-    await history.getByRole('heading', {name: 'General practice and assessments · 2 sessions'}).waitFor();
-    await history.getByRole('heading', {name: 'Targeted practice · 3 sessions'}).waitFor();
+    await history.getByText(/latest 2 sessions of General practice and assessments/).waitFor();
+    await history.locator('summary', {hasText: 'Targeted practice · 3 sessions'}).waitFor();
     const sessions = page.locator('#history-rows');
     await sessions.getByText('Word practice · kitchen · repeated passage').waitFor();
     await sessions.getByText('Pair practice · he').waitFor();

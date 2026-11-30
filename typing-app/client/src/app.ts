@@ -1,6 +1,8 @@
 import './style.css';
-import './result-keys.css';
-import { mountResultKeys } from './result-keys.ts';
+import './insights.css';
+import { keysMethod, mountResultKeys, summarizeResultKeys } from './result-keys.ts';
+import { renderFindings, runFindings } from './findings.ts';
+import { drawLineChart } from './chart.ts';
 import { mountPairProgress, mountResultPairInsights } from './pair-insights.ts';
 import { practiceHref } from './pair-insights-data.ts';
 import { mountPatternHistory, mountPatternResult } from './pattern-insights.ts';
@@ -1049,34 +1051,43 @@ function integrityCopy(flags: readonly string[], undoUsed: boolean) {
 }
 
 const flaggedLine = 'Flagged: this run was interrupted or used unsupported input. It is saved with a label and excluded from headline progress.';
-// The result replaces the passage in place: the frozen run label, figures, one observed takeaway and the actions.
-const resultInsightHosts = '<div id="result-patterns"></div><div id="result-pairs"></div>';
-
-function mountResultInsights(source: SavedSource, saved = true) {
-  mountResultKeys($('#letter-inspector'), source, $('#key-observation'));
-  mountPatternResult($('#result-patterns'), source, { practiceHref });
-  return mountResultPairInsights($('#result-pairs'), source, saved);
+// The result replaces the passage in place: the frozen run label, figures, up to three findings and the actions.
+// Inspecting opens the same ledger the saved result uses: keys, words, pairs, timing and the run's counts.
+function resultSections(source: SavedSource, level: 2 | 3) {
+  const h = `h${level}`;
+  const submitted = source.sentences.filter(sentence => sentence.submitted).length;
+  const timed = source.sentences.filter(sentence => sentence.submitted && sentence.eligible).length;
+  const stats = `${source.metrics.correctCharacters} correct characters · ${source.metrics.deletedCharacters} deleted · ${submitted} ${submitted === 1 ? 'passage' : 'passages'} submitted, ${timed} timed`;
+  return `<section id="result-keys" class="insight" aria-labelledby="letters-title"><${h} id="letters-title" class="insight-label">Keys</${h}><div class="insight-body" id="letter-inspector"></div></section>
+    <div id="result-patterns"></div><div id="result-pairs"></div>
+    <section class="insight" aria-labelledby="run-title"><${h} id="run-title" class="insight-label">Run</${h}><div class="insight-body" id="run-body"><p class="run-stats">${stats}</p>
+      <details class="method"><summary>How these are counted</summary><p class="insight-note">${keysMethod} Accuracy includes mistakes you corrected; deleted characters are counted separately. A passage is timed only when it is submitted with no mistakes or edits.</p></details></div></section>`;
 }
+
+function mountResultInsights(source: SavedSource, saved = true, level: 2 | 3 = 3) {
+  const keys = summarizeResultKeys(source);
+  const patterns = mountPatternResult($('#result-patterns'), source, { practiceHref, level });
+  mountResultKeys($('#letter-inspector'), source, { confusions: patterns.trackedPassages ? patterns.confusions : [] });
+  renderFindings($('#key-observation'), keys, runFindings(keys, patterns, practiceHref));
+  return mountResultPairInsights($('#result-pairs'), source, saved, level);
+}
+
+const figuresHtml = (source: SavedSource) => `<dl class="result-figures"><div><dt>wpm</dt><dd>${format(source.metrics.wpm)}</dd></div><div><dt>accuracy</dt><dd>${accuracy(source.metrics.accuracy)}</dd></div></dl>`;
 
 function resultPanel(source: SessionResult, identity: { label: string }) {
   const seconds = source.settings.durationMs / 1000;
   const flagged = !source.eligibleForProgress;
-  const label = `${identity.label} · ${seconds} s · complete`;
-  const figures = `<dl class="result-figures"><div><dt>wpm</dt><dd>${format(source.metrics.wpm)}</dd></div><div><dt>accuracy</dt><dd>${accuracy(source.metrics.accuracy)}</dd></div></dl>`;
+  const label = `${identity.label} · ${seconds} s · complete`;
   const timedFlag = flagged ? `<p class="result-flag">${source.metrics.accuracy === null ? 'Excluded from progress: Undo or an unsupported edit was used, so accuracy is unavailable.' : flaggedLine}</p>` : '';
-  const body = `${figures}<p class="result-observation" id="key-observation"></p>${source.settings.qwerty ? '' : `<p class="result-flag">${keyboardResultLine}</p>`}${timedFlag}`;
+  const body = `${figuresHtml(source)}<div class="findings" id="key-observation"></div>${source.settings.qwerty ? '' : `<p class="result-flag">${keyboardResultLine}</p>`}${timedFlag}`;
   return `<h2 class="micro result-label">${esc(label)}</h2>
     ${body}
     <div class="result-actions" id="result-actions"></div>
     <div class="save-row"><p id="save-state" class="micro save-state" role="status">Saving to this browser…</p><button id="retry-save" class="key key-small" type="button" hidden>retry saving</button><button id="export-current" class="key key-small" type="button">export</button></div>
-    <ui-collapsible class="result-details"><ui-collapsible-trigger><button type="button" class="text-button">Inspect letters and run details</button></ui-collapsible-trigger><ui-collapsible-panel keep-mounted hidden>
-      <section id="result-keys" class="result-keys" aria-labelledby="letters-title"><h3 id="letters-title">Letters</h3><div id="letter-inspector"></div></section>
-      ${resultInsightHosts}
-      ${metricCards(source)}<p class="micro">Accuracy includes mistakes you corrected. Deleted characters are reported separately. ${source.sentences.filter(sentence => sentence.submitted).length} passages submitted.</p><a id="full-result" class="text-link" href="./results.html?id=${encodeURIComponent(source.id)}" hidden>full result, timing and export options →</a></ui-collapsible-panel></ui-collapsible>`;
+    <ui-collapsible class="result-details"><ui-collapsible-trigger><button type="button" class="text-button">Inspect keys and words</button></ui-collapsible-trigger><ui-collapsible-panel keep-mounted hidden>
+      ${resultSections(source, 3)}
+      <a id="full-result" class="go" href="./results.html?id=${encodeURIComponent(source.id)}" hidden>full result, pace and export →</a></ui-collapsible-panel></ui-collapsible>`;
 }
-
-const savedResultInsights = `<section id="result-keys" class="result-keys" aria-labelledby="letters-title"><h2 id="letters-title">Letters</h2>
-  <p class="letter-observation" id="key-observation"></p><div id="letter-inspector"></div></section>${resultInsightHosts}`;
 
 type Activity = { practice: number; practiceMs: number; flagged: number; flaggedMs: number; assessments: number; complete: boolean };
 // Bounded: today's line reads at most five newest-first pages and says when it stopped early.
@@ -1133,11 +1144,6 @@ function renderActivity(history: readonly SessionResult[]) {
     + cell('assessments, 7 days', `${week.assessments}`, 'trend below');
 }
 
-function metricCards(result: SavedSource) {
-  const metrics = result.metrics;
-  return `<dl class="metrics"><div class="metric"><dt>Words per minute</dt><dd>${format(metrics.wpm)}</dd></div><div class="metric"><dt>Attempt accuracy</dt><dd>${accuracy(metrics.accuracy)}</dd></div><div class="metric"><dt>Correct characters</dt><dd>${metrics.correctCharacters}</dd></div><div class="metric"><dt>Characters deleted</dt><dd>${metrics.deletedCharacters}</dd></div></dl>`;
-}
-
 function download(value: unknown, name: string) {
   const url = URL.createObjectURL(new Blob([JSON.stringify(value, null, 2)], { type: 'application/json' }));
   const anchor = document.createElement('a');
@@ -1147,11 +1153,14 @@ function download(value: unknown, name: string) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-function drawChart(values: { x: number; y: number }[], container: HTMLElement, maximumX: number) {
-  const maximumY = Math.max(20, ...values.map((sample) => sample.y));
-  const coordinates = values.map((sample) => `${10 + sample.x / maximumX * 480},${150 - sample.y / maximumY * 130}`).join(' ');
-  const points = values.map((sample) => `<circle cx="${10 + sample.x / maximumX * 480}" cy="${150 - sample.y / maximumY * 130}" r="2" fill="currentColor"/>`).join('');
-  container.innerHTML = `<svg class="chart" viewBox="0 0 500 170" role="img" aria-label="Speed chart; text summary follows"><path d="M10 20H490 M10 85H490 M10 150H490" stroke="#D5D0C4" fill="none"/><polyline points="${coordinates}" fill="none" stroke="currentColor" stroke-width="2" vector-effect="non-scaling-stroke"/>${points}</svg>`;
+const shortDate = (value: string) => new Date(value).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
+// The saved run's own name: mode first, then the stored practice metadata. Never inferred from the text.
+function runTitle(result: SessionResult) {
+  if (result.mode === 'assessment') return 'Assessment';
+  if (result.wordDrill) return wordDrillLabel(result.wordDrill);
+  if (result.manualDrill) return `Pair practice · ${result.manualDrill.pair}`;
+  if (result.practiceFocus?.source === 'model') return `Suggested practice · ${result.practiceFocus.pair}`;
+  return result.practiceFocus ? 'Recommended practice' : 'General practice';
 }
 
 async function results() {
@@ -1171,40 +1180,40 @@ async function results() {
     catch { /* Optional origin cannot prevent exporting the valid current result. */ }
   }
   const retest = resolveRetest(origin ?? null, settings(result.settings.durationMs), assessmentPrompts);
+  const seconds = result.settings.durationMs / 1000;
   const replayChoice = result.wordDrill ? `word&word=${encodeURIComponent(result.wordDrill.word)}` :
     result.manualDrill ? `manual&pair=${encodeURIComponent(result.manualDrill.pair)}` :
     result.practiceFocus?.source === 'model' ? 'recommended' : 'general';
-  shell(`<div class="page-heading"><div><p class="eyebrow">${result.settings.durationMs / 1000} seconds, well spent</p><h1>A clearer picture of your typing.</h1><p class="small" id="result-date"></p></div><span class="tag">${result.mode === 'assessment' ? 'ASSESSMENT' : result.wordDrill ? wordDrillLabel(result.wordDrill) : result.manualDrill ? `MANUAL PAIR ${result.manualDrill.pair}` : result.practiceFocus?.source === 'model' ? `SUGGESTED PAIR ${result.practiceFocus.pair}` : result.practiceFocus ? 'RECOMMENDED PRACTICE' : 'PRACTICE'}</span></div>
+  // Findings first, then the actions, then the same ledger as the in-place result, its pace and the model check.
+  shell(`<div class="page-heading"><div><p class="eyebrow" id="result-date"></p><h1>${esc(runTitle(result))}</h1></div></div>
     ${result.eligibleForProgress ? '' : '<p class="notice">This run includes interrupted or unsupported input. It is saved here and excluded from headline progress.</p>'}
     ${result.settings.qwerty ? '' : `<p class="notice">${keyboardResultLine}</p>`}
-    ${metricCards(result)}
-    <section class="panel coach"><p class="eyebrow">Your next session</p><h2 id="coach-title"></h2><p id="coach-explanation" class="small"></p><a class="button" id="next-action" href="./practice.html?mode=practice">Start practice</a></section>
+    <div class="result-page-figures">${figuresHtml(result)}<div class="findings" id="key-observation"></div></div>
     <p id="origin-comparison" class="small"></p>
-    ${savedResultInsights}
-    <section class="panel evidence"><h2>Predictions, checked against this run</h2><p class="small">The Ridge model and its historical baseline predict each sentence before you type it. This comparison uses their matching eligible timings.</p><ul id="prediction-comparison" class="list"></ul><p class="small">These are geometric mean intervals, not per-keystroke MAE or proof of learning. <a href="./lab.html">Inspect the held-out benchmark →</a></p></section>
-    <div class="two-col"><section class="panel"><h2>Your pace</h2><p class="small">Cumulative speed through this ${result.settings.durationMs / 1000} second session.</p><div id="pace-chart"></div><div class="chart-labels"><span>0 seconds</span><span>${result.settings.durationMs / 1000} seconds</span></div><p id="pace-summary" class="small"></p></section>
-    <section class="panel"><h2>What went into this result</h2><ul class="list" id="result-detail"></ul><p class="small">Accuracy includes mistakes you corrected. Deleted characters are reported separately.</p></section></div>
-    <div class="actions"><a class="button secondary" id="retest" href="./practice.html">${result.mode === 'assessment' ? 'Retest with fresh passages' : 'Take an assessment'}</a><a class="button secondary" href="./practice.html?mode=practice&practice=${replayChoice}&duration=${result.settings.durationMs / 1000}${originId ? `&from=${encodeURIComponent(originId)}` : ''}">Keep practising</a><button class="button secondary" id="export-result">Export result</button><button class="button secondary danger" id="delete-result">Delete result</button></div>
+    <div class="actions result-page-actions"><a class="button" id="next-action" href="./practice.html?mode=practice&practice=${replayChoice}&duration=${seconds}${originId ? `&from=${encodeURIComponent(originId)}` : ''}">Keep practising</a><a class="button secondary" id="retest" href="./practice.html">Take an assessment</a>
+      <span class="actions-end"><button class="key key-small" id="export-result" type="button">export</button><button class="key key-small danger" id="delete-result" type="button">delete</button></span></div>
+    <p id="retest-note" class="small"></p>
     <p id="result-status" class="status" role="status"></p>
-    <details><summary>How your scores are calculated</summary><p>WPM is the number of matching characters at their prompt positions, multiplied by 12000 and divided by the selected duration in milliseconds (${result.settings.durationMs} ms). It includes submitted sentences and your final partial response. ${result.settings.inputMode === 'flow-v1' ? 'Flow uses Space to advance; the terminal separator does not count.' : 'This legacy run used Enter to submit; it is not compared with flow runs.'} Accuracy is correct inserted characters divided by all inserted characters; corrections do not erase past mistakes. A timing sample requires a complete, correct first pass, with an interval no longer than five seconds.</p></details>`);
-  $('#result-date').textContent = `${date(result.completedAt)} · ${result.settings.durationMs / 1000} seconds · ${result.settings.inputMode === 'flow-v1' ? 'Space flow' : 'Legacy Enter'} · Saved in this browser`;
+    ${resultSections(result, 2)}
+    <section class="insight" aria-labelledby="pace-title"><h2 id="pace-title" class="insight-label">Pace</h2><div class="insight-body"><div id="pace-chart" class="trend"></div><p id="pace-summary" class="insight-note"></p></div></section>
+    <section class="insight evidence" aria-labelledby="model-title"><h2 id="model-title" class="insight-label">Model check</h2><div class="insight-body">
+      <p class="insight-note">The Ridge model and its historical baseline predict each sentence before you type it. This compares them with the matching eligible timings.</p>
+      <details><summary>Predictions against this run</summary><ul id="prediction-comparison" class="list"></ul><p class="insight-note">These are geometric mean intervals, not per-keystroke error or proof of learning. <a class="go" href="./lab.html">Inspect the held-out benchmark →</a></p></details></div></section>`);
+  $('#result-date').textContent = `${date(result.completedAt)} · ${seconds} s · ${result.settings.inputMode === 'flow-v1' ? 'Space flow' : 'Legacy Enter'} · saved in this browser`;
   storageNotice(getStorageDiagnostics());
   const next = $<HTMLAnchorElement>('#next-action');
+  const retestLink = $<HTMLAnchorElement>('#retest');
+  retestLink.href = retest.kind === 'retest' ? `./practice.html?retest=${encodeURIComponent(retest.sourceAssessmentId)}&duration=${seconds}` : `./practice.html?duration=${seconds}`;
   if (result.mode === 'assessment') {
     // Suggested explains its own focus on the practice page from saved typing; this page never re-selects one.
-    $('#coach-title').textContent = 'Keep practising.';
-    $('#coach-explanation').textContent = 'General and pair practice work as usual. Suggested compares your saved letter-pair timings with expectations at your speed.';
     next.textContent = 'Start practice';
-    next.href = `./index.html?mode=practice&from=${encodeURIComponent(result.id)}&duration=${result.settings.durationMs / 1000}`;
+    next.href = `./index.html?mode=practice&from=${encodeURIComponent(result.id)}&duration=${seconds}`;
+    retestLink.textContent = retest.kind === 'retest' ? 'Retest with fresh passages' : 'New assessment';
   } else {
-    $('#coach-title').textContent = retest.kind === 'retest' ? 'See how you type on fresh passages.' : 'Set a new assessment baseline.';
-    $('#coach-explanation').textContent = retest.kind === 'retest' ? 'Your original assessment is saved. Compare with it on fresh passages; practice scores stay separate.' : `Fresh comparison unavailable: ${retest.reason}`;
-    next.textContent = retest.kind === 'retest' ? 'Take a fresh retest' : 'Take a new assessment';
-    next.href = retest.kind === 'retest' ? `./practice.html?retest=${encodeURIComponent(retest.sourceAssessmentId)}&duration=${result.settings.durationMs / 1000}` : `./practice.html?duration=${result.settings.durationMs / 1000}`;
+    retestLink.textContent = retest.kind === 'retest' ? 'Take a fresh retest' : 'Take an assessment';
+    // Only practice that came from an assessment expects a fresh retest, so only it explains a missing one.
+    if (originId && retest.kind !== 'retest') $('#retest-note').textContent = `Fresh retest unavailable: ${retest.reason}`;
   }
-  const retestLink = $<HTMLAnchorElement>('#retest');
-  retestLink.textContent = retest.kind === 'retest' ? 'Retest with fresh passages' : 'New assessment';
-  retestLink.href = retest.kind === 'retest' ? `./practice.html?retest=${encodeURIComponent(retest.sourceAssessmentId)}&duration=${result.settings.durationMs / 1000}` : `./practice.html?duration=${result.settings.durationMs / 1000}`;
   if (result.mode === 'assessment' && result.sourceAssessmentId) {
     let comparisonOrigin: SessionResult | null = null;
     try { comparisonOrigin = await getResult(result.sourceAssessmentId) ?? null; }
@@ -1225,15 +1234,16 @@ async function results() {
 // A saved early-ended Suggested block: readable and exportable as itself, never cast to a timed result.
 function finiteResultPage(result: FinitePracticeResult) {
   const flagged = result.qualityFlags.length > 0;
-  shell(`<div class="page-heading"><div><p class="eyebrow">Suggested practice</p><h1 id="finite-title"></h1><p class="small" id="result-date"></p></div><span class="tag">SUGGESTED PRACTICE</span></div>
-    ${flagged ? `<p class="notice">${flaggedLine}</p>` : `${metricCards(result)}<p class="small" id="finite-figures"></p>`}
-    <section class="panel"><h2>What this block was</h2><p class="small" id="finite-explanation"></p><ul class="list" id="result-detail"></ul></section>
-    <div class="actions"><a class="button secondary" href="./index.html?mode=practice&practice=recommended&duration=30">Suggested again</a><a class="button secondary" href="./index.html?mode=practice&practice=general">General practice</a><button class="button secondary" id="export-result">Export result</button><button class="button secondary danger" id="delete-result">Delete result</button></div>
-    ${savedResultInsights}
-    <p id="result-status" class="status" role="status"></p>`);
+  shell(`<div class="page-heading"><div><p class="eyebrow" id="result-date"></p><h1 id="finite-title"></h1></div></div>
+    ${flagged ? `<p class="notice">${flaggedLine}</p>` : `<div class="result-page-figures">${figuresHtml(result)}<div class="findings" id="key-observation"></div></div><p class="small" id="finite-figures"></p>`}
+    <div class="actions result-page-actions"><a class="button" href="./index.html?mode=practice&practice=recommended&duration=30">Suggested again</a><a class="button secondary" href="./index.html?mode=practice&practice=general">General practice</a>
+      <span class="actions-end"><button class="key key-small" id="export-result" type="button">export</button><button class="key key-small danger" id="delete-result" type="button">delete</button></span></div>
+    <p id="result-status" class="status" role="status"></p>
+    <section class="insight" aria-labelledby="block-title"><h2 id="block-title" class="insight-label">Block</h2><div class="insight-body"><p class="insight-note" id="finite-explanation"></p><ul class="list" id="result-detail"></ul></div></section>
+    ${flagged ? '<div class="findings" id="key-observation" hidden></div>' : ''}${resultSections(result, 2)}`);
   $('#finite-title').textContent = `Suggested practice · ${result.plan.pair}`;
-  mountResultInsights(result);
-  $('#result-date').textContent = `${date(result.completedAt)} · Saved in this browser · ended early`;
+  mountResultInsights(result, true, 2);
+  $('#result-date').textContent = `${date(result.completedAt)} · saved in this browser · ended early`;
   if (!flagged) $('#finite-figures').textContent = `Figures cover the ${format(result.metrics.elapsedMs / 1000)} seconds typed.`;
   $('#finite-explanation').textContent = 'This earlier version ended the block when you finished its fixed set of sentences.';
   addListRow($('#result-detail'), 'Pair', result.plan.pair, true);
@@ -1286,8 +1296,10 @@ function addListRow(list: HTMLElement, label: string, value: string, code = fals
 
 function renderResultDetails(result: SessionResult) {
   // These summaries use the exact saved engine output, never sample statistics.
-  mountResultInsights(result);
-  const detail = $('#result-detail');
+  mountResultInsights(result, true, 2);
+  const detail = document.createElement('ul');
+  detail.className = 'list';
+  detail.id = 'result-detail';
   if (result.wordDrill) {
     const {word, passageCount} = result.wordDrill;
     addListRow(detail, 'Word practice', passageCount === 1 ? `“${word}” · one repeated passage` : `“${word}” · ${passageCount} matching passages selected`);
@@ -1298,38 +1310,102 @@ function renderResultDetails(result: SessionResult) {
     `${focus.pair} · ${focus.evidenceCount} observations · baseline ${focus.baselineVersion}`);
   addListRow(detail, 'Inserted characters', String(result.metrics.attemptedCharacters));
   addListRow(detail, 'Correct attempts', String(result.metrics.correctAttempts));
-  addListRow(detail, 'Submitted sentences', String(result.sentences.filter((sentence) => sentence.submitted).length));
-  addListRow(detail, 'Timing-eligible sentences', String(result.sentences.filter((sentence) => sentence.eligible).length));
-  drawChart(result.chartSamples.map((sample) => ({ x: sample.elapsedMs / 1000, y: sample.wpm })), $('#pace-chart'), result.settings.durationMs / 1000);
-  $('#pace-summary').textContent = `Finished at ${format(result.metrics.wpm)} WPM. ${result.chartSamples.length} recorded time point${result.chartSamples.length === 1 ? '' : 's'}; gaps are not estimated.`;
+  const method = $('#run-body .method');
+  method.before(detail);
+  const scoring = document.createElement('p');
+  scoring.className = 'insight-note';
+  scoring.textContent = `WPM is the number of matching characters at their prompt positions, multiplied by 12000 and divided by the selected duration in milliseconds (${result.settings.durationMs} ms). It includes submitted sentences and your final partial response. ${result.settings.inputMode === 'flow-v1' ? 'Flow uses Space to advance; the terminal separator does not count.' : 'This legacy run used Enter to submit; it is not compared with flow runs.'} Accuracy is correct inserted characters divided by all inserted characters. A timing sample requires a complete, correct first pass, with an interval no longer than five seconds.`;
+  method.append(scoring);
+  const samples = result.chartSamples;
+  if (samples.length) {
+    drawLineChart($('#pace-chart'), samples.map(sample => ({ x: sample.elapsedMs / 1000, y: sample.wpm })), {
+      label: `Cumulative speed through this ${result.settings.durationMs / 1000} second session; the summary follows.`,
+      unit: 'wpm', xLabels: [`${format(samples[0]!.elapsedMs / 1000)} s`, `${format(samples.at(-1)!.elapsedMs / 1000)} s`],
+    });
+  }
+  $('#pace-summary').textContent = `Cumulative speed through the run, finishing at ${format(result.metrics.wpm)} WPM. ${samples.length} recorded time point${samples.length === 1 ? '' : 's'}; gaps are not estimated.`;
+}
+
+// General practice speed at one block length: observed sessions only, no fitted line or improvement claim.
+function median(values: readonly number[]) {
+  const sorted = [...values].sort((a, b) => a - b);
+  const middle = sorted.length >> 1;
+  return sorted.length % 2 ? sorted[middle]! : (sorted[middle - 1]! + sorted[middle]!) / 2;
+}
+const isGeneralPractice = (result: SessionResult) => result.mode === 'practice' && result.eligibleForProgress && result.settings.inputMode === 'flow-v1'
+  && !result.manualDrill && !result.wordDrill && !result.practiceFocus && result.settings.corpusVersion === CORPUS_VERSION;
+
+function renderPracticeTrend(host: HTMLElement, history: readonly SessionResult[]) {
+  const general = history.filter(isGeneralPractice);
+  if (!general.length) {
+    host.innerHTML = '<p class="insight-note">Complete an uninterrupted General practice block to start this chart. Pair, word and Suggested practice stay separate.</p>';
+    return;
+  }
+  const durations = [...new Set(general.map(result => result.settings.durationMs))].sort((a, b) => a - b);
+  const draw = (durationMs: number) => {
+    const matching = general.filter(result => result.settings.durationMs === durationMs);
+    const runs = matching.slice(0, 30).reverse();
+    const latest = runs.at(-1)!;
+    const recent = runs.slice(-5);
+    const accuracies = recent.map(result => result.metrics.accuracy).filter((value): value is number => value !== null);
+    const chooser = durations.length > 1 ? `<div class="actions" role="group" aria-label="Block length">${durations.map(value =>
+      `<button type="button" class="key key-small" data-duration="${value}" aria-pressed="${value === durationMs}">${value / 1000} s</button>`).join('')}</div>` : '';
+    const middle = recent.length > 1 ? ` Median of the latest ${recent.length}: <strong>${format(median(recent.map(result => result.metrics.wpm)))} WPM</strong>${accuracies.length ? `, ${accuracy(median(accuracies))}` : ''}.` : '';
+    host.innerHTML = `${chooser}<div class="trend" id="practice-chart"></div>
+      <p class="trend-summary">Latest <strong>${format(latest.metrics.wpm)} WPM</strong>, ${accuracy(latest.metrics.accuracy)} accuracy.${middle} Best: ${format(Math.max(...matching.map(result => result.metrics.wpm)))} WPM.</p>
+      <p class="insight-note">${matching.length} General practice ${matching.length === 1 ? 'block' : 'blocks'} at ${durationMs / 1000} s${matching.length > runs.length ? `, latest ${runs.length} charted` : ''}. Passages differ between blocks, so one block’s change is mostly noise. Pair, word and Suggested practice are not included.</p>`;
+    drawLineChart($('#practice-chart'), runs.map((result, index) => ({ x: index, y: result.metrics.wpm })), {
+      label: `WPM for ${runs.length} General practice blocks at ${durationMs / 1000} seconds, oldest to newest; the summary follows.`,
+      unit: 'wpm', dots: true, xLabels: [shortDate(runs[0]!.completedAt), shortDate(latest.completedAt)],
+    });
+    host.querySelectorAll<HTMLButtonElement>('[data-duration]').forEach(button => {
+      button.onclick = () => {
+        const value = button.dataset.duration;
+        draw(Number(value));
+        host.querySelector<HTMLElement>(`[data-duration="${value}"]`)?.focus();
+      };
+    });
+  };
+  draw(general[0]!.settings.durationMs);
 }
 
 async function progress() {
   const rows = await listSavedSources();
   const history = rows.filter((source): source is SessionResult => !isFiniteSource(source));
+  // Ledger order: how much, how fast, what keeps slipping, which pairs are slow, then the raw sessions.
   shell(`<div class="page-heading"><div><p class="eyebrow">Small steps, saved</p><h1>Your practice, over time.</h1><p class="small">History is saved in this browser. Export it to keep a separate copy.</p></div><div class="actions"><a class="button" href="./index.html">Practise</a><a class="button secondary" href="./practice.html">New assessment</a></div></div>
-    <section class="panel activity" aria-labelledby="activity-title"><h2 id="activity-title">Practice activity</h2><p id="activity-scope" class="small"></p><dl class="activity-grid" id="activity-grid"></dl></section>
+    <section class="insight activity" aria-labelledby="activity-title"><h2 id="activity-title" class="insight-label">Activity</h2><div class="insight-body"><dl class="activity-grid" id="activity-grid"></dl><p id="activity-scope" class="insight-note"></p></div></section>
+    <section class="insight" aria-labelledby="speed-title"><h2 id="speed-title" class="insight-label">Speed</h2><div class="insight-body">
+      <h3>General practice</h3><div id="practice-trend" class="insight-stack"></div>
+      <h3>Assessments</h3><div id="trend-chart" class="trend"></div><p id="trend-summary" class="insight-note"></p></div></section>
     <div id="pattern-history"></div><div id="pair-progress"></div>
     <div id="history-content"></div><p id="history-status" class="status" role="status"></p>`);
   renderActivity(history);
+  renderPracticeTrend($('#practice-trend'), history);
   const notices = getStorageDiagnostics();
   mountPatternHistory($('#pattern-history'), rows, { practiceHref, historyIncomplete: notices.length > 0 });
   const pairHost = $('#pair-progress');
   void mountPairProgress(pairHost, rows, new URLSearchParams(location.search))
     .catch(() => { pairHost.textContent = 'Letter-pair progress could not be loaded.'; });
   storageNotice(notices);
+  const newest = history.find((result) => result.mode === 'assessment' && result.eligibleForProgress && result.settings.qwerty && result.settings.corpusVersion === CORPUS_VERSION);
+  const valid = newest ? history.filter(result => result.mode === 'assessment' && result.eligibleForProgress && compatible(result, newest.settings)) : [];
+  const recent = valid.slice(0, 5);
+  $('#trend-summary').textContent = recent.length ? `${format(recent.reduce((sum, result) => sum + result.metrics.wpm, 0) / recent.length)} WPM average across your latest ${recent.length} eligible assessment${recent.length === 1 ? '' : 's'}. Best: ${format(Math.max(...valid.map((result) => result.metrics.wpm)))} WPM. Bucket: ${newest!.settings.durationMs / 1000}s · ${newest!.settings.inputMode === 'flow-v1' ? 'Space flow' : 'Legacy Enter'} · Physical QWERTY · ${newest!.settings.language} · ${newest!.settings.corpusVersion}. Only compatible settings are compared. Passage variation affects comparisons.` : 'Complete an uninterrupted assessment to start this trend. Practice sessions stay separate.';
+  if (recent.length > 1) {
+    const ordered = [...recent].reverse();
+    drawLineChart($('#trend-chart'), ordered.map((result, index) => ({ x: index, y: result.metrics.wpm })), {
+      label: `WPM for your latest ${ordered.length} eligible assessments, oldest to newest; the summary follows.`,
+      unit: 'wpm', dots: true, xLabels: [shortDate(ordered[0]!.completedAt), shortDate(ordered.at(-1)!.completedAt)],
+    });
+  }
   if (!rows.length) {
     $('#history-content').innerHTML = `<section class="panel empty"><h2>Everyone starts with one session.</h2><p class="lead">Your completed practice blocks and assessments will appear here.</p><a class="button" href="./index.html">Start practising</a></section>`;
     return;
   }
-  const newest = history.find((result) => result.mode === 'assessment' && result.eligibleForProgress && result.settings.qwerty && result.settings.corpusVersion === CORPUS_VERSION);
-  const valid = newest ? history.filter(result => result.mode === 'assessment' && result.eligibleForProgress && compatible(result, newest.settings)) : [];
-  const recent = valid.slice(0, 5);
-  $('#history-content').innerHTML = `<section class="panel"><h2>Your assessment trend</h2><p id="trend-summary" class="small"></p><div id="trend-chart"></div></section>
-    <div class="page-heading" style="margin-top:32px"><h2>Saved sessions</h2><div class="actions"><button id="export-history" class="button secondary">Export history</button><button id="export-sources" class="button secondary">Export all saved sources</button></div></div>
-    <div class="panel table-wrap" tabindex="0" aria-label="Saved sessions; scroll horizontally for more columns"><table><caption class="sr-only">Your locally saved typing sessions, newest first</caption><thead><tr><th scope="col">Session</th><th scope="col">Mode</th><th scope="col">Duration / interaction</th><th scope="col">WPM</th><th scope="col">Accuracy</th><th scope="col">Status</th></tr></thead><tbody id="history-rows"></tbody></table></div>`;
-  $('#trend-summary').textContent = recent.length ? `${format(recent.reduce((sum, result) => sum + result.metrics.wpm, 0) / recent.length)} WPM average across your latest ${recent.length} eligible assessment${recent.length === 1 ? '' : 's'}. Best: ${format(Math.max(...valid.map((result) => result.metrics.wpm)))} WPM. Bucket: ${newest!.settings.durationMs / 1000}s · ${newest!.settings.inputMode === 'flow-v1' ? 'Space flow' : 'Legacy Enter'} · Physical QWERTY · ${newest!.settings.language} · ${newest!.settings.corpusVersion}. Only compatible settings are compared. Passage variation affects comparisons.` : 'Complete an uninterrupted assessment to start your trend. Practice sessions stay separate.';
-  if (recent.length > 1) drawChart([...recent].reverse().map((result, index) => ({ x: index, y: result.metrics.wpm })), $('#trend-chart'), recent.length - 1);
+  $('#history-content').innerHTML = `<section class="insight" aria-labelledby="sessions-title"><h2 id="sessions-title" class="insight-label">Sessions</h2><div class="insight-body">
+    <div class="actions"><button id="export-history" class="key key-small" type="button">export history</button><button id="export-sources" class="key key-small" type="button">export all saved sources</button></div>
+    <div class="table-scroll" tabindex="0" aria-label="Saved sessions; scroll horizontally for more columns"><table class="insight-table sessions-table"><caption class="sr-only">Your locally saved typing sessions, newest first</caption><thead><tr><th scope="col">Session</th><th scope="col">Mode</th><th scope="col">Length</th><th scope="col">WPM</th><th scope="col">Accuracy</th><th scope="col">Status</th></tr></thead><tbody id="history-rows"></tbody></table></div></div></section>`;
   for (const result of rows) {
     const row = document.createElement('tr');
     const first = document.createElement('td');
@@ -1342,7 +1418,7 @@ async function progress() {
     const values = isFiniteSource(result)
       ? [`Suggested practice · ${result.plan.pair}`, `${format(result.metrics.elapsedMs / 1000)} s of 30 · all ${result.plan.sentenceCount} sentences`,
         flagged ? '—' : format(result.metrics.wpm), flagged ? '—' : accuracy(result.metrics.accuracy), flagged ? 'Flagged' : 'Ended early · practice only']
-      : [result.mode === 'assessment' ? 'Assessment' : result.wordDrill ? wordDrillLabel(result.wordDrill) : result.practiceFocus?.source === 'model' ? `Suggested practice · ${result.practiceFocus.pair}` : result.manualDrill ? `Pair practice · ${result.manualDrill.pair}` : 'Practice', `${result.settings.durationMs / 1000}s · ${result.settings.inputMode === 'flow-v1' ? 'Space flow' : 'Legacy Enter'}`, format(result.metrics.wpm), accuracy(result.metrics.accuracy), result.eligibleForProgress ? 'Complete' : 'Flagged'];
+      : [runTitle(result), `${result.settings.durationMs / 1000}s · ${result.settings.inputMode === 'flow-v1' ? 'Space flow' : 'Legacy Enter'}`, format(result.metrics.wpm), accuracy(result.metrics.accuracy), result.eligibleForProgress ? 'Complete' : 'Flagged'];
     for (const value of values) {
       const cell = document.createElement('td');
       cell.textContent = value;

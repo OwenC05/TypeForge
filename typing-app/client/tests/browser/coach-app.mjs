@@ -182,6 +182,7 @@ async function keyboardFlows() {
     await page.getByText(resultLine, {exact: true}).waitFor();
     check(kind + ' saved result explains keyboard eligibility and creates clean links', 'keyboard',
       !await page.locator('a[href*="qwerty="]').count());
+    await page.locator('summary', {hasText: 'Predictions against this run'}).click();
     const predictionRow = page.locator('#prediction-comparison li').filter({hasText: 'Not recorded'});
     check(kind + ' result explains why timing predictions were not recorded', 'keyboard',
       await predictionRow.locator('span').last().innerText() === 'Timing predictions need a physical QWERTY keyboard.');

@@ -34,24 +34,30 @@ test('reopening an older General result keeps its measured timing while the curr
     }
     await page.clock.fastForward(30000);
     await page.locator('#save-state').filter({hasText: 'Saved in this browser'}).waitFor();
-    await page.getByRole('button', {name: 'Inspect letters and run details'}).click();
+    await page.getByRole('button', {name: 'Inspect keys and words'}).click();
     await page.locator('#full-result').click();
-    await page.getByLabel('Pair on this run').selectOption('th');
+    await page.locator('#result-pairs table').first().waitFor();
     return page.url();
   }
+  // The run's "th" row, wherever it ranks: the first five pairs show, the rest are one disclosure away.
+  async function thRow() {
+    await panel.locator('details').evaluateAll(all => all.forEach(details => { details.open = true; }));
+    const row = panel.locator('tbody tr').filter({has: page.locator('th', {hasText: /^th$/})}).first();
+    await row.waitFor();
+    return row.evaluate(tr => [...tr.cells].slice(0, 3).map(cell => cell.textContent));
+  }
+  const panel = page.locator('#result-pairs');
   const first = await general(1, 40);
   assert.equal(timings, 2);
-  const panel = page.locator('#result-pairs');
-  const original = panel.getByText('40 ms · 2 clean timings on this run.');
-  await original.waitFor();
+  assert.deepEqual(await thRow(), ['th', '40 ms', '2']);
   const later = await general(6, 500);
   assert.ok(timings > 8);
-  await panel.getByText(`500 ms · ${timings - 2} clean timings on this run.`).waitFor();
+  assert.deepEqual(await thRow(), ['th', '500 ms', String(timings - 2)]);
   await page.goto(first);
-  await page.getByLabel('Pair on this run').selectOption('th');
-  await original.waitFor();
+  assert.deepEqual(await thRow(), ['th', '40 ms', '2']);
   const current = panel.locator('.pair-focus');
-  await current.getByRole('heading', {name: 'Current Suggested focus'}).waitFor();
+  await current.getByText('Suggested focus').waitFor();
+  await current.locator('strong').waitFor();
   assert.equal(await current.locator('strong').textContent(), 'th');
   assert.ok((await current.innerText()).includes(`from ${timings} clean timings`));
   assert.match(await current.innerText(), /recent eligible passages/);

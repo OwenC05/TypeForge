@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import type { SentenceSummary, SessionResult } from '../src/engine.ts';
-import { keyObservation, mountResultKeys, summarizeResultKeys } from '../src/result-keys.ts';
+import { keyObservation, mountResultKeys, summarizeResultKeys, typedInstead } from '../src/result-keys.ts';
 
 const key = (firstAttempts: number, firstErrors: number, corrected = 0) => ({
   firstAttempts, firstErrors, attempts: firstAttempts + corrected, correct: firstAttempts - firstErrors + corrected,
@@ -14,12 +14,12 @@ const passage = (fields: Partial<SentenceSummary> = {}): SentenceSummary => ({
 const result = (sentences: SentenceSummary[], qwerty = true) => ({ sentences, settings: { qwerty } });
 
 // The component publishes static, text-equivalent rows before any interaction.
-function render(source: Parameters<typeof mountResultKeys>[1]) {
+function render(source: Parameters<typeof mountResultKeys>[1], confusions: Parameters<typeof typedInstead>[0] = []) {
   const host = { innerHTML: '', textContent: '' };
-  const observation = { textContent: '' };
-  mountResultKeys(host as HTMLElement, source, observation as HTMLElement);
-  return { html: host.innerHTML, empty: host.textContent, observation: observation.textContent };
+  mountResultKeys(host as HTMLElement, source, { confusions });
+  return { html: host.innerHTML, empty: host.textContent };
 }
+const row = (html: string, label: string) => html.match(new RegExp(`<tr><th scope="row">${label}</th>(.*?)</tr>`))?.[1];
 
 test('inspect a repeated miss by rate with its denominator and retain sparse misses, clean keys and Space', () => {
   const source = result([passage({ keys: { h: key(16, 2, 12), e: key(240, 8), j: key(1, 1), a: key(4, 0) } }),
@@ -30,20 +30,26 @@ test('inspect a repeated miss by rate with its denominator and retain sparse mis
   assert.equal(keyObservation(summary), 'Space was missed on 1 of 5 first attempts (20%).');
   assert.deepEqual(summary.ranked.slice(0, 4).map(row => row.key), [' ', 'h', 'e', 'j']);
   source.sentences[1].keys[' '] = key(4, 1);
-  const { observation, html } = render(source);
-  assert.equal(observation, 'H was missed on 6 of 40 first attempts (15%).');
-  assert.match(html, /<th scope="row">H<\/th><td>6 \/ 40 \(15%\)<\/td><td>85%/);
-  assert.match(html, /<th scope="row">E<\/th><td>8 \/ 240 \(3\.3%\)/);
-  assert.match(html, /<th scope="row">J<\/th><td>1 \/ 1 \(100%\) · sparse/);
-  assert.match(html, /<th scope="row">A<\/th><td>0 \/ 4 \(0%\) · sparse/);
-  assert.match(html, /<th scope="row">Z<\/th><td>No recorded attempts/);
-  assert.match(html, /<th scope="row">Space<\/th><td>1 \/ 4 \(25%\) · sparse<\/td><td>75%<\/td><td>Space is excluded/);
+  assert.equal(keyObservation(summarizeResultKeys(source)), 'H was missed on 6 of 40 first attempts (15%).');
+  const { html } = render(source);
+  // The reading opens on the most-missed key; no timing column without an eligible interval.
+  assert.match(html, /<h4>H<\/h4>.*Missed<\/dt><dd>6 of 40 first tries<\/dd>.*First-try accuracy<\/dt><dd>85%<\/dd>/s);
+  assert.doesNotMatch(html, /Incoming time<\/th>|Incoming time<\/dt>/);
+  assert.equal(row(html, 'H'), '<td class="slip">6</td><td>40</td><td>85%</td>');
+  assert.equal(row(html, 'E'), '<td class="slip">8</td><td>240</td><td>96.7%</td>');
+  assert.equal(row(html, 'J'), '<td class="slip">1</td><td>1</td><td>0% <small>sparse</small></td>');
+  assert.equal(row(html, 'A'), '<td class="zero">0</td><td>4</td><td>100% <small>sparse</small></td>');
+  assert.equal(row(html, 'Space'), '<td class="slip">1</td><td>4</td><td>75% <small>sparse</small></td>');
+  // Untyped keys are named once instead of filling the table with empty rows.
+  assert.equal(row(html, 'Z'), undefined);
+  assert.match(html, /Not typed this run: B, C, D, F, G, I, K, L, M, N, O, P, Q, R, S, T, U, V, W, X, Y, Z\./);
+  assert.match(html, /No incoming times: a passage is timed only when it is submitted with no mistakes or edits\./);
 });
 
 test('rounding a rare miss preserves the distinction from zero misses and perfect accuracy', () => {
-  const { observation, html } = render(result([passage({ keys: { e: key(4096, 1) } })]));
-  assert.match(observation, /1 of 4096 first attempts \(<0\.1%\)/);
-  assert.match(html, /<th scope="row">E<\/th><td>1 \/ 4096 \(<0\.1%\)<\/td><td>>99\.9%/);
+  const source = result([passage({ keys: { e: key(4096, 1) } })]);
+  assert.match(keyObservation(summarizeResultKeys(source)), /1 of 4096 first attempts \(<0\.1%\)/);
+  assert.equal(row(render(source).html, 'E'), '<td class="slip">1</td><td>4096</td><td>>99.9%</td>');
 });
 
 test('incoming interval is the count-weighted geometric mean ending at each letter across eligible sentences', () => {
@@ -54,36 +60,48 @@ test('incoming interval is the count-weighted geometric mean ending at each lett
     passage({ pairs: { sh: { count: 1, logSum: Math.log(800) }, hi: { count: 2, logSum: -4000 } } }),
     passage({ eligible: false, pairs: { th: { count: 10, logSum: 0 } } }),
   ]);
-  const { observation, html } = render(source);
-  assert.equal(observation, 'No misses across 6 recorded first attempts.');
-  assert.match(html, /200 ms · 3 intervals · sparse/);
+  assert.equal(keyObservation(summarizeResultKeys(source)), 'No misses across 6 recorded first attempts.');
+  const { html } = render(source);
+  assert.match(html, /<th scope="col">Incoming time<\/th>/);
+  assert.equal(row(html, 'H'), '<td class="zero">0</td><td>6</td><td>100%</td><td>200 ms · 3 intervals · sparse</td>');
   assert.match(html, /1\.2e-2 ms · 1 interval · sparse/);
   assert.match(html, /Unavailable · 2 intervals · sparse/);
-  assert.match(html, /<th scope="row">T<\/th><td>No recorded attempts<\/td><td>—<\/td><td>No intervals/);
+  // A letter seen only as a timed destination keeps its timing; one with neither is listed as untyped.
+  assert.equal(row(html, 'A'), '<td class="zero">0</td><td>0</td><td>—</td><td>1.2e-2 ms · 1 interval · sparse</td>');
+  assert.equal(row(html, 'T'), undefined);
 });
 
 test('limited diagnostics count only tracked passages and keep letter accuracy on an unsupported layout', () => {
   const bad = passage({ diagnosticsAvailable: false, eligible: false, keys: { e: key(100, 20) } });
   const source = result([passage({ keys: { e: key(1, 0) }, pairs: { he: { count: 1, logSum: Math.log(50) } } }), bad], false);
-  const { observation, html } = render(source);
-  assert.equal(observation, 'No misses across 1 recorded first attempt.');
+  assert.equal(keyObservation(summarizeResultKeys(source)), 'No misses across 1 recorded first attempt.');
+  const { html } = render(source);
   assert.match(html, /Letter counts cover 1 of 2 passages/);
   assert.match(html, /<select>/);
-  assert.doesNotMatch(html, /type="radio"|50 ms/);
-  assert.match(html, /<th scope="row">E<\/th><td>0 \/ 1 \(0%\) · sparse<\/td><td>100%<\/td><td>Layout unsupported/);
-  assert.match(render(result([bad])).observation, /counts are unavailable/);
+  assert.doesNotMatch(html, /type="radio"|50 ms|Incoming time<\/th>/);
+  assert.equal(row(html, 'E'), '<td class="zero">0</td><td>1</td><td>100% <small>sparse</small></td>');
+  assert.match(html, /Incoming time needs a physical QWERTY keyboard\./);
+  assert.match(keyObservation(summarizeResultKeys(result([bad]))), /counts are unavailable/);
   assert.match(render(result([bad])).empty, /0 of 1 passage/);
   for (const rows of [[], [passage()]]) {
     const view = render(result(rows));
-    assert.match(view.observation, /No first attempts were recorded/);
-    assert.match(view.empty, /No eligible incoming intervals/);
+    assert.match(keyObservation(summarizeResultKeys(result(rows))), /No first attempts were recorded/);
+    assert.match(view.empty, /No first attempts or eligible intervals/);
     assert.equal(view.html, '');
   }
 });
 
+test('typed-instead lists observed substitutions, most frequent first, and stays empty without them', () => {
+  assert.equal(typedInstead([]), '');
+  const line = typedInstead([{ expected: 'e', actual: 'r', count: 2 }, { expected: ' ', actual: '<', count: 1 }]);
+  assert.equal(line, '<p class="typed-instead"><span>Typed instead</span><span><kbd>r</kbd> for <kbd>e</kbd> ×2</span><span><kbd>&lt;</kbd> for <kbd>Space</kbd></span></p>');
+  const many = Array.from({ length: 8 }, (_, i) => ({ expected: 'abcdefgh'[i]!, actual: 'z', count: 1 }));
+  assert.match(typedInstead(many), /\+2 more/);
+  assert.match(render(result([passage({ keys: { e: key(4, 2) } })]), [{ expected: 'e', actual: 'r', count: 2 }]).html, /<kbd>r<\/kbd> for <kbd>e<\/kbd> ×2/);
+});
+
 test('legacy saved key counts and raw pair intervals need no new diagnostics or predictions', () => {
   const source: SessionResult = JSON.parse(readFileSync(new URL('./fixtures/legacy-v1.json', import.meta.url), 'utf8'));
-  const view = render(source);
-  assert.equal(view.observation, 'No misses across 3 recorded first attempts.');
-  assert.match(view.html, /<th scope="row">A<\/th><td>0 \/ 1 \(0%\) · sparse<\/td><td>100%<\/td><td>100 ms · 1 interval · sparse/);
+  assert.equal(keyObservation(summarizeResultKeys(source)), 'No misses across 3 recorded first attempts.');
+  assert.equal(row(render(source).html, 'A'), '<td class="zero">0</td><td>1</td><td>100% <small>sparse</small></td><td>100 ms · 1 interval · sparse</td>');
 });

@@ -120,21 +120,23 @@ async (page, base = 'http://127.0.0.1:5324', screenshot = async () => {}) => {
     check('native reversal and two Backspaces survive IndexedDB', row.firstPass === 'missed' &&
       row.outcome === 'correct' && row.edited && row.swaps.length === 1 && row.swaps[0] === 0 &&
       row.removedCharacters === 2 && row.repairCount === 1 && row.timedRepairs === 1 && row.recoveryMs === 45);
-    async function readWord(host) {
-      await host.locator('summary').filter({hasText: 'Word outcomes and repairs'}).click();
-      const label = host.getByRole('listitem').filter({has: p.getByText(word, {exact: true})});
-      return label.innerText();
+    // A table row read as its header and cells: words are the first table, pairs the second.
+    async function readRow(host, subject, table = 0) {
+      const row = host.locator('table').nth(table).locator('tbody tr').filter({has: p.locator('th', {hasText: new RegExp(`^${subject}$`)})}).first();
+      return row.evaluate(tr => [...tr.cells].map(cell => cell.textContent.trim()));
     }
-    await p.getByRole('button', {name: 'Inspect letters and run details'}).click();
+    await p.getByRole('button', {name: 'Inspect keys and words'}).click();
     const patterns = p.locator('#result-patterns');
-    const wordDetails = await readWord(patterns);
-    check('the live word reports the witnessed repair and timed recovery', wordDetails.includes('1 repair episode')
-      && wordDetails.includes('2 characters deleted') && wordDetails.includes('Recovery averaged 45 ms (1/1 repairs timed)'));
-    await patterns.locator('summary').filter({hasText: 'Letter-pair accuracy and reversals'}).click();
-    const reversal = patterns.locator('li p').filter({hasText: `Typed “${word[1]}${word[0]}” for “${word.slice(0, 2)}”`});
-    check('the live pair names the observed reversal', (await reversal.innerText()).includes('attempts in 1 session'));
+    const wordDetails = await readRow(patterns, word);
+    check('the live word reports the witnessed repair and timed recovery',
+      JSON.stringify(wordDetails) === JSON.stringify([word, '0/1', '1', '0', '45 ms']), wordDetails);
+    const pairRow = await readRow(patterns, word.slice(0, 2), 1);
+    check('the live pair counts the observed reversal', pairRow[2] === '1' && pairRow[3].split(', ').includes(word), pairRow);
+    check('the findings name the reversal first',
+      (await p.locator('#key-observation li').first().innerText()).includes(`typed “${word[1]}${word[0]}” instead`));
     await p.locator('#full-result').click();
-    check('the saved result shows the same word outcome and recovery cost', await readWord(patterns) === wordDetails);
+    check('the saved result shows the same word outcome and recovery cost',
+      JSON.stringify(await readRow(patterns, word)) === JSON.stringify(wordDetails));
     const [download] = await Promise.all([p.waitForEvent('download'), p.locator('#export-result').click()]);
     let json = '';
     for await (const chunk of await download.createReadStream()) json += chunk;
@@ -143,8 +145,9 @@ async (page, base = 'http://127.0.0.1:5324', screenshot = async () => {}) => {
       JSON.stringify(reopened.sentences[0].typingEvidence) === JSON.stringify(source.sentences[0].typingEvidence));
     await p.getByRole('link', {name: /^progress$/i}).click();
     const history = p.locator('#pattern-history');
+    await history.getByText(/latest 1 session of General practice and assessments/).waitFor();
     check('Progress attributes the same word evidence to one ordinary session',
-      (await history.innerText()).includes('General practice and assessments · 1 session') && await readWord(history) === wordDetails);
+      JSON.stringify(await readRow(history, word)) === JSON.stringify([word, '1/1', ...wordDetails.slice(1)]));
   });
   await run('native safety stop', '/practice.html?duration=120', async (p, input) => {
     await input.focus();
@@ -369,7 +372,7 @@ async (page, base = 'http://127.0.0.1:5324', screenshot = async () => {}) => {
     await p.clock.fastForward(15100);
     await p.locator('#retry-save').waitFor();
     const again = p.locator('#again');
-    const toggle = p.getByRole('button', {name: 'Inspect letters and run details'});
+    const toggle = p.getByRole('button', {name: 'Inspect keys and words'});
     const focused = el => el === document.activeElement;
     check('unsaved General result keeps Again focused and details collapsed',
       await again.evaluate(focused) && !await p.locator('#letter-inspector').isVisible());
@@ -379,7 +382,7 @@ async (page, base = 'http://127.0.0.1:5324', screenshot = async () => {}) => {
     const observed = await p.locator('#key-observation').innerText();
     const count = [...first].filter(ch => ch === expected).length + 1;
     check('repaired first entry is one miss on the expected letter',
-      observed.startsWith(`${expected.toUpperCase()} was missed on 1 of ${count} first attempt`));
+      new RegExp(`${expected.toUpperCase()}\\s+missed 1 of ${count} first tr`).test(observed), observed);
     await p.keyboard.press('Tab');
     const chosen = p.locator('.letter-cap input:checked');
     check('Tab enters the keyboard on the observed letter', await chosen.evaluate(focused) && await chosen.inputValue() === expected);
@@ -394,29 +397,33 @@ async (page, base = 'http://127.0.0.1:5324', screenshot = async () => {}) => {
     await p.keyboard.press('Enter');
     const table = p.locator('.letter-list table');
     const before = await table.innerText();
-    check('all 27 rows include clean incoming time, sample size, and the Space exclusion',
-      await table.locator('tbody tr').count() === 27 && /40 ms · \d+ interval/.test(before) && before.includes('Space is excluded'));
+    const untyped = ((await p.locator('.letter-list').innerText()).match(/Not typed this run: (.*)\./)?.[1] ?? '').split(', ').filter(Boolean);
+    check('typed keys list clean incoming time and sample size, untyped keys are named once, and Space is not timed',
+      await table.locator('tbody tr').count() + untyped.length === 27 && /40 ms · \d+ interval/.test(before) && before.includes('Not timed'));
     check('320px result fits the viewport with the full list open',
       await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     const pairPanel = p.locator('#result-pairs');
-    const pairPicker = pairPanel.getByLabel('Pair on this run');
     const pair = first.split(' ').find(word => word.length >= 2).slice(0, 2);
-    await pairPicker.selectOption(pair);
-    const pairTime = await pairPanel.getByText(/^40 ms · .* on this run/).innerText();
+    // The pair may rank past the first five rows; the rest are one disclosure away.
+    const pairCells = async () => {
+      await pairPanel.locator('details').evaluateAll(all => all.forEach(details => { details.open = true; }));
+      return pairPanel.locator('tbody tr').filter({has: p.locator('th', {hasText: new RegExp(`^${pair}$`)})}).first()
+        .evaluate(tr => [...tr.cells].slice(0, 3).map(cell => cell.textContent));
+    };
+    const pairTime = await pairCells();
     await pairPanel.getByText(/coach needs clean physical QWERTY/i).waitFor();
     check('a failed save keeps the actual pair timing and hides its saved-history link',
-      await pairPanel.getByRole('link', {name: /See later/}).count() === 0 &&
-      (await p.locator('#result-patterns').innerText()).includes('correct on the first pass'));
+      pairTime[1] === '40 ms' && await pairPanel.getByRole('link', {name: /See later/}).count() === 0 &&
+      (await p.locator('#result-patterns').innerText()).includes('right first time'), pairTime);
     await p.evaluate(() => { IDBObjectStore.prototype.add = window.__originalAdd; delete window.__originalAdd; });
     await p.locator('#retry-save').click();
     await savedInPlace(p);
     await pairPanel.getByText(/Fit check warming up/).waitFor();
     check('saving refreshes the coach and enables follow-up for the inspected pair',
-      await pairPicker.inputValue() === pair && await pairPanel.getByRole('link', {name: `See later “${pair}” timings`}).isVisible());
+      await pairPanel.getByRole('link', {name: `See later “${pair}” timings`}).isVisible());
     await p.locator('#full-result').click();
-    await pairPicker.selectOption(pair);
     check('reopened pair timing agrees with the in-memory observation',
-      await pairPanel.getByText(/^40 ms · .* on this run/).innerText() === pairTime);
+      JSON.stringify(await pairCells()) === JSON.stringify(pairTime));
     await p.locator('.letter-list summary').click();
     check('saved letter counts, intervals, and observation match the unsaved view',
       await table.innerText() === before && await p.locator('#key-observation').innerText() === observed);
@@ -434,16 +441,16 @@ async (page, base = 'http://127.0.0.1:5324', screenshot = async () => {}) => {
     await input.press(expected);
     await p.clock.fastForward(15100);
     await savedInPlace(p);
-    await p.getByRole('button', {name: 'Inspect letters and run details'}).click();
+    await p.getByRole('button', {name: 'Inspect keys and words'}).click();
     const picker = p.getByRole('combobox', {name: 'Inspect a letter'});
+    const reading = p.locator('.letter-reading');
     check('unsupported physical layout keeps observed letter counts and uses an alphabetical selector',
       await picker.inputValue() === expected && await p.locator('.letter-board').count() === 0
-      && (await p.locator('.letter-reading').innerText()).includes('0 / 1 (0%)')
-      && (await p.locator('.letter-reading').innerText()).includes('Layout unsupported'));
+      && (await reading.innerText()).includes('0 of 1 first try') && !(await reading.innerText()).includes('Incoming time')
+      && (await p.locator('#letter-inspector').textContent()).includes('Incoming time needs a physical QWERTY keyboard.'));
     await picker.selectOption(' ');
     check('an unattempted Space has no recorded attempts or incoming timing',
-      (await p.locator('.letter-reading').innerText()).includes('No recorded attempts')
-      && (await p.locator('.letter-reading').innerText()).includes('Space is excluded'));
+      (await reading.innerText()).includes('Not typed this run') && !(await reading.innerText()).includes('Incoming time'));
   });
   await run('untracked first attempts', '/?duration=15', async (p) => {
     await p.keyboard.insertText((await target(p))[0]);
@@ -451,7 +458,7 @@ async (page, base = 'http://127.0.0.1:5324', screenshot = async () => {}) => {
     await savedInPlace(p);
     const text = await p.locator('#key-observation').innerText();
     check('untracked input has unavailable letter counts', text.includes('unavailable'));
-    await p.getByRole('button', {name: 'Inspect letters and run details'}).click();
+    await p.getByRole('button', {name: 'Inspect keys and words'}).click();
     check('untracked input shows its coverage without a keyboard of false zeroes',
       (await p.locator('#letter-inspector').innerText()).includes('0 of 1 passage')
       && await p.locator('.letter-board, .letter-list').count() === 0);

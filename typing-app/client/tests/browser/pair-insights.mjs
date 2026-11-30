@@ -45,28 +45,31 @@ async function seed(page, sources) {
 
 const run = (day, prompts) => ({ ...timedPractice(prompts), completedAt: `2026-11-${day}T12:00:00.000Z` });
 
-test('result mount retains the unsaved measurement and links to the chosen pair and later dates', async () => {
+test('result mount lists the practised pair first and links each pair to later dates', async () => {
   const server = await createServer({ server: options, logLevel: 'error' });
   await server.listen();
   await withPage(server, async page => {
     const source = { ...run('12', ['001']), manualDrill: { source: 'manual', pair: 'th' } };
     // Exercise the exported integration seam independently of the result-page wiring.
+    const rows = await page.evaluate(async result => {
+      const { mountResultPairInsights } = await import('/src/pair-insights.ts');
+      mountResultPairInsights(document.querySelector('main'), result);
+      return [...document.querySelectorAll('main tbody tr')].map(row => [...row.cells].map(cell => cell.textContent));
+    }, source);
+    assert.deepEqual(rows.slice(0, 2), [['th', '40 ms', '2', 'the', 'later →'], ['he', '40 ms', '3', 'the, kitchen', 'later →']]);
+    await page.getByText(/coach needs clean physical QWERTY/).waitFor();
+    const later = page.getByRole('link', { name: 'See later “th” timings' });
+    assert.equal(await later.getAttribute('href'), `./progress.html?pair=th&after=${source.id}#pair-progress`);
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    // Before a save settles the links are hidden: there is no saved result to start from yet.
     await page.evaluate(async result => {
       const { mountResultPairInsights } = await import('/src/pair-insights.ts');
-      await mountResultPairInsights(document.querySelector('main'), result);
+      window.refreshPairs = mountResultPairInsights(document.querySelector('main'), result, false);
     }, source);
-    assert.equal(await page.getByLabel('Pair on this run').inputValue(), 'th');
-    await page.getByText('40 ms · 2 clean timings on this run.').waitFor();
-    await page.getByText('Words in the timed passages include the.').waitFor();
-    await page.getByText(/coach needs clean physical QWERTY/).waitFor();
-    const after = page.getByRole('link', { name: 'See later “th” timings' });
-    assert.equal(await after.getAttribute('href'), `./progress.html?pair=th&after=${source.id}#pair-progress`);
-    await page.getByLabel('Pair on this run').selectOption('ki');
-    await page.getByText('40 ms · 1 clean timing on this run (single observation).').waitFor();
-    await page.getByRole('link', { name: 'See later “ki” timings' }).waitFor();
-    await page.getByLabel('Pair on this run').selectOption('th');
-    await page.getByRole('link', { name: 'Practise “th”', exact: true }).click();
-    await page.locator('#block-identity').filter({ hasText: /th/ }).waitFor();
+    assert.equal(await page.getByRole('link', { name: 'See later “th” timings' }).count(), 0);
+    await page.evaluate(() => window.refreshPairs(true));
+    await later.click();
+    await page.getByText('The starting result is unavailable in saved history.').waitFor();
   });
 });
 
@@ -106,7 +109,7 @@ test('built Progress shows supported focus, strict follow-up, missing values and
     await page.locator('#block-identity').filter({ hasText: /Suggested practice.*th/ }).waitFor();
     await page.goto(`${base}/results.html?id=${measured.id}`);
     page.once('dialog', dialog => dialog.accept());
-    await page.getByRole('button', { name: 'Delete result' }).click();
+    await page.getByRole('button', { name: 'delete', exact: true }).click();
     await page.waitForURL('**/progress.html');
     await page.goto(`${base}/progress.html?pair=th&after=${anchor.id}#pair-progress`);
     await panel.getByRole('table').waitFor();
