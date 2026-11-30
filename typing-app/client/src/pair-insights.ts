@@ -1,17 +1,19 @@
-import './pair-insights.css';
 import { FIT_MIN_SENTENCES, HISTORY_LIMIT, readCoach, type CoachReadout } from './coach.ts';
+import { drawLineChart } from './chart.ts';
 import { isFiniteSource, type SavedSource } from './finite-practice-result.ts';
 import { exampleWords, exerciseWords, intervalLabel, observedPairTimes, ordinaryPairHistory, pairTrend } from './pair-insights-data.ts';
+import { insightSection } from './pattern-insights.ts';
 import { scanHistory, type HistoryRead } from './storage.ts';
 
-function el<K extends keyof HTMLElementTagNameMap>(tag: K, text?: string) {
+function el<K extends keyof HTMLElementTagNameMap>(tag: K, text?: string, className?: string) {
   const node = document.createElement(tag);
   if (text !== undefined) node.textContent = text;
+  if (className) node.className = className;
   return node;
 }
 
-function link(label: string, href: string) {
-  const anchor = el('a', label);
+function link(label: string, href: string, className = 'go') {
+  const anchor = el('a', label, className);
   anchor.href = href;
   return anchor;
 }
@@ -19,14 +21,15 @@ function link(label: string, href: string) {
 const general = './index.html?mode=practice&practice=general';
 const suggested = './index.html?mode=practice&practice=recommended';
 const date = (value: string) => new Date(value).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+const shortDate = (value: string) => new Date(value).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
 const timings = (count: number) => `${count} clean timing${count === 1 ? '' : 's'}`;
 const resultHref = (id: string) => `./results.html?id=${encodeURIComponent(id)}`;
 const progressHref = (pair: string, after?: string) =>
   `./progress.html?pair=${encodeURIComponent(pair)}${after ? `&after=${encodeURIComponent(after)}` : ''}#pair-progress`;
+const meanMs = (stats: { count: number; logSum: number }) => Math.exp(stats.logSum / stats.count);
 
 function picker(label: string, choices: string[], initial: string, change: (value: string) => void) {
-  const field = el('label', label);
-  field.className = 'pair-picker';
+  const field = el('label', label, 'insight-picker');
   const select = el('select');
   for (const pair of choices) select.append(new Option(pair, pair));
   select.value = initial;
@@ -37,20 +40,19 @@ function picker(label: string, choices: string[], initial: string, change: (valu
 
 function pairPractice(pair: string) {
   const words = exerciseWords(pair);
-  const area = el('div');
-  if (words.length) {
-    area.append(el('p', `Words in the pair exercise include ${words.join(', ')}.`),
-      link(`Practise “${pair}”`, `./index.html?mode=practice&practice=manual&pair=${pair}`));
-  } else {
-    area.append(el('p', `There is no dedicated “${pair}” exercise.`), link('Start General practice', general));
-  }
-  return area;
+  const line = el('p', undefined, 'insight-note');
+  if (words.length) line.append(`The “${pair}” exercise uses words such as ${words.join(', ')}. `, link(`Practise “${pair}” →`, `./index.html?mode=practice&practice=manual&pair=${pair}`));
+  else line.append(`There is no dedicated “${pair}” exercise. `, link('Start General practice →', general));
+  return line;
 }
 
+/** The coach's current pair: one quiet block shared by the result and Progress. */
 function showFocus(host: HTMLElement, coach: CoachReadout | null) {
-  host.replaceChildren(el('h3', 'Current Suggested focus'));
+  host.replaceChildren(el('p', 'Suggested focus', 'micro'));
   if (!coach) {
-    host.append(el('p', 'The coach could not read your recent timings.'), link('Start General practice', general));
+    const line = el('p', 'The coach could not read your recent timings. ');
+    line.append(link('Start General practice →', general));
+    host.append(line);
     return;
   }
   const { fit, focus } = coach;
@@ -58,68 +60,87 @@ function showFocus(host: HTMLElement, coach: CoachReadout | null) {
   if (focus && words.length) {
     const percent = Math.round(100 * Math.expm1(focus.gap)) || 'less than 1';
     const line = el('p');
-    line.append(el('strong', focus.pair), ` is estimated to take ${percent}% longer than expected at your typing speed, from ${timings(focus.count)}.`);
-    host.append(line, el('p', `Suggested passages include words such as ${words.join(', ')}.`), link('Start Suggested practice', suggested));
+    line.append(el('strong', focus.pair), ` is estimated to take ${percent}% longer than expected at your typing speed, from ${timings(focus.count)}. Its passages include ${words.join(', ')}. `,
+      link('Start Suggested practice →', suggested));
+    host.append(line);
   } else {
     const reason = fit.stopped ? 'Suggested is paused because the model fits your recent typing poorly.' :
       coach.speed === null ? 'The coach needs clean physical QWERTY pair timings from saved General practice or assessments.' :
       'Recent timings do not establish a supported pair to practise yet.';
-    host.append(el('p', reason), link('Start General practice', general));
+    const line = el('p', `${reason} `);
+    line.append(link('Start General practice →', general));
+    host.append(line);
   }
-  const scope = el('p', `Based on up to ${HISTORY_LIMIT} recent eligible passages.`);
-  scope.className = 'small';
+  let scope = `Based on up to ${HISTORY_LIMIT} recent eligible passages.`;
   if (coach.hasEvidence) {
-    scope.append(fit.sentences < FIT_MIN_SENTENCES ? ` Fit check warming up (${fit.sentences} of ${FIT_MIN_SENTENCES} checked passages).` :
-      ` ${fit.inside} of ${fit.checks} pair checks fell within the model’s expected ranges across ${fit.sentences} passages.`);
+    scope += fit.sentences < FIT_MIN_SENTENCES ? ` Fit check warming up (${fit.sentences} of ${FIT_MIN_SENTENCES} checked passages).` :
+      ` ${fit.inside} of ${fit.checks} pair checks fell within the model’s expected ranges across ${fit.sentences} passages.`;
   }
-  if (coach.outside) scope.append(' Your typing speed is outside the model’s training range.');
-  host.append(scope);
-}
-
-function section(title: string) {
-  const area = el('section');
-  area.className = 'pair-insights';
-  area.append(el('h2', title));
-  return area;
+  if (coach.outside) scope += ' Your typing speed is outside the model’s training range.';
+  host.append(el('p', scope, 'insight-note'));
 }
 
 /** Render this run immediately. The in-place result calls the returned function when a save settles. */
-export function mountResultPairInsights(host: HTMLElement, source: SavedSource, saved = true) {
-  const area = section('Letter-pair timing');
+export function mountResultPairInsights(host: HTMLElement, source: SavedSource, saved = true, level: 2 | 3 = 3) {
+  const { section, body } = insightSection('Timing', level, 'result-pairs-title');
   const observations = observedPairTimes(source.settings.qwerty ? source.sentences : []);
-  const observed = [...observations.keys()].sort();
   const target = isFiniteSource(source) ? source.plan.pair : source.manualDrill?.pair ?? source.practiceFocus?.pair;
-  const choices = [...new Set([...observed, ...(target ? [target] : [])])].sort();
-  const focus = el('div', 'Reading the current coach focus…');
-  focus.className = 'pair-focus';
-  const followUp = el('a');
-  followUp.hidden = !saved;
-  if (choices.length) {
-    const detail = el('div');
-    const show = (pair: string) => {
-      const stats = observations.get(pair);
-      const words = exampleWords(source.sentences.filter(s => s.eligible && s.submitted && s.pairs[pair]).map(s => s.promptText), pair);
-      detail.replaceChildren(el('p', stats ? `${intervalLabel(stats)} · ${timings(stats.count)} on this run${stats.count === 1 ? ' (single observation)' : ''}.` :
-        `No clean timing for “${pair}” on this run.`));
-      if (words.length) detail.append(el('p', `Words in the timed passages include ${words.join(', ')}.`));
-      followUp.textContent = `See later “${pair}” timings`;
-      followUp.href = progressHref(pair, source.id);
-      detail.append(pairPractice(pair), followUp);
-    };
-    const first = target ?? observed.reduce((a, b) => observations.get(a)!.count >= observations.get(b)!.count ? a : b);
-    area.append(el('p', 'Time between adjacent letters in fully correct, unedited passages, reported as a geometric mean.'),
-      picker('Pair on this run', choices, first, show), detail);
-    show(first);
+  const passages = source.sentences.filter(s => s.submitted);
+  const timed = passages.filter(s => s.eligible && Object.keys(s.pairs).length).length;
+  const followUps: HTMLAnchorElement[] = [];
+  if (!source.settings.qwerty) {
+    body.append(el('p', 'This run has no physical QWERTY pair timings: letter-pair timing needs a physical QWERTY keyboard.', 'insight-note'));
+  } else if (!observations.size) {
+    body.append(el('p', 'This run has no clean letter-pair timings. A passage is timed only when it is submitted with no mistakes or edits.', 'insight-note'));
   } else {
-    area.append(el('p', source.settings.qwerty ? 'This run has no clean within-word pair timings.' :
-      'This run has no physical QWERTY pair timings.'));
+    // The practised pair first, then the pairs with the most evidence on this run.
+    const rows = [...observations].sort(([a, x], [b, y]) => Number(b === target) - Number(a === target) || y.count - x.count || a.localeCompare(b));
+    body.append(el('p', `Clean intervals between adjacent letters, from ${timed} of ${passages.length} submitted passages. Each mean is geometric; one timing is a single observation.`, 'insight-note'));
+    const table = (list: typeof rows, caption: string) => {
+      const wrap = el('div', undefined, 'table-scroll');
+      const t = el('table', undefined, 'insight-table');
+      t.createCaption().textContent = caption;
+      t.caption!.className = 'sr-only';
+      const head = t.createTHead().insertRow();
+      for (const label of ['Pair', 'Mean interval', 'Timings', 'Words', '']) { const th = el('th', label, label === 'Words' ? 'words' : undefined); th.scope = 'col'; head.append(th); }
+      const tbody = t.createTBody();
+      for (const [pair, stats] of list) {
+        const row = tbody.insertRow();
+        const th = el('th', pair); th.scope = 'row'; row.append(th);
+        row.insertCell().textContent = intervalLabel(stats);
+        row.insertCell().textContent = String(stats.count);
+        const words = row.insertCell(); words.className = 'words';
+        words.textContent = exampleWords(source.sentences.filter(s => s.eligible && s.submitted && s.pairs[pair]).map(s => s.promptText), pair).join(', ');
+        const action = row.insertCell();
+        const follow = link('later →', progressHref(pair, source.id));
+        follow.setAttribute('aria-label', `See later “${pair}” timings`);
+        follow.hidden = !saved;
+        followUps.push(follow);
+        action.append(follow);
+      }
+      wrap.append(t);
+      return wrap;
+    };
+    body.append(table(rows.slice(0, 5), 'Clean letter-pair intervals on this run, most observed first'));
+    if (rows.length > 5) {
+      const details = el('details');
+      details.append(el('summary', `All ${rows.length} pairs`));
+      let filled = false;
+      details.addEventListener('toggle', () => { if (details.open && !filled) { filled = true; details.append(table(rows.slice(5), 'Remaining letter-pair intervals on this run')); } });
+      body.append(details);
+    }
+    if (target && !observations.has(target)) body.append(el('p', `No clean timing for “${target}” on this run.`, 'insight-note'));
+    if (saved) body.append(el('p', 'Later links open Progress at General practice and assessments after this result, with matching settings.', 'insight-note'));
   }
-  area.append(focus);
-  host.replaceChildren(area);
+  const focus = el('div', undefined, 'pair-focus');
+  focus.append(el('p', 'Reading the current coach focus…', 'insight-note'));
+  body.append(focus);
+  host.replaceChildren(section);
   function refreshSavedContext(persisted: boolean) {
-    followUp.hidden = !persisted;
+    for (const follow of followUps) follow.hidden = !persisted;
     // A retry may finish before an earlier history read. Only the latest read has a visible target.
-    const current = el('div', 'Reading the current coach focus…');
+    const current = el('div', undefined, 'insight-stack');
+    current.append(el('p', 'Reading the current coach focus…', 'insight-note'));
     focus.replaceChildren(current);
     void readCoach().then(coach => showFocus(current, coach), () => showFocus(current, null));
   }
@@ -142,11 +163,10 @@ function describeSettings(settings: SavedSource['settings']) {
 
 function showTrend(host: HTMLElement, history: ReturnType<typeof ordinaryPairHistory>, pair: string, after?: SavedSource) {
   const { settings, sessions } = pairTrend(history, pair, after);
-  const heading = el('h3', after ? `“${pair}” after this result` : `“${pair}” over time`);
-  host.replaceChildren(heading);
+  host.replaceChildren(el('h3', after ? `“${pair}” after this result` : `“${pair}” over time`));
   if (after) {
-    const reference = el('p', 'Showing sessions completed after ');
-    reference.append(link(date(after.completedAt), resultHref(after.id)), '. ', link('See all dates', progressHref(pair)));
+    const reference = el('p', 'Showing sessions completed after ', 'insight-note');
+    reference.append(link(date(after.completedAt), resultHref(after.id), ''), '. ', link('See all dates →', progressHref(pair)));
     host.append(reference);
   }
   const buckets = new Map<string, SavedSource['settings']>();
@@ -155,67 +175,76 @@ function showTrend(host: HTMLElement, history: ReturnType<typeof ordinaryPairHis
       if (run.pairs.has(pair)) buckets.set(describeSettings(run.settings), run.settings);
     }
   }
+  const detail = el('div', undefined, 'insight-stack');
   if (settings && buckets.size > 1) {
-    // Keep the selector focused while replacing the table for the newly chosen settings.
-    const detail = el('div');
-    const draw = (label: string) => {
-      const selected = buckets.get(label)!;
-      renderTrendSessions(detail, pairTrend(history, pair, undefined, selected).sessions);
-    };
+    // Keep the selector focused while replacing the chart and table for the newly chosen settings.
+    const draw = (label: string) => renderTrendSessions(detail, pair, pairTrend(history, pair, undefined, buckets.get(label)!).sessions);
     host.append(picker('Session settings', [...buckets.keys()], describeSettings(settings), draw), detail);
     draw(describeSettings(settings));
   } else {
-    if (settings) host.append(el('p', `Matching settings · ${describeSettings(settings)}.`));
-    const detail = el('div');
-    renderTrendSessions(detail, sessions);
+    if (settings) host.append(el('p', `Matching settings · ${describeSettings(settings)}.`, 'insight-note'));
+    renderTrendSessions(detail, pair, sessions);
     host.append(detail);
   }
   host.append(pairPractice(pair));
 }
 
-function renderTrendSessions(host: HTMLElement, sessions: ReturnType<typeof pairTrend>['sessions']) {
+function renderTrendSessions(host: HTMLElement, pair: string, sessions: ReturnType<typeof pairTrend>['sessions']) {
   host.replaceChildren();
   if (!sessions.length) {
-    host.append(el('p', 'No matching General practice or assessment with eligible passages in the history checked.'));
-  } else {
-    const table = el('table');
-    table.append(el('caption', 'Clean within-word timings by session, newest first'));
-    const tr = table.createTHead().insertRow();
-    for (const label of ['Session', 'Timings', 'Geometric mean']) {
-      const th = el('th', label);
-      th.scope = 'col';
-      tr.append(th);
-    }
-    const body = table.createTBody();
-    const more = el('button', 'Show older sessions');
-    more.type = 'button';
-    more.className = 'text-button';
-    let rendered = 0;
-    const appendPage = () => {
-      for (const run of sessions.slice(rendered, rendered + 8)) {
-        const row = body.insertRow();
-        row.insertCell().append(link(date(run.completedAt), resultHref(run.id)), el('small', run.mode === 'practice' ? 'General practice' : 'Assessment'));
-        const count = run.timing?.count ?? 0;
-        row.insertCell().textContent = String(count);
-        row.insertCell().textContent = !run.timing ? 'No timing' : count < 2 ? 'Single observation' : intervalLabel(run.timing);
-        rendered++;
-      }
-      more.hidden = rendered >= sessions.length;
-    };
-    more.addEventListener('click', appendPage);
-    appendPage();
-    host.append(table, more, el('p', 'A session needs two clean timings for a trend value. Passages vary between sessions.'));
+    host.append(el('p', 'No matching General practice or assessment with eligible passages in the history checked.', 'insight-note'));
+    return;
   }
+  // Only sessions with two or more clean timings get a trend value, oldest first on the chart.
+  const plotted = sessions.filter(run => run.timing && run.timing.count >= 2).reverse();
+  if (plotted.length >= 2) {
+    const chart = el('div', undefined, 'trend');
+    host.append(chart);
+    drawLineChart(chart, plotted.map((run, index) => ({ x: index, y: meanMs(run.timing!) })), {
+      label: `“${pair}” mean interval by session, ${plotted.length} sessions from ${shortDate(plotted[0]!.completedAt)} to ${shortDate(plotted.at(-1)!.completedAt)}; the table below lists each value.`,
+      unit: 'ms', dots: true, xLabels: [shortDate(plotted[0]!.completedAt), shortDate(plotted.at(-1)!.completedAt)],
+    });
+  }
+  const wrap = el('div', undefined, 'table-scroll');
+  const table = el('table', undefined, 'insight-table');
+  table.append(el('caption', 'Clean within-word timings by session, newest first'));
+  table.caption!.className = 'sr-only';
+  const tr = table.createTHead().insertRow();
+  for (const label of ['Session', 'Timings', 'Mean interval']) {
+    const th = el('th', label);
+    th.scope = 'col';
+    tr.append(th);
+  }
+  const body = table.createTBody();
+  const more = el('button', 'Show older sessions', 'text-button');
+  more.type = 'button';
+  let rendered = 0;
+  const appendPage = () => {
+    for (const run of sessions.slice(rendered, rendered + 8)) {
+      const row = body.insertRow();
+      row.insertCell().append(link(date(run.completedAt), resultHref(run.id), ''), el('small', run.mode === 'practice' ? 'General practice' : 'Assessment', 'below'));
+      const count = run.timing?.count ?? 0;
+      row.insertCell().textContent = String(count);
+      row.insertCell().textContent = !run.timing ? 'No timing' : count < 2 ? 'Single observation' : intervalLabel(run.timing);
+      rendered++;
+    }
+    more.hidden = rendered >= sessions.length;
+  };
+  more.addEventListener('click', appendPage);
+  appendPage();
+  wrap.append(table);
+  host.append(wrap, more, el('p', 'A session needs two clean timings for a trend value. Passages vary between sessions.', 'insight-note'));
 }
 
 /** Progress uses a bounded scan for its observations. The coach retains its own evidence window. */
 export async function mountPairProgress(host: HTMLElement, sources: readonly SavedSource[], query: URLSearchParams) {
-  const area = section('Letter-pair progress');
-  const focus = el('div', 'Reading the current coach focus…');
-  const followUp = el('div', 'Reading saved pair timings…');
-  focus.className = 'pair-focus';
-  area.append(focus, followUp);
-  host.replaceChildren(area);
+  const { section, body } = insightSection('Pair timing', 2, 'pair-progress-title');
+  const focus = el('div', undefined, 'pair-focus');
+  focus.append(el('p', 'Reading the current coach focus…', 'insight-note'));
+  const followUp = el('div', undefined, 'insight-stack');
+  followUp.append(el('p', 'Reading saved pair timings…', 'insight-note'));
+  body.append(focus, followUp);
+  host.replaceChildren(section);
   const [read, coach] = await Promise.all([scanHistory(), readCoach().catch(() => null)]);
   showFocus(focus, coach);
   const history = ordinaryPairHistory(read.results);
@@ -225,17 +254,17 @@ export async function mountPairProgress(host: HTMLElement, sources: readonly Sav
   const pair = /^[a-z]{2}$/.test(requested) ? requested : null;
   followUp.replaceChildren(el('h3', 'Follow a pair'));
   if (originId && !after) {
-    followUp.append(el('p', 'The starting result is unavailable in saved history.'), link('See all dates', pair ? progressHref(pair) : './progress.html#pair-progress'));
+    const missing = el('p', 'The starting result is unavailable in saved history. ', 'insight-note');
+    missing.append(link('See all dates →', pair ? progressHref(pair) : './progress.html#pair-progress'));
+    followUp.append(missing);
     return;
   }
   const choices = new Set(history.flatMap(run => [...run.pairs.keys()]));
   if (pair) choices.add(pair);
   if (coach?.focus) choices.add(coach.focus.pair);
-  const scope = el('p', historyScope(read));
-  scope.className = 'small';
-  followUp.append(el('p', 'Compare physical QWERTY timings from clean passages in General practice and assessments. Flagged runs and targeted practice are excluded.'));
+  followUp.append(el('p', 'Physical QWERTY timings from clean passages in General practice and assessments. Flagged runs and targeted practice are excluded.', 'insight-note'));
   if (choices.size) {
-    const detail = el('div');
+    const detail = el('div', undefined, 'insight-stack');
     const initial = pair ?? coach?.focus?.pair ?? choices.values().next().value!;
     const show = (value: string) => showTrend(detail, history, value, after);
     followUp.append(picker('Pair to follow', [...choices].sort(), initial, value => {
@@ -244,7 +273,7 @@ export async function mountPairProgress(host: HTMLElement, sources: readonly Sav
     }), detail);
     show(initial);
   } else {
-    followUp.append(el('p', 'No eligible pair timings in the history checked yet.'));
+    followUp.append(el('p', 'No eligible pair timings in the history checked yet.', 'insight-note'));
   }
-  followUp.append(scope);
+  followUp.append(el('p', historyScope(read), 'insight-note'));
 }

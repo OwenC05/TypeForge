@@ -556,8 +556,8 @@ test('optional corrupt or deleted origins retain current results, export/delete 
   const context:any={params:new URLSearchParams(`id=${result.id}`),getSavedSource:async(id:string)=>id===result.id?result:undefined,
    getResult:async(id:string)=>{assert.notEqual(id,result.id,'the current record comes from the source union');if(state==='corrupt')throw Error('corrupt origin');return undefined;},
    isFiniteSource,finiteResultPage:()=>assert.fail('a timed result is never shown as finite'),getStorageDiagnostics:()=>[],assessmentPrompts:[{id:'fresh',text:'cat'}],
-   settings:(durationMs:number)=>({...settings(true),durationMs,inputMode:'flow-v1'}),resolveRetest,shell:(value:string)=>{html=value;},metricCards:(value:SessionResult)=>`metrics:${value.metrics.wpm}`,
-   format:String,date:(value:string)=>value,accuracy:String,savedResultInsights:'',storageNotice:()=>{},renderPredictionComparison:()=>{},renderResultDetails:()=>{},encodeURIComponent,
+   settings:(durationMs:number)=>({...settings(true),durationMs,inputMode:'flow-v1'}),resolveRetest,shell:(value:string)=>{html=value;},figuresHtml:(value:SessionResult)=>`metrics:${value.metrics.wpm}`,
+   runTitle:()=> 'title',esc:String,resultSections:()=>'',format:String,date:(value:string)=>value,accuracy:String,storageNotice:()=>{},renderPredictionComparison:()=>{},renderResultDetails:()=>{},encodeURIComponent,
    $:(selector:string)=>{if(!nodes.has(selector))nodes.set(selector,{});return nodes.get(selector);},download:(value:unknown)=>{exported=value;},
    window:{confirm:()=>true},deleteResult:async(id:string)=>{deleted=id;},location:{assign:()=>{}},
   };
@@ -565,7 +565,7 @@ test('optional corrupt or deleted origins retain current results, export/delete 
   assert.ok(html.includes(`metrics:${result.metrics.wpm}`));nodes.get('#export-result').onclick();assert.equal(exported,result);
   await nodes.get('#delete-result').onclick();assert.equal(deleted,result.id);
   const fallback=new URL(nodes.get('#retest').href,'https://typeforge.example/');assert.equal(fallback.searchParams.get('duration'),'30');assert.equal(fallback.searchParams.has('qwerty'),false);
-  if(mode==='practice'){assert.match(nodes.get('#coach-explanation').textContent,/unavailable/i);assert.equal(fallback.searchParams.has('retest'),false);}
+  if(mode==='practice'){assert.match(nodes.get('#retest-note').textContent,/unavailable/i);assert.equal(fallback.searchParams.has('retest'),false);}
   else assert.match(nodes.get('#origin-comparison').textContent,/unavailable/i);
   assert.match(html,/practice=manual&pair=th&duration=30|practice=general&duration=30/);
   assert.doesNotMatch(html, /[?&]qwerty=/);
@@ -648,21 +648,19 @@ test('the Lab distinguishes missing evidence from measured gaps and explains whe
 });
 
 test('timed result headings use only the mode and explicit stored practice metadata', () => {
-  const template = sliceBetween('  const replayChoice = ', "\n  $('#result-date')");
-  const render = runInNewContext(`(result, metricCards, shell) => { const originId = null; ${template} }`, { savedResultInsights: '', wordDrillLabel });
+  const runTitle = runInNewContext(`${stripTypeScriptTypes(sliceBetween('function runTitle(', '\nasync function results()'))}; runTitle`, { wordDrillLabel });
   const focus = { pair: 'th', evidenceCount: 8, source: 'baseline', baselineVersion: 'v1', score: 1 } as const;
   const cases: [Partial<SessionResult>, string][] = [
-    [{ mode: 'assessment' }, 'ASSESSMENT'],
-    [{ mode: 'practice', manualDrill: { pair: 'th', source: 'manual' } }, 'MANUAL PAIR th'],
+    [{ mode: 'assessment' }, 'Assessment'],
+    [{ mode: 'practice', manualDrill: { pair: 'th', source: 'manual' } }, 'Pair practice · th'],
     [{ mode: 'practice', wordDrill: {word: 'morning', passageCount: 1} }, 'Word practice · morning · repeated passage'],
     [{ mode: 'practice', wordDrill: {word: 'the', passageCount: 16} }, 'Word practice · the'],
-    [{ mode: 'practice', practiceFocus: focus }, 'RECOMMENDED PRACTICE'],
-    [{ mode: 'practice', practiceFocus: { source: 'model', pair: 'th' } }, 'SUGGESTED PAIR th'],
-    [{ mode: 'practice' }, 'PRACTICE'],
+    [{ mode: 'practice', practiceFocus: focus }, 'Recommended practice'],
+    [{ mode: 'practice', practiceFocus: { source: 'model', pair: 'th' } }, 'Suggested practice · th'],
+    [{ mode: 'practice' }, 'General practice'],
   ];
-  for (const [metadata, expected] of cases) {
-    let html = '';
-    render({ ...fixture(), ...metadata }, () => '', (value: string) => { html = value; });
-    assert.equal(html.match(/<span class="tag">([^<]+)<\/span>/)?.[1], expected);
-  }
+  for (const [metadata, expected] of cases) assert.equal(runTitle({ ...fixture(), ...metadata }), expected);
+  // The saved page and the session table both name the run with it.
+  assert.ok(sliceBetween('async function results()', 'function finiteResultPage(').includes('<h1>${esc(runTitle(result))}</h1>'));
+  assert.ok(sliceBetween('async function progress()', 'async function renderCoachReadout()').includes('[runTitle(result),'));
 });

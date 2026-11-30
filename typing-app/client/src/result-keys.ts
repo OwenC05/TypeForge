@@ -45,18 +45,21 @@ export function summarizeResultKeys(source: KeySource) {
     || b.misses * a.attempts - a.misses * b.attempts || b.attempts - a.attempts || b.intervals - a.intervals);
   return { ranked, letters, attempts, tracked, passages: source.sentences.length, qwerty: source.settings.qwerty };
 }
-type Summary = ReturnType<typeof summarizeResultKeys>;
+export type KeySummary = ReturnType<typeof summarizeResultKeys>;
+type Summary = KeySummary;
 
-const label = (key: string) => key === ' ' ? 'Space' : key.toUpperCase();
-function percent(count: number, total: number) {
+export const keyLabel = (key: string) => key === ' ' ? 'Space' : key.toUpperCase();
+const label = keyLabel;
+export function percent(count: number, total: number) {
   const rate = 100 * count / total;
   if (count > 0 && rate < 0.1) return `<${decimal.format(0.1)}%`;
   if (count < total && rate > 99.9) return `>${decimal.format(99.9)}%`;
   return `${decimal.format(rate)}%`;
 }
-const quantity = (n: number, singular: string) => `${n} ${singular}${n === 1 ? '' : 's'}`;
+const quantity = (n: number, singular: string, plural = `${singular}s`) => `${n} ${n === 1 ? singular : plural}`;
 const sparse = (n: number) => n > 0 && n < sparseBelow ? ' · sparse' : '';
 const unavailable = (summary: Summary) => summary.tracked === 0 && summary.passages > 0;
+export const isSparse = (attempts: number) => attempts < sparseBelow;
 
 export function keyObservation(summary: Summary) {
   if (unavailable(summary)) return 'First-attempt letter counts are unavailable for this run.';
@@ -67,32 +70,24 @@ export function keyObservation(summary: Summary) {
   return `${label(row.key)} was missed on ${row.misses} of ${quantity(row.attempts, 'first attempt')} (${percent(row.misses, row.attempts)}).${sample}`;
 }
 
-function timing(row: Letter, summary: Summary) {
-  if (row.key === ' ') return 'Space is excluded';
-  if (!summary.qwerty) return 'Layout unsupported';
-  if (!row.intervals) return 'No intervals';
+function timing(row: Letter) {
+  if (row.key === ' ') return 'Not timed';
+  if (!row.intervals) return '—';
   const ms = Math.exp(row.logSum / row.intervals);
   const time = ms > 0 && Number.isFinite(ms) ? `${ms < 0.1 ? ms.toExponential(1) : decimal.format(ms)} ms` : 'Unavailable';
   return `${time} · ${quantity(row.intervals, 'interval')}${sparse(row.intervals)}`;
 }
-
-function scores(row: Letter, summary: Summary) {
-  if (!row.attempts) {
-    const reason = unavailable(summary) ? 'Unavailable' : 'No recorded attempts';
-    return { misses: reason, accuracy: '—' };
-  }
-  return {
-    misses: `${row.misses} / ${row.attempts} (${percent(row.misses, row.attempts)})${sparse(row.attempts)}`,
-    accuracy: percent(row.attempts - row.misses, row.attempts),
-  };
-}
+/** Incoming time appears only when this run recorded at least one eligible interval. */
+const timed = (summary: Summary) => summary.qwerty && summary.ranked.some(row => row.intervals > 0);
 
 function selectedLetter(row: Letter, summary: Summary) {
-  const score = scores(row, summary);
+  const missed = !row.attempts ? (unavailable(summary) ? 'Unavailable' : 'Not typed this run')
+    : `${row.misses} of ${quantity(row.attempts, 'first try', 'first tries')}${sparse(row.attempts)}`;
+  const accuracy = row.attempts ? percent(row.attempts - row.misses, row.attempts) : '—';
   return `<h4>${label(row.key)}</h4><dl>
-    <div><dt>Misses / first attempts</dt><dd>${score.misses}</dd></div>
-    <div><dt>First-attempt accuracy</dt><dd>${score.accuracy}</dd></div>
-    <div><dt>Incoming time</dt><dd>${timing(row, summary)}</dd></div>
+    <div><dt>Missed</dt><dd>${missed}</dd></div>
+    <div><dt>First-try accuracy</dt><dd>${accuracy}</dd></div>
+    ${timed(summary) ? `<div><dt>Incoming time</dt><dd>${timing(row)}</dd></div>` : ''}
   </dl>`;
 }
 
@@ -102,7 +97,7 @@ function picker(summary: Summary) {
     return `<label class="letter-select">Inspect a letter<select>${[...characters].map(key =>
       `<option value="${key}"${key === first ? ' selected' : ''}>${label(key)}</option>`).join('')}</select></label>`;
   }
-  return `<fieldset class="letter-board"><legend>Inspect a key</legend>${keyboardRows.map(line =>
+  return `<fieldset class="letter-board"><legend>Select a key to inspect it</legend>${keyboardRows.map(line =>
     `<div class="letter-board-row">${[...line].map(key => {
       const row = summary.letters.get(key)!;
       const state = row.misses ? 'missed' : row.attempts ? 'clean' : 'unobserved';
@@ -111,29 +106,49 @@ function picker(summary: Summary) {
       const rate = row.misses ? `<small>${percent(row.misses, row.attempts)}</small>` : '';
       return `<label class="letter-cap" data-state="${state}"><input type="radio" name="inspect-letter" value="${key}" aria-label="${label(key)}, ${count}"${key === first ? ' checked' : ''}><span>${label(key)}${rate}</span></label>`;
     }).join('')}</div>`).join('')}
-    <p class="letter-legend">Underlined keys had a miss.<span class="letter-rate-note"> Their percentages show the miss rate.</span> Dotted keys have no recorded first attempts.</p></fieldset>`;
+    <p class="letter-legend">Underlined keys had a miss, with its rate. Dotted keys weren’t typed.</p></fieldset>`;
 }
 
-export function mountResultKeys(host: HTMLElement, source: KeySource, observation: HTMLElement) {
+export type Confusion = { expected: string; actual: string; count: number };
+const esc = (text: string) => text.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
+const glyph = (key: string) => key === ' ' ? 'Space' : esc(key);
+
+/** Aligned first-attempt substitutions, most frequent first: "r for e ×2". */
+export function typedInstead(confusions: readonly Confusion[], limit = 6) {
+  if (!confusions.length) return '';
+  const shown = confusions.slice(0, limit).map(row =>
+    `<span><kbd>${glyph(row.actual)}</kbd> for <kbd>${glyph(row.expected)}</kbd>${row.count > 1 ? ` ×${row.count}` : ''}</span>`).join('');
+  const more = confusions.length > limit ? `<span class="insight-note">+${confusions.length - limit} more</span>` : '';
+  return `<p class="typed-instead"><span>Typed instead</span>${shown}${more}</p>`;
+}
+
+export const keysMethod = 'Each prompt position counts once, even after a correction. Incoming time is the geometric mean of intervals from the previous letter in the same word, using passages submitted with no mistakes or edits. Counts below 5 are marked sparse.';
+
+/** Keyboard inspector, typed-instead line and the full counts. The caller writes the finding text. */
+export function mountResultKeys(host: HTMLElement, source: KeySource, options: { confusions?: readonly Confusion[] } = {}) {
   const summary = summarizeResultKeys(source);
-  observation.textContent = keyObservation(summary);
   const scope = summary.tracked < summary.passages
-    ? ` Letter counts cover ${summary.tracked} of ${quantity(summary.passages, 'passage')}.` : '';
-  const explanation = summary.qwerty
-    ? 'Incoming time is the geometric mean from the previous letter in the same word, using eligible intervals from complete, correct, unedited passages.'
-    : 'This run has no supported physical QWERTY layout for timing. Letters are listed alphabetically.';
+    ? `Letter counts cover ${summary.tracked} of ${quantity(summary.passages, 'passage')}.` : '';
   if (!summary.attempts && !summary.ranked.some(row => row.intervals)) {
-    host.textContent = `${scope.trim()} ${summary.qwerty ? 'No eligible incoming intervals were recorded.' : 'Incoming timing requires a supported physical QWERTY layout.'}`.trim();
+    host.textContent = `${scope} ${summary.qwerty ? 'No first attempts or eligible intervals were recorded.' : 'Incoming timing requires a supported physical QWERTY layout.'}`.trim();
     return;
   }
+  const withTiming = timed(summary);
+  const typed = [...summary.letters.values()].filter(row => row.attempts || row.intervals);
+  const untyped = [...summary.letters.values()].filter(row => !row.attempts && !row.intervals).map(row => label(row.key));
+  const rows = typed.map(row => {
+    const accuracy = row.attempts ? percent(row.attempts - row.misses, row.attempts) + (sparse(row.attempts) ? ' <small>sparse</small>' : '') : '—';
+    return `<tr><th scope="row">${label(row.key)}</th><td class="${row.misses ? 'slip' : 'zero'}">${row.misses}</td><td>${row.attempts}</td><td>${accuracy}</td>${withTiming ? `<td>${timing(row)}</td>` : ''}</tr>`;
+  }).join('');
   host.innerHTML = `<div class="letter-explorer">${picker(summary)}<div class="letter-reading" aria-live="polite" aria-atomic="true">${selectedLetter(summary.ranked[0], summary)}</div></div>
-    <p class="letter-method">Each prompt position counts once, even after a correction.${scope} ${explanation} Counts below ${sparseBelow} are marked sparse.</p>
-    <details class="letter-list"><summary>All letters and counts</summary><table><caption class="sr-only">First attempts and incoming letter timing for this run</caption>
-      <thead><tr><th scope="col">Key</th><th scope="col">Misses / attempts</th><th scope="col">Accuracy</th><th scope="col">Incoming time</th></tr></thead>
-      <tbody>${[...summary.letters.values()].map(row => {
-        const score = scores(row, summary);
-        return `<tr><th scope="row">${label(row.key)}</th><td>${score.misses}</td><td>${score.accuracy}</td><td>${timing(row, summary)}</td></tr>`;
-      }).join('')}</tbody></table></details>`;
+    ${typedInstead(options.confusions ?? [])}
+    ${scope ? `<p class="insight-note">${scope}</p>` : ''}
+    <details class="letter-list"><summary>All keys and counts</summary><div class="table-scroll"><table class="insight-table"><caption class="sr-only">First attempts${withTiming ? ' and incoming letter timing' : ''} for this run</caption>
+      <thead><tr><th scope="col">Key</th><th scope="col">Missed</th><th scope="col">First tries</th><th scope="col">Accuracy</th>${withTiming ? '<th scope="col">Incoming time</th>' : ''}</tr></thead>
+      <tbody>${rows}</tbody></table></div>
+      ${untyped.length ? `<p class="insight-note">Not typed this run: ${untyped.join(', ')}.</p>` : ''}
+      ${summary.qwerty ? (withTiming ? '' : '<p class="insight-note">No incoming times: a passage is timed only when it is submitted with no mistakes or edits.</p>')
+        : '<p class="insight-note">Incoming time needs a physical QWERTY keyboard.</p>'}</details>`;
   host.onchange = event => {
     const control = event.target;
     if (!(control instanceof HTMLInputElement || control instanceof HTMLSelectElement)) return;

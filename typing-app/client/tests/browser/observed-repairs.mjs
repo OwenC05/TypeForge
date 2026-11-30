@@ -25,11 +25,11 @@ test('identical final responses keep different observed repairs after reopen and
     await page.keyboard.press(key === ' ' ? 'Space' : key);
     await page.clock.runFor(15);
   }
-  async function inspectWord(host, title) {
-    const toggle = host.locator('summary').filter({hasText: 'Word outcomes and repairs'});
-    await toggle.focus();
-    await page.keyboard.press('Enter');
-    return host.getByRole('listitem').filter({has: page.getByText(title, {exact: true})}).innerText();
+  // A row read as its header and cells, from the first table (words) or the second (pairs).
+  async function row(host, subject, table = 0) {
+    const rows = host.locator('table').nth(table).locator('tbody tr').filter({has: page.locator('th', {hasText: new RegExp(`^${subject}$`)})});
+    if (!await rows.count()) return null;
+    return rows.first().evaluate(tr => [...tr.cells].map(cell => cell.textContent.trim()));
   }
   const results = [];
   for (const swapped of [false, true]) {
@@ -43,16 +43,21 @@ test('identical final responses keep different observed repairs after reopen and
     await press('Backspace'); // Unresolved repair in the third word.
     await page.clock.fastForward(16000);
     await page.locator('#save-state').filter({hasText: 'Saved in this browser'}).waitFor();
-    await page.getByRole('button', {name: 'Inspect letters and run details'}).click();
+    await page.getByRole('button', {name: 'Inspect keys and words'}).click();
     const host = page.locator('#result-patterns');
-    const live = await inspectWord(host, 'the');
-    assert.match(live, /First pass correct on 0\/1 .*Finished correctly on 1\/1/);
-    assert.ok(live.includes(`Recovery averaged ${swapped ? 45 : 15} ms (1/1 repairs timed)`));
-    assert.match(await page.locator('#result-pairs').innerText(), /on this run|This run has no/i);
-    await page.locator('#result-pairs').getByRole('heading', {name: 'Current Suggested focus'}).waitFor();
+    const live = await row(host, 'the');
+    assert.deepEqual(live, ['the', '0/1', '1', '0', `${swapped ? 45 : 15} ms`]);
+    assert.deepEqual(await row(host, 'morning'), ['morning', '0/1', '0', '1', '—']);
+    // The run ended inside "light": its repair started but was never timed or finished.
+    assert.deepEqual(await row(host, 'light'), ['light', '—', '1', '0', 'untimed']);
+    assert.match(await host.innerText(), /1 word unfinished when time ran out/);
+    assert.match(await page.locator('#key-observation').innerText(), /left with a mistake: “morning”/);
+    assert.doesNotMatch(await page.locator('#key-observation').innerText(), /repaired after a slip: .*light/);
+    assert.match(await page.locator('#result-pairs').innerText(), /Clean intervals|This run has no/);
+    await page.locator('#result-pairs .pair-focus').getByText('Suggested focus').waitFor();
     await page.locator('#full-result').click();
     await page.reload();
-    assert.equal(await inspectWord(host, 'the'), live);
+    assert.deepEqual(await row(host, 'the'), live);
     const [download] = await Promise.all([page.waitForEvent('download'), page.locator('#export-result').click()]);
     const stream = await download.createReadStream();
     let json = '';
@@ -79,22 +84,18 @@ test('identical final responses keep different observed repairs after reopen and
   await page.getByRole('button', {name: 'menu'}).click();
   await page.getByRole('link', {name: /^progress$/i}).click();
   const history = page.locator('#pattern-history');
-  await history.getByRole('heading', {name: 'General practice and assessments · 2 sessions'}).waitFor();
-  const repeated = await inspectWord(history, 'the');
-  assert.match(repeated, /2 occurrences in 2 sessions/);
-  assert.match(repeated, /Recovery averaged 30 ms \(2\/2 repairs timed\)/);
-  assert.match(repeated, /“th” was reversed on 1\/1 attempts/);
+  await history.getByText(/latest 2 sessions of General practice and assessments/).waitFor();
+  assert.deepEqual(await row(history, 'the'), ['the', '2/2', '0/2', '2', '0', '30 ms', 'practise →']);
   await history.getByRole('link', {name: 'Practise the word “the”'}).waitFor();
-  const unfinished = history.getByRole('listitem').filter({has: page.getByText('light', {exact: true})});
-  assert.match(await unfinished.innerText(), /No scored completions · 2 unfinished/);
-  assert.match(await unfinished.innerText(), /Recovery time unavailable/);
+  assert.deepEqual((await row(history, 'th', 1)).slice(0, 5), ['th', '1/1', '1/1', '1', 'the']);
+  assert.deepEqual(await row(history, 'light'), ['light', '2/2', '—', '2', '0', 'untimed', 'practise →']);
   await page.goto(base + '/results.html?id=' + results[1].id);
   page.once('dialog', dialog => dialog.accept());
-  await page.getByRole('button', {name: 'Delete result'}).click();
-  await history.getByRole('heading', {name: 'General practice and assessments · 1 session'}).waitFor();
-  const remaining = await inspectWord(history, 'the');
-  assert.match(remaining, /Recovery averaged 15 ms \(1\/1 repairs timed\)/);
+  await page.getByRole('button', {name: 'delete', exact: true}).click();
+  await history.getByText(/latest 1 session of General practice and assessments/).waitFor();
+  assert.deepEqual(await row(history, 'the'), ['the', '1/1', '0/1', '1', '0', '15 ms']);
   assert.equal(await history.getByRole('link', {name: 'Practise the word “the”'}).count(), 0);
-  assert.doesNotMatch(await history.innerText(), /was reversed|You typed “ht”/);
+  assert.equal(await row(history, 'th', 1), null);
+  assert.doesNotMatch(await history.innerText(), /t for h/);
   assert.deepEqual(errors, []);
 });

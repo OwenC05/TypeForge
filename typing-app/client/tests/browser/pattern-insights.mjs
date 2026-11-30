@@ -16,7 +16,7 @@ try {
   page.on('pageerror', error => errors.push(error.message));
   const base = `http://127.0.0.1:${port}`;
   await page.route(base + '/pattern-test', route => route.fulfill({ contentType: 'text/html',
-    body: '<!doctype html><html lang="en"><title>Pattern check</title><meta name="viewport" content="width=device-width"><link rel="stylesheet" href="/src/style.css"><main id="test"></main></html>' }));
+    body: '<!doctype html><html lang="en"><title>Pattern check</title><meta name="viewport" content="width=device-width"><link rel="stylesheet" href="/src/style.css"><link rel="stylesheet" href="/src/insights.css"><main id="test"></main></html>' }));
   await page.goto(base + '/pattern-test');
   await page.evaluate(async () => {
     const { mountPatternResult, mountPatternHistory } = await import('/src/pattern-insights.ts');
@@ -43,74 +43,70 @@ try {
     window.patternCheck.first();
   });
 
-  const summary = page.locator('summary');
-  await page.locator('h2').filter({ hasText: 'Words and corrections' }).waitFor();
-  assert.match(await page.locator('#test').innerText(), /typed “eb” for “be” on 1\/4 attempts/);
-  await page.keyboard.press('Tab');
-  assert.equal(await summary.first().evaluate(el => el === document.activeElement), true);
-  await page.keyboard.press('Enter');
-  const words = page.locator('details').first();
-  await words.locator('li').first().waitFor();
-  assert.match(await words.innerText(), /1 repair episode across 1 occurrence in 1 session, 2 characters deleted/);
-  assert.match(await words.innerText(), /1 unfinished/);
-  assert.equal(await words.getByRole('link').count(), 0);
-
-  await page.evaluate(() => window.patternCheck.history());
   const host = page.locator('#test');
-  assert.match(await host.innerText(), /4 recent sessions checked\. 1 without word tracking/);
-  assert.match(await host.innerText(), /General practice and assessments · 2 sessions/);
-  assert.match(await host.innerText(), /Targeted practice · 1 session/);
-  assert.match(await host.innerText(), /second measured session is needed/);
-  await summary.filter({ hasText: 'Word outcomes' }).first().click();
-  const because = page.locator('li').filter({ has: page.getByText('because', { exact: true }) }).first();
-  await because.waitFor();
-  assert.match(await because.innerText(), /2\/4 \(50%\)/);
-  assert.match(await because.innerText(), /3\/4 \(75%\)/);
-  assert.match(await because.innerText(), /650 ms \(2 timings\)/);
-  assert.match(await because.innerText(), /300 ms \(2\/3 repairs timed\)/);
-  assert.equal(await because.getByRole('link', {name: 'Start General practice'}).getAttribute('href'),
-    './index.html?mode=practice&practice=general');
-  assert.match(await because.innerText(), /“be” was reversed on 1\/4 attempts here\. Across 1 other word \(“before”\), it was reversed on 0\/2 attempts/);
-  await summary.filter({ hasText: 'Letter-pair' }).first().click();
-  const pair = page.locator('li').filter({ has: page.getByText('be', { exact: true }) }).first();
-  await pair.waitFor();
-  assert.match(await pair.innerText(), /3\/6 \(50%\)/);
-  assert.match(await pair.innerText(), /1\/6 \(16.7%\)/);
-  assert.match(await pair.innerText(), /Missed in 2 of 2 words/);
-  assert.match(await pair.innerText(), /Reversal observed in 1 of those 2 words/);
-  assert.equal(await pair.getByRole('link', { name: 'Practise the pair “be”' }).getAttribute('href'),
+  // Each row is read as header plus cells, so a denominator can never lose its column.
+  const row = (table, subject) => table.locator('tbody tr').filter({ has: page.locator('th', { hasText: new RegExp(`^${subject}$`) }) }).first()
+    .evaluate(tr => [...tr.cells].map(cell => cell.textContent.trim()));
+  const section = label => page.locator('section.insight').filter({ has: page.locator('.insight-label', { hasText: label }) });
+
+  // One run: problems first, with their own denominators; clean words are counted, not listed.
+  await section('Words').waitFor();
+  assert.deepEqual(await row(section('Words').locator('table'), 'because'), ['because', '1/2', '1', '0', '480 ms']);
+  assert.match(await section('Words').innerText(), /1 other word right first time\. 1 word unfinished when time ran out\./);
+  assert.equal(await section('Words').getByRole('link').count(), 0, 'one slip in one run is not a practice target');
+  assert.deepEqual(await row(section('Pairs').locator('table'), 'be'), ['be', '2/4', '1', 'because, before', 'practise →']);
+  assert.equal(await section('Pairs').getByRole('link', { name: 'Practise the pair “be”' }).getAttribute('href'),
     './index.html?mode=practice&practice=manual&pair=be');
-  await summary.filter({ hasText: 'key confusions' }).first().click();
-  await page.getByText('Expected “b”, typed “e”', { exact: true }).first().waitFor();
-  assert.match(await host.innerText(), /3 first attempts in 2 sessions/);
-  const more = host.getByRole('button', { name: /^Show \d+ more/ }).first();
-  await more.focus();
+
+  // The full lists open from the keyboard and render only when opened.
+  await page.keyboard.press('Tab');
+  const allWords = page.locator('summary', { hasText: 'All 2 words' });
+  assert.equal(await allWords.evaluate(el => el === document.activeElement), true);
+  assert.equal(await section('Words').locator('table').count(), 1);
   await page.keyboard.press('Enter');
-  assert.equal(await page.evaluate(() => document.activeElement.tagName), 'LI');
+  const full = section('Words').locator('details table');
+  await full.waitFor();
+  assert.deepEqual(await row(full, 'because'), ['because', '2', '1/2', '1', '2', '600 ms', '480 ms']);
+  assert.deepEqual(await row(full, 'before'), ['before', '2', '1/1', '0', '0', '500 ms', '—']);
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, 'tables scroll inside their own box at 320px');
+
+  // History: ordinary sessions, ranked by recurrence, with selected practice kept apart.
+  await page.evaluate(() => window.patternCheck.history());
+  const mistakes = section('Mistakes');
+  assert.match(await mistakes.innerText(), /latest 2 sessions of General practice and assessments/);
+  assert.match(await mistakes.innerText(), /4 recent sessions checked\. 1 without word tracking\./);
+  const words = mistakes.locator('table').first();
+  assert.deepEqual(await row(words, 'because'), ['because', '2/2', '2/4', '2', '1', '300 ms', 'general →']);
+  assert.equal(await words.getByRole('link', { name: 'No dedicated “because” exercise. Start General practice' }).getAttribute('href'),
+    './index.html?mode=practice&practice=general');
+  assert.deepEqual(await row(mistakes.locator('table').nth(1), 'be'), ['be', '2/2', '3/6', '1', 'because, before', 'practise →']);
+  assert.match(await mistakes.innerText(), /Typed instead\s+e for b ×3/);
+  assert.doesNotMatch(await mistakes.innerText(), /second measured session is needed/);
+  await page.locator('summary', { hasText: 'Targeted practice · 1 session' }).click();
+  assert.match(await mistakes.locator('details', { has: page.locator('summary', { hasText: 'Targeted practice' }) }).innerText(), /second measured session is needed/);
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+
+  // Missing, clean, partial and ambiguous evidence say so without inventing a zero.
   await page.evaluate(() => window.patternCheck.old());
-  assert.match(await host.innerText(), /tracking is unavailable/);
-  assert.equal(await summary.count(), 0);
+  assert.match(await host.innerText(), /Word and correction tracking is unavailable for this run\./);
+  assert.equal(await page.locator('summary').count(), 0);
   await page.evaluate(() => window.patternCheck.clean());
-  assert.match(await host.innerText(), /1 of 1 scored word correct on the first pass\. 0 repair episodes/);
+  assert.match(await host.innerText(), /All 1 scored word right first time\./);
+  assert.match(await host.innerText(), /All 1 letter pair right first time\./);
   await page.evaluate(() => window.patternCheck.partial());
-  assert.match(await host.innerText(), /tracking covers 2 of 3 passages/);
+  assert.match(await host.innerText(), /Word tracking covers 2 of 3 passages\./);
   await page.evaluate(() => window.patternCheck.unknown());
-  await summary.first().click();
-  await host.locator('li').waitFor();
-  assert.match(await host.innerText(), /1 with unknown outcome/);
-  assert.match(await host.innerText(), /Recovery time unavailable/);
-  assert.match(await host.innerText(), /No scoreable within-word pair attempts/);
-  assert.doesNotMatch(await host.innerText(), /0%|NaN|Infinity/);
+  assert.deepEqual(await row(section('Words').locator('table'), 'be'), ['be', '—', '1', '0', 'untimed']);
+  assert.match(await host.innerText(), /1 first pass couldn’t be scored\./);
+  assert.match(await host.innerText(), /No within-word letter pairs could be scored\./);
+  assert.doesNotMatch(await host.innerText(), /0 other|0%|NaN|Infinity/);
   await page.evaluate(() => window.patternCheck.missed());
-  assert.match(await host.innerText(), /“be” finished incorrectly on 1\/1 scored completions/);
-  await summary.first().click();
-  await host.locator('li').waitFor();
-  assert.match(await host.innerText(), /No repair episodes observed\. 0 characters deleted/);
+  assert.deepEqual(await row(section('Words').locator('table'), 'be'), ['be', '0/1', '0', '1', '—']);
+  assert.deepEqual(await row(section('Pairs').locator('table'), 'be'), ['be', '1/1', '0', 'be']);
   await page.evaluate(() => window.patternCheck.incomplete());
   assert.match(await host.innerText(), /Only part of your history is shown/);
   assert.deepEqual(errors, []);
-  console.log(`Passed ${launched.engine} pattern views, denominators, drill callback, keyboard disclosure and 320px layout on port ${port}.`);
+  console.log(`Passed ${launched.engine} pattern tables, denominators, drill callback, keyboard disclosure and 320px layout on port ${port}.`);
 } finally {
   await browser?.close();
   await server.close();

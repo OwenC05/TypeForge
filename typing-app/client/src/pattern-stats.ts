@@ -19,6 +19,8 @@ function wordStats(word: string) {
     outcome: { correct: 0, incorrect: 0, unfinished: 0, unknown: 0 },
     edited: 0, repairs: 0, repairedOccurrences: 0, removed: 0, timedRepairs: 0, recoveryMs: 0,
     cleanCount: 0, cleanMs: 0, sessions: new Set<string>(), repairSessions: new Set<string>(),
+    /** Sessions where this word was missed on the first pass, repaired or left incorrect. */
+    slipSessions: new Set<string>(),
   };
 }
 
@@ -51,6 +53,7 @@ function addWord(stats: WordStats, trace: WordTrace, session: string) {
     stats.repairedOccurrences++;
     stats.repairSessions.add(session);
   }
+  if (trace.firstPass === 'missed' || trace.repairCount > 0 || trace.outcome === 'incorrect') stats.slipSessions.add(session);
   stats.repairs += trace.repairCount;
   stats.removed += trace.removedCharacters;
   stats.timedRepairs += trace.timedRepairs;
