@@ -1,6 +1,8 @@
 # Does practising my slow pair help?
 
-The optional experiment compares two of one typist’s slow pairs. Both must currently meet Suggested’s confidence threshold, have two measurement forms and have a Pair drill. TypeForge chooses the unused pairs with the closest estimated gaps among combinations that share no letter. For example, practising `th` in “the” also practises `he`, so those two pairs cannot form a round. Alphabetical order settles ties. A paused fit check or an undetected physical QWERTY keyboard prevents entry. Speeds outside the model’s training range carry an extrapolation note.
+Progress offers the optional experiment when it can match two of your slow pairs. Its invitation names the pairs and explains the time commitment. Opening the invitation leaves the decision to you. **Start the experiment** opts you in.
+
+Both pairs must meet Suggested’s confidence threshold, have a Pair drill and have fresh text for both checks. The measurement bank covers 25 pairs. Each has two separate forms with at least 30 target occurrences per form. TypeForge chooses the unused pairs with the closest estimated gaps among combinations that share no letter. For example, practising `th` in “the” also practises `he`, so those two pairs cannot form a round. Alphabetical order settles ties. A paused fit check or an undetected physical QWERTY keyboard prevents entry. Speeds outside the model’s training range carry an extrapolation note.
 
 The typist measures both pairs on fresh text. Only after a complete baseline can they reveal the fair coin flip that assigns practice. Each practice day takes two 30-second Pair blocks including the warm-up. Five days can be spread across eight local calendar days, counting the baseline day as day one. Suggested sets both pairs aside during the round. The result counts ordinary typing for each pair and separately counts measured timings of the held-back pair that occurred during assigned practice, including warm-ups and extra blocks. A drill aimed directly at the held-back pair is recorded as a deviation.
 
@@ -10,13 +12,21 @@ Each check alternates passages. Previously typed text is removed across the whol
 
 ## What the result measures
 
+The first check uses unmarked sentences and a single progress bar for the whole check. You can pause and resume. **Flip the coin** reveals the assignment after your first check is saved. The practice screen shows today’s two blocks, completed days and the deadline. Practice offers a notice when there is an assigned block or second check due. Sessions identifies experiment checks by round and before or after. They stay out of ordinary speed trends and the coach’s evidence.
+
+The result leads with how much the practised pair changed compared with the held-back pair. A zero-centred bar shows the estimate and its likely range. The two-line chart and **Time values** compare first and second check timings. **Round details** gives the counts, practice days, ordinary and incidental exposures, overall WPM and recorded deviations. An incomplete check explains what was missing and omits the headline estimate and range.
+
+**One round is a hint.** From two completed rounds you can see individual estimates and their average. A pooled verdict requires at least six completed rounds and can still be unclear. The comparison applies to these pairs and this typist.
+
 The primary contrast is the change in mean log interval for the practised pair minus the change for the held-back pair. A negative value favours practice. Convert it to percentage shortening with `100 × (1 − exp(D))`. The round interval resamples whole sentences independently within each of the four cells 10,000 times. A two-sided exact sign-flip test combines the unweighted contrasts from completed rounds. Six rounds is the earliest this test can reach 0.05. Missed practice and late follow-up remain visible alongside the original allocation.
 
 Compared with the draft preregistration, the app adds the shared-letter exclusion to gap matching, enrols one matched set at a time, allows flexible practice days and uses whole-sentence aggregates including the crossing sentence. The exact count can exceed 20. The app adds a sentence-bootstrap interval for each round. The preregistration’s untreated extra visit and volunteer group analysis belong to the study design. Overall WPM change is descriptive. Saved first-attempt pair evidence covers attributable contiguous attempts and can be trimmed. It cannot recover the denominator of all attempted occurrences after ambiguous edits, so the app omits the pair accuracy contrast. [Draft preregistration](preregistration.md)
 
-## Screen integration
+## Storage and replay
 
-Import `createExperiment` from `typing-app/client/src/experiment.ts`. Bind U4b’s `measurementForms(pair)` and `measurementBankVersion`. The default drill provider uses the existing Pair bank. `CoachInput` takes the current `readCoach()` readout, its `loadCoachModel()` table and the detected physical-QWERTY status.
+**Your experiment data** offers a local JSON export and deletion. You can cancel an open round. The pairs can be matched again if you have yet to type any check text. Once typing starts they stay used. Deleting all experiment data removes the rounds and checks and keeps completed practice blocks as ordinary practice records.
+
+The screen constructs `createExperiment` with the shipped `measurementForms(pair)` and `measurementBankVersion` in `experiment-context.ts`. The default drill provider uses the Pair bank. `CoachInput` takes the current `readCoach()` readout, its `loadCoachModel()` table and detected physical-QWERTY status.
 
 Availability counts start with all currently flagged pairs. `withMeasurement` counts those with both forms, and `withDrill` counts those that also have a Pair bank. `alreadyUsed` counts all flagged pairs used earlier. `qualifying` counts the unused pairs with both kinds of text. With at least two such pairs, `no-disjoint-pairs` means every possible combination shares a letter.
 
@@ -42,4 +52,4 @@ The exported round and its outcome expose ordinary counts by pair in `exposures.
 
 ## Verification
 
-From `typing-app/client`, run `npm run check`. The additional Chromium suite runs with `node tests/browser/experiment.mjs` and `PLAYWRIGHT_MODULE` pointing to a local Playwright Core installation. It uses an isolated real IndexedDB and the injected measurement fixture. It covers older database versions, two tabs, an interrupted check, failed writes, a clock change, a full five-day schedule, export replay and deletion. [U8 check log](U8-check.txt)
+From `typing-app/client`, run `npm run check`. The `experiment.mjs` browser suite exercises isolated IndexedDB, migrations, concurrent tabs, interrupted writes, the schedule, export replay and deletion. The `experiment-screens.mjs` suite drives the invitation, checks, coin reveal, practice, recovery and results. Set `U9_SCREENS` to a directory to save its screen matrix. [Browser commands](../verification.md#run-the-browser-suites) · [Original storage checks](U8-check.txt)

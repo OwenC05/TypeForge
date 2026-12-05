@@ -1,5 +1,38 @@
 # Local verification
 
+## Run the browser suites
+
+Use Node.js 24 or newer in `typing-app/client`. Run `npm ci` and `npm run check` first. This runs the Node unit tests, checks TypeScript and builds the app into `dist`. The browser suites run separately. They start and stop their own loopback servers, create isolated browser contexts and use synthetic typing history. Some exercise the production preview. The component and experiment fixtures also use the Vite development server.
+
+Set `PLAYWRIGHT_MODULE` to the absolute path of a local `playwright-core/index.mjs`. Use the matching Playwright Core CLI to install the binaries for Firefox and WebKit on a supported host. On Windows the Chromium runner selects installed Google Chrome when present. Set `BROWSER_PORT` to an available assigned port. Run the suites sequentially when sharing it. Give each engine its own output directory.
+
+The following PowerShell commands run one engine. Set `BROWSER_ENGINE` to `chromium`, `firefox` or `webkit` for the corresponding run. On Linux use the same environment variables and Node entry points.
+
+```powershell
+$env:BROWSER_ENGINE = 'chromium'
+$env:BROWSER_PORT = '5611'
+$env:PLAYWRIGHT_MODULE = '<absolute path to playwright-core/index.mjs>'
+$receipts = Join-Path $PWD ".playwright-mcp/$env:BROWSER_ENGINE"
+foreach ($phase in 'real', 'stage', 'typing-flow') {
+    $env:COACH_PHASE = $phase
+    $env:COACH_OUT = Join-Path $receipts $phase
+    node tests/browser/coach-app.mjs
+    if ($LASTEXITCODE) { throw "Failed coach phase $phase" }
+}
+$env:COACH_OUT = Join-Path $receipts 'p3'
+$suites = 'p3-regressions', 'drill-focus', 'real-text', 'focused-practice',
+    'historical-pair-scope', 'observed-repairs', 'pair-insights', 'pattern-insights',
+    'pair-journey', 'experiment', 'experiment-screens'
+foreach ($suite in $suites) {
+    node "tests/browser/$suite.mjs"
+    if ($LASTEXITCODE) { throw "Failed suite $suite" }
+}
+```
+
+`typing-flow.js` runs through the `typing-flow` phase and `practice-stage.mjs` through `stage`. The empty-delete regression and the real Chrome profile zoom checks are engine-specific. Record each suite’s passes, skips and failures alongside the engine, browser version and revision. Set `U9_SCREENS` to save the experiment’s 320, 390, 1280 and 1440px captures.
+
+The supplemental Windows settings-rail proof uses installed Chrome. Set `SDK_PORT` and `SDK_SCRATCHPAD` (an existing writable directory) and run `node tests/browser/ui-sdk-agent.mjs`. Its companion `ui-sdk-cost.mjs` measures bundle sizes. Physical devices, manual screen readers and operating-system IMEs need separate evidence. [Browser fixtures](../typing-app/client/tests/browser/) · [Earlier dated checks below](#focused-practice-integration--30-november-2026)
+
 ## Focused practice integration · 30 November 2026
 
 On Windows at `c069073`, `npm run check` passed 269 client tests with seven existing skips, followed by TypeScript checking and the production build. Unit tests checked word exercises against the permitted practice banks and validated the saved target and passage count. Even clean, fully typed word drills supplied no coach evidence, ordinary pair timings or assessment calibration.
