@@ -280,14 +280,18 @@ async function focusedCases(page, base, widths, shot, why, check) {
     const held = new Promise(resolve => { release = resolve; });
     const match = '**/coach-table-*.js';
     await page.route(match, async route => { await held; await route.continue(); });
-    await page.goto(base + '/index.html?practice=general');
     const rail = page.locator('#suggested-item');
-    assert.equal(await rail.innerText(), 'suggested');
     const geometry = () => page.evaluate(() => ['#suggested-item', '#rail', '#prompt', '#prompt .cursor'].map(id => {
       const r = document.querySelector(id).getBoundingClientRect(); return [r.x, r.y, r.width, r.height];
     }));
-    const before = await geometry();
-    release();
+    let before;
+    try {
+      // WebKit waits for the held coach chunk at window.load. The passage is ready earlier.
+      await page.goto(base + '/index.html?practice=general', {waitUntil: 'commit'});
+      await page.locator('#prompt .cursor').waitFor();
+      assert.equal(await rail.innerText(), 'suggested');
+      before = await geometry();
+    } finally { release(); }
     await rail.filter({hasText:'suggested · ou'}).waitFor();
     assert.deepEqual(await geometry(), before, 'the late key label leaves the rail, passage and caret fixed');
     assert.equal(await page.locator('.practice-target').count(), 0, 'General stays unmarked when the rail learns its Suggested pair');
@@ -299,7 +303,7 @@ async function focusedCases(page, base, widths, shot, why, check) {
   const pending = new Promise(resolve => { resume = resolve; });
   await page.route('**/coach-table-*.js', async route => { await pending; await route.continue(); });
   try {
-    await page.goto(base + '/index.html?practice=recommended');
+    await page.goto(base + '/index.html?practice=recommended', {waitUntil: 'commit'});
     await page.locator('#exercise-warning').filter({hasText:'Checking your saved timings…'}).waitFor();
     await shot(page, 'suggested-loading', 'Suggested requested while the saved coach read is held. No target has been assigned yet.');
   } finally { resume(); }
