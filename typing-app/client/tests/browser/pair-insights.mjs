@@ -130,9 +130,12 @@ test('built Progress reports the scan boundary and suppresses Suggested on poor 
     await page.reload();
     const panel = page.locator('#pair-progress');
     await panel.getByText(/paused until your typing fits better/).waitFor();
-    await panel.getByText('Look up any pair').click();
+    await panel.getByText('Look up a pair').click();
     await panel.getByText(/500 saved records checked.*history scan reached its limit/).waitFor();
     assert.equal(await panel.getByRole('link', { name: 'Start Suggested practice' }).count(), 0);
     assert.equal(await panel.getByRole('table').locator('tbody tr').count(), 1);
+    await page.goto(`${base}/progress.html?pair=ou`);
+    await panel.getByText('No timings for ou in the General practice or assessment history checked.').waitFor();
+    await panel.getByText(/500 saved records checked.*history scan reached its limit/).waitFor();
   });
 });

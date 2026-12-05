@@ -1,7 +1,7 @@
 import { FIT_MIN_SENTENCES, HISTORY_LIMIT, readCoach, type CoachReadout } from './coach.ts';
 import { drawLineChart } from './chart.ts';
 import { isFiniteSource, type SavedSource } from './finite-practice-result.ts';
-import { exampleWords, exerciseWords, intervalLabel, observedPairTimes, ordinaryPairHistory, pairTrend } from './pair-insights-data.ts';
+import { exampleWords, exerciseWords, intervalLabel, observedPairTimes, ordinaryPairHistory, pairTrend, practiceHref } from './pair-insights-data.ts';
 import { insightSection } from './pattern-insights.ts';
 import { gapPhrase } from './gap-wording.ts';
 import { readJourneys } from './journey-history.ts';
@@ -245,7 +245,7 @@ export async function mountPairProgress(host: HTMLElement, sources: readonly Sav
   const { section, body } = insightSection('Pairs', 2, 'pair-progress-title');
   const cards = el('div', 'Reading your pair journeys…');
   const lookup = el('details', undefined, 'pair-lookup');
-  lookup.append(el('summary', 'Look up any pair'));
+  lookup.append(el('summary', 'Look up a pair'));
   const followUp = el('div', undefined, 'insight-stack');
   lookup.append(followUp);
   body.append(cards, lookup);
@@ -268,8 +268,10 @@ export async function mountPairProgress(host: HTMLElement, sources: readonly Sav
   }
   const loadLookup = () => showPairLookup(followUp, journeys?.map(j => j.pair) ?? [], coach?.focus?.pair, pair, after)
     .catch(() => { followUp.textContent = 'Saved pair timings could not be read.'; });
-  if (lookup.open) await loadLookup();
-  else lookup.addEventListener('toggle', loadLookup, { once: true });
+  if (lookup.open) {
+    await loadLookup();
+    if (pair && !originId && document.activeElement === document.body) followUp.querySelector('select')?.focus();
+  } else lookup.addEventListener('toggle', loadLookup, { once: true });
 }
 
 async function showPairLookup(followUp: HTMLElement, journeyPairs: string[], suggestedPair: string | undefined, pair: string | null, after?: SavedSource) {
@@ -278,15 +280,26 @@ async function showPairLookup(followUp: HTMLElement, journeyPairs: string[], sug
   const history = ordinaryPairHistory(read.results);
   const totals = new Map<string, number>();
   for (const run of history) for (const [name, stats] of run.pairs) totals.set(name, (totals.get(name) ?? 0) + stats.count);
-  const choices = new Set([...journeyPairs, ...[...totals].sort((a, b) => b[1] - a[1]).map(([name]) => name)]);
+  const requestedWithoutTimings = pair && !totals.has(pair) ? [pair] : [];
+  const choices = new Set([...requestedWithoutTimings, ...journeyPairs, ...[...totals].sort((a, b) => b[1] - a[1]).map(([name]) => name)]);
   if (suggestedPair) choices.add(suggestedPair);
-  if (pair) choices.add(pair);
-  followUp.replaceChildren();
-  followUp.append(el('p', 'Physical QWERTY timings from clean passages in General practice and assessments. Flagged runs and targeted practice are excluded.', 'insight-note'));
+  const eligibility = el('p', 'Physical QWERTY timings from clean passages in General practice and assessments. Flagged runs and targeted practice are excluded.', 'insight-note');
+  const scope = el('p', historyScope(read), 'insight-note');
+  followUp.replaceChildren(eligibility);
   if (choices.size) {
     const detail = el('div', undefined, 'insight-stack');
     const initial = pair ?? choices.values().next().value!;
-    const show = (value: string) => showTrend(detail, history, value, after);
+    const complete = read.complete && !read.diagnostics.invalidRows && !read.diagnostics.unindexableRows;
+    const show = (value: string) => {
+      const empty = !after && !totals.has(value);
+      eligibility.hidden = empty;
+      scope.hidden = empty && complete;
+      if (!empty) return showTrend(detail, history, value, after);
+      const message = complete ? `No timings for ${value} yet in General practice or assessments.` :
+        `No timings for ${value} in the General practice or assessment history checked.`;
+      const href = practiceHref({ kind: 'pair', pair: value });
+      detail.replaceChildren(el('p', message), link(href ? `Practise ${value} →` : 'Practise General →', href ?? general));
+    };
     followUp.append(picker('Letter pair', [...choices], initial, value => {
       window.history.replaceState(null, '', progressHref(value, after?.id));
       show(value);
@@ -295,5 +308,5 @@ async function showPairLookup(followUp: HTMLElement, journeyPairs: string[], sug
   } else {
     followUp.append(el('p', 'No eligible pair timings in the history checked yet.', 'insight-note'));
   }
-  followUp.append(el('p', historyScope(read), 'insight-note'));
+  followUp.append(scope);
 }

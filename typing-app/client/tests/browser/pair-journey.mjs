@@ -6,6 +6,7 @@ import { pathToFileURL } from 'node:url';
 import { after, before, test } from 'node:test';
 import { preview } from 'vite';
 import { almostCaughtUp, date, drill, exampleBlock, improvingHistory, interval, ordinary } from '../fixtures/pair-journey.ts';
+import { timedPractice } from '../fixtures/timed-practice.ts';
 import { validateResult } from '../../src/storage.ts';
 import { installSyntheticDatabase, launchBrowser } from './browser-engine.mjs';
 
@@ -64,8 +65,8 @@ async function add(page, rows, validate = true) {
   }), rows);
 }
 
-async function capture(page, name, description, fold = false) {
-  for (const [width, height] of fold ? [widths[0]] : widths) {
+async function capture(page, name, description, { fold = false, viewports = fold ? [widths[0]] : widths } = {}) {
+  for (const [width, height] of viewports) {
     await page.setViewportSize({ width, height });
     // Full-page screenshots also paint fixed content. Capture at the document origin
     // so the offscreen skip link stays outside the image after following a deep link.
@@ -73,7 +74,7 @@ async function capture(page, name, description, fold = false) {
     // Let resize observers redraw at the actual width with the test clock paused.
     await page.clock.runFor(32);
     const geometry = await page.evaluate(state => {
-      const selector = { 'link-lookup': '.pair-lookup', 'link-archived': '.journey-row[open]', 'several-journeys': '.journey-ledger',
+      const selector = { 'link-lookup': '.pair-lookup', 'link-no-timings': '.pair-lookup', 'link-archived': '.journey-row[open]', 'several-journeys': '.journey-ledger',
         'real-text': '#real-trend', 'mistakes-five': '#pattern-history', 'ready-why': '.why-panel',
         'drill-caveat': '#drill-focus', 'graduation-saved': '.graduation-line', 'graduation-in-place': '.graduation-line' }[state] ?? '#pair-progress';
       const target = document.querySelector(selector)?.getBoundingClientRect();
@@ -103,7 +104,7 @@ test('baseline above the fold with the same improving history', { skip: !baselin
   const page = await fresh(t, improvingHistory());
   await page.reload();
   await page.locator('#pair-progress select').first().waitFor();
-  await capture(page, 'fold-before', 'Integrated parent build, same seven seeded blocks as fold-after.', true);
+  await capture(page, 'fold-before', 'Integrated parent build, same seven seeded blocks as fold-after.', { fold: true });
 });
 
 test('empty, first suggestion and measuring are distinct; manual practice cannot start the journey', { skip: !!baseline }, async t => {
@@ -139,7 +140,7 @@ test('improving and no clear change, chart data, disclosure ordering, drill cave
   assert.match(await card.innerText(), /1 Suggested block · 1 Pair block · 26 timings/);
   assert.equal(await card.locator('[aria-hidden="true"] circle').count(), 4);
   await capture(page, 'improving', 'Two baseline blocks, a Suggested and a manual block, then General and assessment measurements.');
-  await capture(page, 'fold-after', 'Same seven seeded blocks as fold-before, at the top of Progress.', true);
+  await capture(page, 'fold-after', 'Same seven seeded blocks as fold-before, at the top of Progress.', { fold: true });
   await card.getByText('Chart values').click();
   assert.deepEqual(await card.locator('tbody td:first-of-type').allTextContents(), ['12', '10', '8', '8']);
   await capture(page, 'chart-values', 'The daily ratio chart’s text alternative is open.');
@@ -172,6 +173,35 @@ test('improving and no clear change, chart data, disclosure ordering, drill cave
   await progress(steady);
   await lead(steady).getByText(/No clear change yet/).waitFor();
   await capture(steady, 'no-clear-change', 'The 24 post-start timings remain near the start ratio.');
+});
+
+test('a link to a pair with no timings selects it first and opens its Pair practice', { skip: !!baseline }, async t => {
+  const measured = { ...timedPractice(['001']), completedAt: date(3) };
+  assert.equal(measured.sentences[0].pairs.ou, undefined);
+  const page = await fresh(t, [measured, drill(5, 'th')]);
+  await progress(page);
+  const lookup = page.locator('.pair-lookup');
+  await lookup.getByText('Look up a pair').click();
+  const select = lookup.getByLabel('Letter pair', { exact: true });
+  await select.waitFor();
+  assert.equal(await select.locator('option[value="ou"]').count(), 0);
+  await progress(page, '?pair=ou');
+  const message = lookup.getByText('No timings for ou yet in General practice or assessments.', { exact: true });
+  await message.waitFor();
+  assert.equal(await select.inputValue(), 'ou');
+  assert.equal(await select.evaluate(el => el === document.activeElement), true);
+  assert.deepEqual((await select.locator('option').allTextContents()).slice(0, 2), ['ou', 'th']);
+  assert.equal(await lookup.getByRole('table').count(), 0);
+  await capture(page, 'link-no-timings', 'Opened ?pair=ou with a th journey and no ordinary ou timings.', { viewports: [widths[1]] });
+  await select.selectOption('th');
+  await lookup.getByRole('table').waitFor();
+  await select.selectOption('ou');
+  await message.waitFor();
+  await lookup.getByRole('link', { name: 'Practise ou →' }).click();
+  await page.locator('#block-identity').filter({ hasText: /Pair practice.*ou/i }).waitFor();
+  await progress(page, '?pair=qz');
+  await lookup.getByText('No timings for qz yet in General practice or assessments.').waitFor();
+  assert.match(await lookup.getByRole('link', { name: 'Practise General →' }).getAttribute('href'), /practice=general/);
 });
 
 test('graduation freezes; the next suggestion leads and older journeys remain reachable', { skip: !!baseline }, async t => {
