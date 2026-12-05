@@ -83,6 +83,13 @@ test('General, assessment and custom text keep their settings, reading position 
       await ready();
       await page.waitForFunction(() => !document.querySelector('#typing-input').disabled);
     }
+    async function labEvidence() {
+      await page.goto(base + '/lab.html');
+      const evidence = page.locator('.coach-readout');
+      await evidence.waitFor();
+      return evidence.innerText();
+    }
+    const emptyLab = await labEvidence();
     await page.goto(base + '/');
     await ready();
     await page.waitForFunction(() => globalThis.__synthetic?.opened.length > 0);
@@ -293,6 +300,7 @@ test('General, assessment and custom text keep their settings, reading position 
     let exported = '';
     for await (const chunk of await download.createReadStream()) exported += chunk;
     assert.equal(JSON.parse(exported).settings.text, 'custom');
+    assert.equal(await labEvidence(), emptyLab);
     assert.deepEqual(errors, []);
     await context.close();
   } finally { await browser?.close(); await server.close(); }
