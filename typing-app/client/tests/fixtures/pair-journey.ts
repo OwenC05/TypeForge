@@ -45,9 +45,14 @@ export function drill(day: number, pair = 'ou', manual = false) {
     ...(manual ? { manualDrill: { source: 'manual', pair } } : { practiceFocus: { source: 'model', pair } }) });
 }
 
-export function improvingHistory() {
+export function earlyJourneyHistory() {
   return [ordinary(2, 6, 2.3), ordinary(3, 6, 2.3), drill(5), ordinary(6, 10, 1.70),
-    drill(7, 'ou', true), ordinary(8, 8, 1.54, 'assessment'), ordinary(9, 8, 1.50)];
+    drill(7, 'ou', true), ordinary(8, 8, 1.54, 'assessment'), ordinary(9, 8, 1.50)]
+    .map((row, i) => ({ ...row, id: `00000000-0000-4000-8000-${String(i + 1).padStart(12, '0')}` }));
+}
+
+export function improvingHistory() {
+  return [...earlyJourneyHistory(), ordinary(10, 10, 1.35)];
 }
 
 /** 49 clean post-start timings means withdrawing ten still leaves only 39. */

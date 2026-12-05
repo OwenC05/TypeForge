@@ -1,11 +1,12 @@
 // Production build, temporary Chrome profiles and redirected IndexedDB. Set JOURNEY_SCREENS to capture the matrix.
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { after, before, test } from 'node:test';
 import { preview } from 'vite';
-import { almostCaughtUp, date, drill, exampleBlock, improvingHistory, interval, ordinary } from '../fixtures/pair-journey.ts';
+import { almostCaughtUp, date, drill, earlyJourneyHistory, exampleBlock, improvingHistory, interval, ordinary } from '../fixtures/pair-journey.ts';
 import { timedPractice } from '../fixtures/timed-practice.ts';
 import { validateResult } from '../../src/storage.ts';
 import { installSyntheticDatabase, launchBrowser } from './browser-engine.mjs';
@@ -13,6 +14,8 @@ import { installSyntheticDatabase, launchBrowser } from './browser-engine.mjs';
 const port = Number(process.env.BROWSER_PORT ?? 5471);
 const base = `http://127.0.0.1:${port}`;
 const screens = process.env.JOURNEY_SCREENS;
+const screenNames = process.env.JOURNEY_SCREEN_NAMES?.split(',');
+const recordScreen = name => screens && (!screenNames || screenNames.includes(name));
 const baseline = process.env.JOURNEY_BASELINE;
 const widths = [[1440, 900], [390, 844], [320, 640]];
 const manifest = [];
@@ -40,7 +43,9 @@ async function fresh(t, rows = [], existing) {
   const errors = [];
   page.on('pageerror', e => errors.push(e.message));
   t.after(() => assert.deepEqual(errors, []));
-  await page.clock.install({ time: new Date(date(9)) });
+  // Pause before navigation. A busy Chrome process can take over a second
+  // between commands, so give the clock a full day before the target instant.
+  await page.clock.install({ time: new Date(date(8)) });
   await page.clock.pauseAt(new Date(+new Date(date(9)) + 1000));
   await page.goto(base + '/progress.html');
   await page.locator('#history-content').waitFor();
@@ -65,7 +70,7 @@ async function add(page, rows, validate = true) {
   }), rows);
 }
 
-async function capture(page, name, description, { fold = false, viewports = fold ? [widths[0]] : widths } = {}) {
+async function capture(page, name, description, { fold = false, card = false, viewports = fold ? [widths[0]] : widths } = {}) {
   for (const [width, height] of viewports) {
     await page.setViewportSize({ width, height });
     // Full-page screenshots also paint fixed content. Capture at the document origin
@@ -78,6 +83,11 @@ async function capture(page, name, description, { fold = false, viewports = fold
         'real-text': '#real-trend', 'mistakes-five': '#pattern-history', 'ready-why': '.why-panel',
         'drill-caveat': '#drill-focus', 'graduation-saved': '.graduation-line', 'graduation-in-place': '.graduation-line' }[state] ?? '#pair-progress';
       const target = document.querySelector(selector)?.getBoundingClientRect();
+      if (state === 'card-estimate') {
+        const chart = document.querySelector('.journey-chart');
+        const right = chart.querySelector('tbody td:last-child').getBoundingClientRect().right;
+        if (right > chart.getBoundingClientRect().right + 1) throw new Error('The estimate table clips its ratios.');
+      }
       const controls = [...document.querySelectorAll('#pair-progress summary, #pair-progress select, #pair-progress .go, #real-trend button')]
         .map(el => el.getBoundingClientRect()).filter(rect => rect.height && rect.width);
       return { pageWidth: document.documentElement.scrollWidth, viewport: innerWidth, pageHeight: document.documentElement.scrollHeight,
@@ -87,8 +97,12 @@ async function capture(page, name, description, { fold = false, viewports = fold
     assert.ok(geometry.pageWidth <= geometry.viewport, JSON.stringify({ name, width, geometry }));
     if (width < 760 && geometry.shortestControl !== null) assert.ok(geometry.shortestControl >= 44, JSON.stringify({ name, width, geometry }));
     const file = `${name}-${width}x${height}.png`;
-    if (screens) await page.screenshot({ path: path.join(screens, file), fullPage: !fold, animations: 'disabled' });
-    manifest.push({ name, description, file, width, height, fullPage: !fold, ...geometry });
+    if (recordScreen(name)) {
+      const options = { path: path.join(screens, file), animations: 'disabled' };
+      if (card) await lead(page).screenshot(options);
+      else await page.screenshot({ ...options, fullPage: !fold });
+      manifest.push({ name, description, file, width, height, fullPage: !fold && !card, ...geometry });
+    }
   }
   await page.setViewportSize({ width: 1440, height: 900 });
 }
@@ -100,11 +114,60 @@ const progress = async (page, query = '') => {
 const lead = page => page.locator('#pair-progress .journey-card').first();
 const finished = () => [...almostCaughtUp(), ordinary(11, 1)];
 
-test('baseline above the fold with the same improving history', { skip: !baseline }, async t => {
-  const page = await fresh(t, improvingHistory());
-  await page.reload();
-  await page.locator('#pair-progress select').first().waitFor();
-  await capture(page, 'fold-before', 'Integrated parent build, same seven seeded blocks as fold-after.', { fold: true });
+test('journey calibration matches the selection-day why and measures the same saved history on either build', async t => {
+  const history = earlyJourneyHistory();
+  const digest = createHash('sha256').update(JSON.stringify(history)).digest('hex');
+  const page = await fresh(t, history.slice(0, 2));
+  await page.goto(base + '/index.html?practice=recommended');
+  await page.locator('#block-identity').filter({ hasText: /Suggested practice.*ou/i }).waitFor();
+  await page.locator('#why-trigger').click();
+  const why = await page.locator('#coach-why').innerText();
+  const estimate = why.match(/Your ou takes (.+?) at your speed \(12 timings\)/)?.[1];
+  assert.ok(estimate, why);
+  await add(page, history.slice(2, 4));
+  await progress(page);
+  const card = lead(page);
+  if (!baseline) {
+    const measuring = await card.locator('.journey-summary').innerText();
+    assert.ok(measuring.includes('ou took ' + estimate), measuring);
+    assert.match(measuring, /Measuring: 10 of 20/);
+    await capture(page, 'card-measuring', 'Ten ordinary timings after selection; the card repeats the original Suggested estimate.', { card: true });
+  }
+  await add(page, history.slice(4));
+  await progress(page);
+  const summary = await card.locator('.journey-summary').innerText();
+  if (baseline) {
+    assert.equal(await card.locator('.journey-state').textContent(), 'improving');
+    assert.ok(!summary.includes('it took ' + estimate), summary);
+    await capture(page, 'card-before', `Original rule, 26 later timings. Saved history SHA-256 ${digest}.`, { card: true });
+    return;
+  }
+  assert.equal(await card.locator('.journey-state').textContent(), 'practising');
+  assert.ok(summary.includes('When Suggested picked it on 5 Dec, it took ' + estimate), summary);
+  await capture(page, 'card-after', `Posterior baseline, same 26 later timings. Saved history SHA-256 ${digest}.`, { card: true });
+  await add(page, [ordinary(10, 10, 1.35)]);
+  await progress(page);
+  assert.equal(await card.locator('.journey-state').textContent(), 'improving');
+  assert.match(await card.locator('.journey-summary').innerText(), /likely \d+–\d+% less/);
+  await capture(page, 'card-improving', 'Ten further ordinary timings support improvement on both windows.', { card: true });
+  await card.getByText('Chart values').click();
+  await card.getByRole('rowheader', { name: 'Estimate · 5 Dec' }).waitFor();
+  await capture(page, 'card-estimate', 'Chart values distinguish the selection estimate from daily observations.', { card: true });
+
+  const finishedPage = await fresh(t, finished());
+  await progress(finishedPage);
+  assert.equal(await lead(finishedPage).locator('.journey-state').textContent(), 'caught up');
+  await capture(finishedPage, 'card-caught-up', 'Fifty ordinary timings meet the graduation guard.', { card: true });
+  await add(finishedPage, [ordinary(12, 10, 1, 'practice', 4), drill(13, 'th')]);
+  await progress(finishedPage);
+  await finishedPage.locator('.journey-row > summary').click();
+  await finishedPage.locator('.journey-row[open] .journey-card').waitFor();
+  assert.deepEqual(await finishedPage.locator('.journey-glyph').allTextContents(), ['th', 'ou']);
+  await capture(finishedPage, 'progress-two', 'Progress with the current th journey and the completed ou journey expanded.');
+  const thin = await fresh(t, [drill(5), ordinary(6, 4)]);
+  await progress(thin);
+  assert.match(await lead(thin).locator('.journey-summary').innerText(), /Suggested picked ou on 5 Dec\. Measuring: 4 of 20/);
+  await capture(thin, 'card-no-baseline', 'Historical selection without an eligible starting estimate.', { card: true });
 });
 
 test('empty, first suggestion and measuring are distinct; manual practice cannot start the journey', { skip: !!baseline }, async t => {
@@ -137,12 +200,12 @@ test('improving and no clear change, chart data, disclosure ordering, drill cave
   await progress(page);
   const card = lead(page);
   assert.equal(await card.locator('.journey-state').textContent(), 'improving');
-  assert.match(await card.innerText(), /1 Suggested block · 1 Pair block · 26 timings/);
-  assert.equal(await card.locator('[aria-hidden="true"] circle').count(), 4);
+  assert.match(await card.innerText(), /1 Suggested block · 1 Pair block · 36 timings/);
+  assert.equal(await card.locator('[aria-hidden="true"] circle').count(), 5);
   await capture(page, 'improving', 'Two baseline blocks, a Suggested and a manual block, then General and assessment measurements.');
-  await capture(page, 'fold-after', 'Same seven seeded blocks as fold-before, at the top of Progress.', { fold: true });
+  await capture(page, 'fold-after', 'Improving after 36 ordinary timings, at the top of Progress.', { fold: true });
   await card.getByText('Chart values').click();
-  assert.deepEqual(await card.locator('tbody td:first-of-type').allTextContents(), ['12', '10', '8', '8']);
+  assert.deepEqual(await card.locator('tbody td:first-of-type').allTextContents(), ['12', '10', '8', '8', '10']);
   await capture(page, 'chart-values', 'The daily ratio chart’s text alternative is open.');
   await progress(page, '?pair=ou');
   assert.equal(await card.evaluate(el => el === document.activeElement), true);
@@ -158,7 +221,7 @@ test('improving and no clear change, chart data, disclosure ordering, drill cave
   const counts = (await select.locator('option').allTextContents()).slice(1).map(p => totals.get(p));
   assert.deepEqual(counts, counts.toSorted((a, b) => b - a));
   await capture(page, 'link-lookup', 'Opened progress.html?pair=th; the ordinary timing lookup opens at th.');
-  const pairBlock = drill(10);
+  const pairBlock = drill(11);
   await add(page, [pairBlock]);
   await page.goto(base + '/results.html?id=' + pairBlock.id);
   await page.locator('.drill-journey').filter({ hasText: /improving/ }).waitFor();
@@ -166,9 +229,9 @@ test('improving and no clear change, chart data, disclosure ordering, drill cave
   await page.goto(base + '/index.html?practice=recommended');
   await page.locator('#block-identity').filter({ hasText: /Suggested practice.*ou/i }).waitFor();
   await page.locator('#why-trigger').click();
-  await page.locator('#coach-why').getByText(/Since Suggested picked it on 5 Dec.*26 timings/).waitFor();
+  await page.locator('#coach-why').getByText(/Since Suggested picked it on 5 Dec.*36 timings/).waitFor();
   assert.doesNotMatch(await page.locator('#exercise-warning').innerText(), /Since Suggested picked/);
-  await capture(page, 'ready-why', 'Ready Suggested explanation after 26 ordinary timings; the reserved slot keeps its original copy.');
+  await capture(page, 'ready-why', 'Ready Suggested explanation after 36 ordinary timings; the reserved slot keeps its original copy.');
   const steady = await fresh(t, [ordinary(2, 8, 2.3), drill(5), ordinary(6, 12, 2.3), ordinary(7, 12, 2.3)]);
   await progress(steady);
   await lead(steady).getByText(/No clear change yet/).waitFor();
@@ -300,7 +363,7 @@ test('Real text has its own duration control and excludes custom and assessment 
   await trend.getByRole('button', { name: '120 s', exact: true }).click();
   assert.match(await trend.innerText(), /2 real-text General practice blocks at 120 s/);
   assert.equal(await trend.locator('svg circle').count(), 2);
-  assert.match(await lead(page).innerText(), /26 timings/);
+  assert.match(await lead(page).innerText(), /36 timings/);
   await capture(page, 'real-text', 'Separate TypeForge real-text speed series; both duration choices are exercised.');
 });
 
@@ -368,7 +431,7 @@ test('the pair ledger fits actual 200% browser zoom in a 1440px Chrome window', 
   assert.equal(geometry.outerWidth, 1440); assert.equal(geometry.dpr, 2);
   assert.ok(geometry.innerWidth <= 720 && geometry.pageWidth <= geometry.innerWidth);
   const file = 'zoom-200-1440.png';
-  if (screens) {
+  if (recordScreen('zoom-200')) {
     const cdp = await context.newCDPSession(page);
     const { contentSize } = await cdp.send('Page.getLayoutMetrics');
     const shot = await cdp.send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: true,
@@ -377,6 +440,6 @@ test('the pair ledger fits actual 200% browser zoom in a 1440px Chrome window', 
     assert.equal(png.readUInt32BE(16), geometry.innerWidth * geometry.dpr, 'all physical pixels of the zoomed page captured');
     await writeFile(path.join(screens, file), png);
     await cdp.detach();
+    manifest.push({ name: 'zoom-200', file, description: 'Actual Chrome appearance zoom at 200%, improving history and focused journey.', ...geometry });
   }
-  manifest.push({ name: 'zoom-200', file, description: 'Actual Chrome appearance zoom at 200%, improving history and focused journey.', ...geometry });
 });

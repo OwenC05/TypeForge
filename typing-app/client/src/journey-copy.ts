@@ -1,5 +1,5 @@
 import { gapAmount, gapPhrase } from './gap-wording.ts';
-import type { Journey } from './journey.ts';
+import { journeyDifference, type Journey } from './journey.ts';
 
 const dateFormat = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short' });
 export const journeyDate = (iso: string) => dateFormat.format(new Date(iso));
@@ -18,6 +18,21 @@ export function journeyChange(before: number | null, after: number) {
   return `${start} → ${end}`;
 }
 
+function changeRange(j: Journey) {
+  const difference = journeyDifference(j.before, j.after);
+  if (!difference) return '';
+  // Back-transform both ends of the pointwise 95% interval on the log-time ratio.
+  const percent = (drop: number) => Math.round(-100 * Math.expm1(-drop));
+  const amount = (n: number) => n === 0 ? 'no change' : `${Math.abs(n)}% ${n > 0 ? 'less' : 'more'}`;
+  const estimate = percent(difference.drop);
+  const low = percent(difference.drop - 1.96 * difference.se);
+  const high = percent(difference.drop + 1.96 * difference.se);
+  const range = low === high ? amount(low) : low * high > 0
+    ? `${Math.min(Math.abs(low), Math.abs(high))}–${Math.max(Math.abs(low), Math.abs(high))}% ${low > 0 ? 'less' : 'more'}`
+    : `${amount(low)} to ${amount(high)}`;
+  return ` Relative to expected, that’s ${estimate ? 'about ' + amount(estimate) + ' time' : 'about the same time'} (likely ${range}).`;
+}
+
 export function journeySummary(j: Journey) {
   const day = journeyDate(j.start.completedAt);
   const start = j.before.gap === null ? `Suggested picked ${j.pair} on ${day}.` :
@@ -25,10 +40,10 @@ export function journeySummary(j: Journey) {
   if (j.after.gap === null || j.after.count < 20) return `${start} Measuring: ${j.after.count} of 20 timings ${j.windowFull ? 'in the latest 200 eligible passages' : 'in General practice so far'}.`;
   if (j.state === 'caught up') {
     const ending = j.before.gap === null ? `. Suggested picked it on ${day}.` : `, from ${gapAmount(j.before.gap)} on ${day}.`;
-    return `${j.pair} has caught up. It now ${gapPhrase(j.after.gap)} at your speed${ending}`;
+    return `${j.pair} has caught up. It now ${gapPhrase(j.after.gap)} at your speed${ending}${changeRange(j)}`;
   }
   const baseline = j.before.gap === null ? start : `When Suggested picked it on ${day}, it ${took(j.before.gap)}.`;
-  return `In General practice, ${j.pair} now ${gapPhrase(j.after.gap)} at your speed. ${baseline}${j.state === 'practising' ? ' No clear change yet.' : ''}`;
+  return `In General practice, ${j.pair} now ${gapPhrase(j.after.gap)} at your speed. ${baseline}${j.state === 'practising' ? ' No clear change yet.' : changeRange(j)}`;
 }
 
 export function journeyMeta(j: Journey) {
