@@ -87,7 +87,7 @@ test('built Progress shows supported focus, strict follow-up, missing values and
     await seed(page, [anchor, measured, single, missing, different, flagged, timeout, run('10', ['001'])]);
     await page.goto(`${base}/progress.html?pair=th&after=${anchor.id}#pair-progress`);
     const panel = page.locator('#pair-progress');
-    await panel.getByText(/estimated to take .+% longer than expected/).waitFor();
+    await panel.getByText(/takes about .+(?:% longer than|× as long as) expected at your speed/).waitFor();
     assert.equal(await panel.locator('.pair-focus strong').textContent(), 'th');
     assert.match(await panel.locator('.pair-focus').innerText(), /13 clean timings/);
     const table = panel.getByRole('table');

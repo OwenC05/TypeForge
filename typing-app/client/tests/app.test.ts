@@ -10,6 +10,8 @@ import { isFiniteSource } from '../src/finite-practice-result.ts';
 import { FIT_MIN_SENTENCES } from '../src/coach.ts';
 import { TypingEngine } from '../src/engine.ts';
 import { wordDrillLabel } from '../src/word-drill.ts';
+import { completedLabel, drillTarget } from '../src/drill-focus.ts';
+import { gapAmount } from '../src/gap-wording.ts';
 import { CORPUS_VERSION, practicePrompts, selectPrompts } from '../src/corpus.ts';
 import { manualPairs, selectAssessmentPrompts, selectPairPrompts } from '../src/corpus-v2.ts';
 
@@ -558,7 +560,7 @@ test('optional corrupt or deleted origins retain current results, export/delete 
    getResult:async(id:string)=>{assert.notEqual(id,result.id,'the current record comes from the source union');if(state==='corrupt')throw Error('corrupt origin');return undefined;},
    isFiniteSource,finiteResultPage:()=>assert.fail('a timed result is never shown as finite'),getStorageDiagnostics:()=>[],assessmentPrompts:[{id:'fresh',text:'cat'}],
    settings:(durationMs:number)=>({...settings(true),durationMs,inputMode:'flow-v1'}),resolveRetest,shell:(value:string)=>{html=value;},figuresHtml:(value:SessionResult)=>`metrics:${value.metrics.wpm}`,
-   runTitle:()=> 'title',esc:String,resultSections:()=>'',format:String,date:(value:string)=>value,accuracy:String,storageNotice:()=>{},renderPredictionComparison:()=>{},renderResultDetails:()=>{},encodeURIComponent,
+   runTitle:()=> 'title',completedLabel,drillTarget,esc:String,resultSections:()=>'',format:String,date:(value:string)=>value,accuracy:String,storageNotice:()=>{},renderPredictionComparison:()=>{},renderResultDetails:()=>{},encodeURIComponent,
    $:(selector:string)=>{if(!nodes.has(selector))nodes.set(selector,{});return nodes.get(selector);},download:(value:unknown)=>{exported=value;},
    window:{confirm:()=>true},deleteResult:async(id:string)=>{deleted=id;},location:{assign:()=>{}},
   };
@@ -633,6 +635,20 @@ test('the Lab distinguishes missing evidence from measured gaps and explains whe
   }
 });
 
+test('the Lab joins pair gaps with one grammatical comparison at the end', async () => {
+  const readout = sliceBetween('async function renderCoachReadout()', '\nfunction lab()');
+  for (const [ratios, expected] of [
+    [[2.21, 1.7, 1.4], '<strong>ou</strong> about 2.2× as long · <strong>re</strong> about 1.7× as long · <strong>th</strong> about 40% longer than expected at your speed.'],
+    [[2.21], '<strong>ou</strong> about 2.2× as long as expected at your speed.'],
+  ] as const) {
+    const target = { innerHTML: '' };
+    const gaps = ratios.map((ratio, i) => ({ pair: ['ou', 're', 'th'][i], gap: Math.log(ratio) }));
+    const coach = { speed: null, hasEvidence: true, gaps, fit: { coverage: null, sentences: 0 } };
+    await runInNewContext(`(${readout})`, { $: () => target, savedCoachContext: async () => ({ coach }), FIT_MIN_SENTENCES, gapAmount })();
+    assert.equal(target.innerHTML.match(/<dt>Largest pair gaps<\/dt><dd>(.*?)<\/dd>/)?.[1], expected);
+  }
+});
+
 test('timed result headings use only the mode and explicit stored practice metadata', () => {
   const runTitle = runInNewContext(`${stripTypeScriptTypes(sliceBetween('function runTitle(', '\nasync function results()'))}; runTitle`, { wordDrillLabel });
   const focus = { pair: 'th', evidenceCount: 8, source: 'baseline', baselineVersion: 'v1', score: 1 } as const;
@@ -647,6 +663,6 @@ test('timed result headings use only the mode and explicit stored practice metad
   ];
   for (const [metadata, expected] of cases) assert.equal(runTitle({ ...fixture(), ...metadata }), expected);
   // The saved page and the session table both name the run with it.
-  assert.ok(sliceBetween('async function results()', 'function finiteResultPage(').includes('<h1>${esc(runTitle(result))}</h1>'));
+  assert.ok(sliceBetween('async function results()', 'function finiteResultPage(').includes('completedLabel(result, runTitle(result)) : runTitle(result)'));
   assert.ok(sliceBetween('async function progress()', 'async function renderCoachReadout()').includes('[runTitle(result),'));
 });

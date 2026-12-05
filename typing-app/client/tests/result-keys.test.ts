@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import type { SentenceSummary, SessionResult } from '../src/engine.ts';
-import { keyObservation, mountResultKeys, summarizeResultKeys, typedInstead } from '../src/result-keys.ts';
+import { findingKey, keyObservation, mountResultKeys, summarizeResultKeys, typedInstead } from '../src/result-keys.ts';
 
 const key = (firstAttempts: number, firstErrors: number, corrected = 0) => ({
   firstAttempts, firstErrors, attempts: firstAttempts + corrected, correct: firstAttempts - firstErrors + corrected,
@@ -27,10 +27,10 @@ test('inspect a repeated miss by rate with its denominator and retain sparse mis
   const summary = summarizeResultKeys(source);
   assert.equal(summary.attempts, 290);
   // Space has a higher rate than H when it has five attempts.
-  assert.equal(keyObservation(summary), 'Space was missed on 1 of 5 first attempts (20%).');
+  assert.equal(findingKey(summary)?.key, 'h');
   assert.deepEqual(summary.ranked.slice(0, 4).map(row => row.key), [' ', 'h', 'e', 'j']);
   source.sentences[1].keys[' '] = key(4, 1);
-  assert.equal(keyObservation(summarizeResultKeys(source)), 'H was missed on 6 of 40 first attempts (15%).');
+  assert.equal(findingKey(summarizeResultKeys(source))?.misses, 6);
   const { html } = render(source);
   // The reading opens on the most-missed key; no timing column without an eligible interval.
   assert.match(html, /<h4>H<\/h4>.*Missed<\/dt><dd>6 of 40 first tries<\/dd>.*First-try accuracy<\/dt><dd>85%<\/dd>/s);
@@ -48,7 +48,7 @@ test('inspect a repeated miss by rate with its denominator and retain sparse mis
 
 test('rounding a rare miss preserves the distinction from zero misses and perfect accuracy', () => {
   const source = result([passage({ keys: { e: key(4096, 1) } })]);
-  assert.match(keyObservation(summarizeResultKeys(source)), /1 of 4096 first attempts \(<0\.1%\)/);
+  assert.equal(keyObservation(summarizeResultKeys(source)), '');
   assert.equal(row(render(source).html, 'E'), '<td class="slip">1</td><td>4096</td><td>>99.9%</td>');
 });
 
@@ -60,7 +60,8 @@ test('incoming interval is the count-weighted geometric mean ending at each lett
     passage({ pairs: { sh: { count: 1, logSum: Math.log(800) }, hi: { count: 2, logSum: -4000 } } }),
     passage({ eligible: false, pairs: { th: { count: 10, logSum: 0 } } }),
   ]);
-  assert.equal(keyObservation(summarizeResultKeys(source)), 'No misses across 6 recorded first attempts.');
+  assert.equal(keyObservation(summarizeResultKeys(source)), 'Clean run: no slips in 6 first tries.');
+  assert.equal(keyObservation(summarizeResultKeys(result([passage({ keys: { h: key(1, 0) } })]))), 'Clean run: no slips in 1 first try.');
   const { html } = render(source);
   assert.match(html, /<th scope="col">Incoming time<\/th>/);
   assert.equal(row(html, 'H'), '<td class="zero">0</td><td>6</td><td>100%</td><td>200 ms · 3 intervals · sparse</td>');
@@ -74,7 +75,7 @@ test('incoming interval is the count-weighted geometric mean ending at each lett
 test('limited diagnostics count only tracked passages and keep letter accuracy on an unsupported layout', () => {
   const bad = passage({ diagnosticsAvailable: false, eligible: false, keys: { e: key(100, 20) } });
   const source = result([passage({ keys: { e: key(1, 0) }, pairs: { he: { count: 1, logSum: Math.log(50) } } }), bad], false);
-  assert.equal(keyObservation(summarizeResultKeys(source)), 'No misses across 1 recorded first attempt.');
+  assert.equal(keyObservation(summarizeResultKeys(source)), 'No slips in 1 first try with recorded counts.');
   const { html } = render(source);
   assert.match(html, /Letter counts cover 1 of 2 passages/);
   assert.match(html, /<select>/);
@@ -102,6 +103,6 @@ test('typed-instead lists observed substitutions, most frequent first, and stays
 
 test('legacy saved key counts and raw pair intervals need no new diagnostics or predictions', () => {
   const source: SessionResult = JSON.parse(readFileSync(new URL('./fixtures/legacy-v1.json', import.meta.url), 'utf8'));
-  assert.equal(keyObservation(summarizeResultKeys(source)), 'No misses across 3 recorded first attempts.');
+  assert.equal(keyObservation(summarizeResultKeys(source)), 'Clean run: no slips in 3 first tries.');
   assert.equal(row(render(source).html, 'A'), '<td class="zero">0</td><td>1</td><td>100% <small>sparse</small></td><td>100 ms · 1 interval · sparse</td>');
 });

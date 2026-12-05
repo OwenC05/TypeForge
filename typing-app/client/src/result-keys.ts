@@ -59,15 +59,14 @@ export function percent(count: number, total: number) {
 const quantity = (n: number, singular: string, plural = `${singular}s`) => `${n} ${n === 1 ? singular : plural}`;
 const sparse = (n: number) => n > 0 && n < sparseBelow ? ' · sparse' : '';
 const unavailable = (summary: Summary) => summary.tracked === 0 && summary.passages > 0;
-export const isSparse = (attempts: number) => attempts < sparseBelow;
+export const findingKey = (summary: KeySummary) => summary.ranked.find(row => row.misses >= 3 && row.attempts >= 10);
 
 export function keyObservation(summary: Summary) {
   if (unavailable(summary)) return 'First-attempt letter counts are unavailable for this run.';
   if (!summary.attempts) return 'No first attempts were recorded for letters or Space.';
-  const row = summary.ranked[0];
-  if (!row.misses) return `No misses across ${quantity(summary.attempts, 'recorded first attempt')}.`;
-  const sample = row.attempts < sparseBelow ? ' This key has few observations.' : '';
-  return `${label(row.key)} was missed on ${row.misses} of ${quantity(row.attempts, 'first attempt')} (${percent(row.misses, row.attempts)}).${sample}`;
+  if (summary.ranked.some(row => row.misses)) return '';
+  const tries = quantity(summary.attempts, 'first try', 'first tries');
+  return summary.tracked === summary.passages ? `Clean run: no slips in ${tries}.` : `No slips in ${tries} with recorded counts.`;
 }
 
 function timing(row: Letter) {

@@ -1,0 +1,47 @@
+.completion:has(.drill-focus) { overflow-anchor: none; }
+.drill-focus { min-width: 0; padding: 8px 0 24px; border-bottom: 1px solid var(--rule); }
+.focus-glyph { margin: 0 0 16px; color: var(--ink); font: 600 48px/1.1 var(--mono); letter-spacing: -.04em; overflow-wrap: anywhere; }
+.focus-readings { display: grid; gap: 8px; margin: 0; font-size: 16px; line-height: 1.45; }
+.focus-readings > div { display: grid; grid-template-columns: 136px minmax(0, 1fr); gap: 16px; align-items: baseline; }
+.focus-readings dt { display: flex; align-items: center; gap: 12px; color: var(--ink); }
+.focus-readings:not(.word-readings) dt:not(:has(.focus-mark))::before { content: ''; flex: 0 0 10px; }
+.focus-readings dd { display: flex; flex-wrap: wrap; gap: 0 16px; margin: 0; color: var(--muted); }
+.focus-readings strong { color: var(--ink); font: 600 16px/1.45 var(--mono); font-variant-numeric: tabular-nums; }
+.focus-readings dd span { align-self: baseline; }
+.focus-count { font: inherit; white-space: nowrap; }
+.word-readings dd { color: var(--ink); }
+.focus-mark { display: inline-block; flex: none; width: 10px; height: 10px; border: 2px solid currentColor; }
+.mark-drill { border-radius: 50%; color: var(--ink); background: currentColor; }
+.mark-usual { width: 9px; height: 9px; margin-inline: .5px; color: var(--graphite); background: currentColor; transform: rotate(45deg); }
+.mark-typical { border-radius: 50%; color: var(--graphite); background: var(--paper); }
+.focus-ruler { max-width: 528px; padding: 24px 32px 24px 16px; }
+.ruler-axis { position: relative; height: 1px; background: var(--graphite); }
+.ruler-tick, .ruler-mark { position: absolute; transform: translateX(-50%); }
+.ruler-tick { padding-top: 8px; color: var(--muted); font: 12px/1.3 var(--mono); white-space: nowrap; }
+.ruler-tick::before { content: ''; position: absolute; top: -3px; left: 50%; width: 1px; height: 7px; background: var(--graphite); }
+.ruler-mark { top: 0; display: flex; transform: translate(-50%, -50%); }
+.ruler-mark.near-drill { top: -8px; }
+.ruler-mark.near-usual { top: 8px; }
+.focus-ruler:has(.near-usual) .ruler-tick { padding-top: 16px; }
+.focus-ruler:has(.near-usual) { padding-bottom: 32px; }
+.drill-caveat { margin: 16px 0 0; color: var(--muted); font-size: 15px; line-height: 1.5; }
+.drill-caveat .go { margin-inline-start: 8px; }
+.drill-focus + .result-figures { --figure: 56px; margin: 24px 0 0; gap: 8px 40px; }
+.drill-focus + .result-figures > div { gap: 8px; }
+.drill-focus + .result-figures dt { font-size: 18px; }
+.saved-drill-heading { margin-bottom: 0; }
+.saved-drill-heading h1 { margin: 0; color: var(--muted); font: 500 13px/1.5 var(--mono); letter-spacing: .12em; text-transform: uppercase; }
+.findings:empty { display: none; }
+@media (max-width: 759px) {
+  .focus-glyph { font-size: 36px; }
+  .focus-readings > div { grid-template-columns: 104px minmax(0, 1fr); gap: 8px; }
+  .focus-readings dt { gap: 8px; }
+  .focus-readings dd { display: block; }
+  .focus-readings dd span { display: block; font-size: 14px; }
+  .drill-caveat .go, .pair-focus .go { display: flex; align-items: center; width: fit-content; max-width: 100%; min-height: 44px; margin: 0; white-space: normal; }
+  .drill-focus + .result-figures { --figure: 40px; gap: 8px 24px; }
+  .drill-focus + .result-figures dt { font-size: 16px; }
+}
+@media (max-width: 359px) {
+  .drill-focus + .result-figures > div { flex-direction: column-reverse; align-items: flex-start; gap: 4px; }
+}

@@ -6,7 +6,7 @@ import { targetHint, targetPositions } from '../src/passage-target.ts';
 
 const ou = { pair: 'ou', gap: Math.log(2.2), count: 15 };
 const readout = (changes: Partial<CoachReadout> = {}): CoachReadout => ({
-  cleanPassages: 0, hasEvidence: false, focus: null, gaps: [], observedPairs: [], speed: null, outside: false,
+  cleanPassages: 0, hasEvidence: false, focus: null, gaps: [], observedPairs: [], speed: null, outside: false, pairTiming: () => null,
   fit: { inside: 0, checks: 0, sentences: 0, stopped: false, coverage: null }, ...changes,
 });
 
