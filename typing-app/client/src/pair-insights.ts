@@ -1,6 +1,7 @@
 import { FIT_MIN_SENTENCES, HISTORY_LIMIT, readSuggestedCoach, type CoachReadout } from './coach.ts';
 import { isExperimentCheck } from './experiment-tag.ts';
 import { drawLineChart } from './chart.ts';
+import { sessionDate as date, shortDate } from './display-date.ts';
 import { isFiniteSource, type SavedSource } from './finite-practice-result.ts';
 import { exampleWords, exerciseWords, intervalLabel, observedPairTimes, ordinaryPairHistory, pairTrend, practiceHref } from './pair-insights-data.ts';
 import { insightSection } from './pattern-insights.ts';
@@ -24,8 +25,6 @@ function link(label: string, href: string, className = 'go') {
 
 const general = './index.html?mode=practice&practice=general';
 const suggested = './index.html?mode=practice&practice=recommended';
-const date = (value: string) => new Date(value).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
-const shortDate = (value: string) => new Date(value).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
 const timings = (count: number) => `${count} clean timing${count === 1 ? '' : 's'}`;
 const resultHref = (id: string) => `./results.html?id=${encodeURIComponent(id)}`;
 export const progressHref = (pair: string, after?: string) =>

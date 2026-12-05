@@ -1,10 +1,13 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { CoachReadout } from '../src/coach.ts';
-import { generalReason, manualReason, suggestedReadiness } from '../src/practice-copy.ts';
+import { bindSeparators, generalReason, manualReason, suggestedReadiness } from '../src/practice-copy.ts';
 import { targetHint, targetPositions } from '../src/passage-target.ts';
 
 const ou = { pair: 'ou', gap: Math.log(2.2), count: 15 };
+test('stage and result labels may wrap after each separator', () => {
+  assert.equal(bindSeparators('Pair practice · ou · 30 s · complete'), 'Pair practice\u00a0· ou\u00a0· 30 s\u00a0· complete');
+});
 const readout = (changes: Partial<CoachReadout> = {}): CoachReadout => ({
   cleanPassages: 0, hasEvidence: false, hasSetAsidePairs: false, focus: null, gaps: [], observedPairs: [], speed: null, outside: false, pairTiming: () => null,
   fit: { inside: 0, checks: 0, sentences: 0, stopped: false, coverage: null }, ...changes,

@@ -6,6 +6,7 @@ import { runInNewContext } from 'node:vm';
 import { qwertyKeydown } from './physical-key.ts';
 import { TypingEngine } from '../src/engine.ts';
 import { drillTarget } from '../src/drill-focus.ts';
+import { bindSeparators } from '../src/practice-copy.ts';
 import { parseModelArtifact, predictSentence } from '../src/model.ts';
 import { buildHistory, appendHistory } from '../src/profile.ts';
 import { UnsavedResults, newSaveRecord, applyOutcome, unsavedLine } from '../src/unsaved.ts';
@@ -214,7 +215,7 @@ function preparationHost(prompts = [{ id: 'one', text: 'the short path' }, { id:
   const nodes = new Map<string, any>();
   const node = (key: string) => { if (!nodes.has(key)) nodes.set(key, { textContent: '' }); return nodes.get(key); };
   const context: any = { engine, restartGeneration: 0, disposed: false, restarting: false,
-    textKind: () => undefined, repeated: () => false,
+    bindSeparators, textKind: () => undefined, repeated: () => false,
     performance: { now: () => 10 }, runHistory: [], history: [], keyboardTimingLine: 'Timing predictions need a physical QWERTY keyboard.', buildHistory, appendHistory, artifact, predictSentence, WeakMap,
     lineageMessage: '', practiceChoice: { kind: 'general', reason: '' }, mode: 'practice', sourceAssessmentId: undefined,
     durationMs: 30000, settings: () => ({}), stage: { dataset: {} }, prompts, frozen: null, blockIdentity: () => 'General practice',

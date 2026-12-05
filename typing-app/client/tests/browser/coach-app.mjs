@@ -8,6 +8,8 @@ import net from 'node:net';
 import path from 'node:path';
 import { installSyntheticDatabase, launchBrowser } from './browser-engine.mjs';
 import { timedPractice } from '../fixtures/timed-practice.ts';
+import { coachSentences, evaluateCoach } from '../../src/coach.ts';
+import { loadCoachModel } from '../../src/coach-model.ts';
 
 assert.ok(process.env.COACH_OUT, 'Set COACH_OUT to the evidence directory');
 const PORT = Number(process.env.BROWSER_PORT ?? 5324);
@@ -142,13 +144,22 @@ async function capture(page, name, source, widths = WIDTHS, fullPage = false) {
         const rail = document.querySelector('#rail').getBoundingClientRect();
         const outside = keys.filter(el => el.getBoundingClientRect().right > rail.right + 1);
         const panel = visible('.why-panel')[0];
-        const gap = panel ? document.querySelector('#restart').getBoundingClientRect().top - panel.getBoundingClientRect().bottom : null;
+        const restart = document.querySelector('#restart').getBoundingClientRect();
+        const gap = panel ? restart.top - panel.getBoundingClientRect().bottom : null;
+        const warning = visible('#exercise-warning')[0]?.firstChild;
+        let textGap = null;
+        if (restart.height && warning) {
+          const range = document.createRange();
+          range.selectNodeContents(warning);
+          textGap = range.getBoundingClientRect().top - restart.bottom;
+        }
         return { rows: new Set(keys.map(el => Math.round(el.getBoundingClientRect().top))).size,
-          practiceRail: visible('#practice-kind').length > 0, small: small.map(el => el.textContent), gap, outside: outside.map(el => el.textContent) };
+          practiceRail: visible('#practice-kind').length > 0, small: small.map(el => el.textContent), gap, textGap, outside: outside.map(el => el.textContent) };
       });
       assert.deepEqual(controls.small, [], 'stage touch targets are at least 44px');
       assert.deepEqual(controls.outside, [], 'rail keys remain inside the content column');
       assert.ok(controls.gap === null || controls.gap >= 8, `${name} at ${width}: long explanations leave Restart clear (gap ${controls.gap}px)`);
+      assert.ok(controls.textGap === null || controls.textGap >= 8, `${name} at ${width}: slot text clears Restart (${controls.textGap}px)`);
       if (width === 320 && controls.practiceRail) assert.equal(controls.rows, 2, 'the 320px practice rail occupies two rows');
     }
     const file = `${name}-${width}.png`;
@@ -332,7 +343,12 @@ async function realFlows() {
   const readout = lab.locator('.coach-readout');
   await readout.waitFor();
   const before = await readout.innerText();
-  check('Lab reports extrapolation, fit denominators and personal gaps', 'real', /outside the training range/.test(before) && /80% ranges/.test(before) && /Largest pair gaps/.test(before) && await readout.locator('dd').last().locator('strong').count() === 3);
+  const expectedGaps = evaluateCoach(await loadCoachModel(), coachSentences(general)).gaps
+    .filter(gap => gap.gap >= Math.log(1.1)).map(gap => gap.pair);
+  const shownGaps = await readout.locator('dd').last().locator('strong').allTextContents();
+  check('Lab reports extrapolation, fit denominators and gaps of at least 10%', 'real',
+    /outside the training range/.test(before) && /80% ranges/.test(before) && /Largest pair gaps/.test(before)
+    && expectedGaps.includes('th') && shownGaps.join(' ') === expectedGaps.join(' '), { expectedGaps, shownGaps });
   await capture(lab, 'lab', 'real');
   const oldSuggested = timedPractice(['007', '012', '058'], true);
   assert.equal(oldSuggested.sentences.filter(s => s.eligible && Object.keys(s.pairs).length).length, 2);

@@ -192,7 +192,13 @@ test('empty, first suggestion and measuring are distinct; manual practice cannot
   await progress(first);
   await lead(first).getByText(/Measuring: 12 of 20/).waitFor();
   assert.equal(await lead(first).locator('.journey-state').textContent(), 'practising');
+  assert.equal(await lead(first).locator('circle').count(), 2);
+  assert.equal(await lead(first).locator('.series').count(), 0);
   await capture(first, 'measuring', 'First Suggested block followed by 12 ordinary pair timings.');
+  await add(first, [ordinary(7, 8, 1.65)]);
+  await progress(first);
+  assert.equal(await lead(first).locator('circle').count(), 3);
+  assert.equal(await lead(first).locator('.series').count(), 2, 'connect the observed points at exactly 20 later timings');
 });
 
 test('improving and no clear change, chart data, disclosure ordering, drill caveat and ready why', { skip: !!baseline }, async t => {
@@ -230,8 +236,15 @@ test('improving and no clear change, chart data, disclosure ordering, drill cave
   await page.locator('#block-identity').filter({ hasText: /Suggested practice.*ou/i }).waitFor();
   await page.locator('#why-trigger').click();
   await page.locator('#coach-why').getByText(/Since Suggested picked it on 5 Dec.*36 timings/).waitFor();
+  const why = page.locator('#coach-why');
+  assert.equal((await why.innerText()).match(/×|% longer/g)?.length, 1, 'the coach supplies the only gap figure');
+  const journey = why.getByRole('link', { name: 'View the journey in Progress' });
+  assert.equal(await journey.getAttribute('href'), './progress.html?pair=ou#pair-progress');
   assert.doesNotMatch(await page.locator('#exercise-warning').innerText(), /Since Suggested picked/);
   await capture(page, 'ready-why', 'Ready Suggested explanation after 36 ordinary timings; the reserved slot keeps its original copy.');
+  await journey.click();
+  await page.waitForFunction(() => document.activeElement?.matches('.journey-card[data-journey]'));
+  assert.equal(await lead(page).locator('.journey-glyph').innerText(), 'ou');
   const steady = await fresh(t, [ordinary(2, 8, 2.3), drill(5), ordinary(6, 12, 2.3), ordinary(7, 12, 2.3)]);
   await progress(steady);
   await lead(steady).getByText(/No clear change yet/).waitFor();

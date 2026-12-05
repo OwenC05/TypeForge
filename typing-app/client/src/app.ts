@@ -10,14 +10,15 @@ import './drill-focus.css';
 import './journey.css';
 import { readJourneys } from './journey-history.ts';
 import { journeyBlock, type Journey } from './journey.ts';
-import { graduationLine } from './journey-copy.ts';
+import { graduationLine, journeyWhy } from './journey-copy.ts';
 import { renderContext, targetHint, targetPositions, type PassageTarget } from './passage-target.ts';
-import { extrapolationNote, generalReason, manualReason, suggestedReadiness } from './practice-copy.ts';
+import { bindSeparators, extrapolationNote, generalReason, manualReason, suggestedReadiness } from './practice-copy.ts';
 import { completedLabel, drillTarget, mountDrillFocus } from './drill-focus.ts';
 import './real-text.css';
 import { keysMethod, mountResultKeys, summarizeResultKeys } from './result-keys.ts';
 import { renderFindings, runFindings } from './findings.ts';
 import { drawLineChart } from './chart.ts';
+import { sessionDate as date, shortDate } from './display-date.ts';
 import { mountPairProgress, mountResultPairInsights } from './pair-insights.ts';
 import { practiceHref } from './pair-insights-data.ts';
 import { mountPatternHistory, mountPatternResult } from './pattern-insights.ts';
@@ -108,7 +109,6 @@ const page = document.body.dataset.page;
 const params = new URLSearchParams(location.search);
 const format = (value: number) => value.toLocaleString(undefined, { maximumFractionDigits: 1 });
 const accuracy = (value: number | null) => value === null ? '—' : `${format(value)}%`;
-const date = (value: string) => new Date(value).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 const $ = <T extends HTMLElement = HTMLElement>(selector: string) => document.querySelector<T>(selector)!;
 
 function shell(content: string, layout: {stage?: boolean} = {}) {
@@ -304,8 +304,7 @@ async function practice(requested: URLSearchParams = new URLSearchParams(locatio
     $('#timer-note').hidden = mode === 'practice' && practiceChoice.kind !== 'general';
     // Observed facts only: the current choice, never an invented target.
     const label = `${frozen?.label ?? blockIdentity()} · ${durationMs / 1000} s${repeated(snapshot.sentenceIndex) ? ' · repeated passage' : ''}`;
-    const displayLabel = textKind() ? label.replace('real text', 'real text').replace('repeated passage', 'repeated passage')
-      .replaceAll(' · ', ' · ') : practiceChoice.word ? label : label.replaceAll(' · ', ' · ');
+    const displayLabel = bindSeparators(textKind() ? label.replace('real text', 'real text').replace('repeated passage', 'repeated passage') : label);
     if ($('#block-identity').textContent !== displayLabel) $('#block-identity').textContent = displayLabel;
     if ($('#remaining').textContent !== String(Math.ceil(snapshot.remainingMs / 1000))) $('#remaining').textContent = String(Math.ceil(snapshot.remainingMs / 1000));
     const v2Passage = mode === 'assessment' || practiceChoice.kind === 'manual' || suggestedPair ||
@@ -582,16 +581,23 @@ async function practice(requested: URLSearchParams = new URLSearchParams(locatio
     let slot = hint;
     let reason: string;
     let labLink = '';
+    let journeyDetail = '';
     if (wantsSuggested()) {
       loadJourneyWhy();
-      const readiness = coach && !coachMessage ? suggestedReadiness(coach, latestNonQwerty, whyCoach === coach ? whyJourney : undefined) : null;
+      const readiness = coach && !coachMessage ? suggestedReadiness(coach, latestNonQwerty) : null;
       reason = readiness?.why ?? coachMessage;
       slot = [readiness && hint, readiness?.slot ?? coachMessage].filter(Boolean).join('\n');
-      if (readiness?.state === 'ready') labLink = ' <a href="./lab.html">See your timings in the Lab →</a>';
+      if (readiness?.state === 'ready') {
+        labLink = ' <a href="./lab.html">See your timings in the Lab →</a>';
+        if (whyJourney && whyCoach === coach && whyJourney.pair === coach?.focus?.pair) {
+          const detail = journeyWhy(whyJourney);
+          if (detail) journeyDetail = `<p>${esc(detail)} <a href="./progress.html?pair=${encodeURIComponent(whyJourney.pair)}#pair-progress">View the journey in Progress →</a></p>`;
+        }
+      }
     } else if (target?.kind === 'pair') reason = manualReason(target.text, coach);
     else if (target?.kind === 'word') reason = `You're practising “${target.text}”. These passages contain it, underlined.`;
     else reason = textKind() ? '' : generalReason(coach);
-    $('#coach-why').innerHTML = reason ? `<p>${esc(reason)}${labLink}</p>${coach?.outside ? `<p>${extrapolationNote}</p>` : ''}` : '';
+    $('#coach-why').innerHTML = reason ? `<p>${esc(reason)}${labLink}</p>${journeyDetail}${coach?.outside ? `<p>${extrapolationNote}</p>` : ''}` : '';
     if (showSlot && slot && !finished && engine.state === 'idle' && slotLevel <= 1) warning(slot);
   }
   async function refreshSuggestion(waitForSelection = false) {
@@ -1121,7 +1127,7 @@ const figuresHtml = (source: SavedSource) => `${drillTarget(source) ? focusHost 
 
 function resultPanel(source: SessionResult, identity: { label: string }, repeated = false) {
   const flagged = !source.eligibleForProgress;
-  const label = completedLabel(source, identity.label, repeated);
+  const label = bindSeparators(completedLabel(source, identity.label, repeated));
   const timedFlag = flagged ? `<p class="result-flag">${source.metrics.accuracy === null ? 'Excluded from progress: Undo or an unsupported edit was used, so accuracy is unavailable.' : flaggedLine}</p>` : '';
   const body = `${figuresHtml(source)}<div class="findings" id="key-observation"></div>${source.settings.qwerty ? '' : `<p class="result-flag">${keyboardResultLine}</p>`}${timedFlag}`;
   return `<h2 class="micro result-label">${esc(label)}</h2>
@@ -1197,7 +1203,6 @@ function download(value: unknown, name: string) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-const shortDate = (value: string) => new Date(value).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
 // The saved run's own name: mode first, then the stored practice metadata. Never inferred from the text.
 function runTitle(result: SessionResult, numbers?: ReadonlyMap<string, number>) {
   const tag = result.experiment;
@@ -1241,7 +1246,7 @@ async function results() {
     result.practiceFocus?.source === 'model' ? 'recommended' : 'general';
   // Findings first, then the actions, then the same ledger as the in-place result, its pace and the model check.
   const target = drillTarget(result);
-  shell(`<div class="page-heading${target ? ' saved-drill-heading' : ''}"><div><p class="eyebrow" id="result-date"></p><h1>${esc(target ? completedLabel(result, runTitle(result, numbers)) : runTitle(result, numbers))}</h1></div></div>
+  shell(`<div class="page-heading${target ? ' saved-drill-heading' : ''}"><div><p class="eyebrow" id="result-date"></p><h1>${esc(bindSeparators(target ? completedLabel(result, runTitle(result, numbers)) : runTitle(result, numbers)))}</h1></div></div>
     ${result.eligibleForProgress ? '' : '<p class="notice">This run includes interrupted or unsupported input. It is saved here and excluded from headline progress.</p>'}
     ${result.settings.qwerty ? '' : `<p class="notice">${keyboardResultLine}</p>`}
     <div class="result-page-figures">${figuresHtml(result)}<div class="findings" id="key-observation"></div></div>
@@ -1257,7 +1262,7 @@ async function results() {
     <section class="insight evidence" aria-labelledby="model-title" ${isExperimentCheck(result) ? 'hidden' : ''}><h2 id="model-title" class="insight-label">Model check</h2><div class="insight-body">
       ${result.settings.text ? "<p class='insight-note'>Predictions aren't made for real text.</p>" : `<p class="insight-note">The Ridge model and its historical baseline predict each sentence before you type it. This compares them with the matching eligible timings.</p>
       <details><summary>Predictions against this run</summary><ul id="prediction-comparison" class="list"></ul><p class="insight-note">These are geometric mean intervals, not per-keystroke error or proof of learning. <a class="go" href="./lab.html">Inspect the held-out benchmark →</a></p></details>`}</div></section>`);
-  $('#result-date').textContent = `${date(result.completedAt)}${target ? '' : isExperimentCheck(result) ? ' · ' + sessionTime(result.metrics.elapsedMs) + ' active' : ` · ${seconds} s`} · ${result.settings.inputMode === 'flow-v1' ? 'Space flow' : 'Legacy Enter'} · saved in this browser`;
+  $('#result-date').textContent = bindSeparators(`${date(result.completedAt)}${target ? '' : isExperimentCheck(result) ? ' · ' + sessionTime(result.metrics.elapsedMs) + ' active' : ` · ${seconds} s`} · ${result.settings.inputMode === 'flow-v1' ? 'Space flow' : 'Legacy Enter'} · saved in this browser`);
   storageNotice(getStorageDiagnostics());
   const next = $<HTMLAnchorElement>('#next-action');
   const retestLink = $<HTMLAnchorElement>('#retest');
@@ -1517,8 +1522,7 @@ async function lab() {
       <p class="insight-note">Assessment results compare TypeForge's experimental Ridge model and a historical baseline with your actual timings. Ridge doesn't choose your practice.</p>
       <div id="lab-report"></div></details>
     <section class="insight lab-architecture" aria-labelledby="lab-architecture-title"><h2 class="insight-label" id="lab-architecture-title">Architecture</h2>
-      <div class="insight-body"><ol class="architecture"><li>Public typing data is checked and split by typist before training.</li><li>Python fits the models and compares their predictions with later timings.</li><li>The L5 table runs in your browser and picks letter pairs for Suggested practice.</li><li>Ridge makes frozen predictions before each assessment sentence. Results compare them with the timings you actually typed.</li></ol>
-      <p class="insight-note">Your typing history stays in this browser.</p></div></section>
+      <div class="insight-body"><ol class="architecture"><li>Public typing data is checked and split by typist before training.</li><li>Python fits the models and compares their predictions with later timings.</li><li>The L5 table runs in your browser and picks letter pairs for Suggested practice.</li><li>Ridge makes frozen predictions before each assessment sentence. Results compare them with the timings you actually typed.</li></ol></div></section>
     <div class="actions"><a class="button" href="./practice.html">Try an assessment</a><a class="button secondary" href="./index.html">Back to TypeForge</a></div>`);
   void savedCoachContext().then(({ coach, latestNonQwerty }) => {
     const readout = personalLabReadout(coach);

@@ -1,7 +1,8 @@
 import { scale } from './chart.ts';
 import type { CoachReadout } from './coach.ts';
 import { gapAmount, gapPhrase, gapRatio } from './gap-wording.ts';
-import { journeyChange, journeyDate, journeyMeta, journeySummary } from './journey-copy.ts';
+import { journeyChange, journeyMeta, journeySummary } from './journey-copy.ts';
+import { shortDate as journeyDate } from './display-date.ts';
 import { compareCursor, type Journey } from './journey.ts';
 import { extrapolationNote, suggestedReadiness } from './practice-copy.ts';
 
@@ -31,7 +32,7 @@ function journeyChart(j: Journey) {
   const lastDay = Math.max(1, points.at(-1)!.x);
   const x = (day: number) => (100 * day / lastDay).toFixed(2) + '%';
   const grid = ticks.map(t => `<line class="grid" x1="0" x2="100%" y1="${y(t)}" y2="${y(t)}"/>`).join('');
-  const lines = points.slice(1).map((p, i) => `<line class="series" x1="${x(points[i].x)}" x2="${x(p.x)}" y1="${y(values[i])}" y2="${y(values[i + 1])}"/>`).join('');
+  const lines = j.after.count < 20 ? '' : points.slice(1).map((p, i) => `<line class="series" x1="${x(points[i].x)}" x2="${x(p.x)}" y1="${y(values[i])}" y2="${y(values[i + 1])}"/>`).join('');
   const marks = points.map((p, i) => `<circle class="dot${p.start ? '' : ' is-latest'}" cx="${x(p.x)}" cy="${y(values[i])}" r="${p.start ? 4 : 3}"/>`).join('');
   const rows = points.map(p => `<tr><th scope="row">${p.label}</th><td>${p.count}</td><td>${ratio(p.gap)}</td></tr>`).join('');
   return `<div class="journey-chart"><div class="trend" aria-hidden="true">

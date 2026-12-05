@@ -76,10 +76,10 @@ export const minuteText = (minutes: number | null) => minutes ? 'about ' + minut
 export function progressLine(state: ExperimentState) {
   switch (state.kind) {
     case 'unavailable': return '';
-    case 'ready-to-start': return 'Does practice help you? Two of your slow pairs, ' + state.pairs.map(p => p.pair).join(' and ') + ', are ready for a one-week test.';
+    case 'ready-to-start': return 'Does practice help you? Compare two of your slow pairs, ' + state.pairs.map(p => p.pair).join(' and ') + ', before and after five practice days.';
     case 'baseline-due': return state.canReveal ? 'First check saved · ready to flip the coin' : 'First check · ready when you are';
     case 'practice': return 'Day ' + state.today + ' of 8 · ' + (state.todayBlocks >= 2 ? 'today’s practice is done' : 'practise ' + state.allocation.practised + ' today (' + state.todayBlocks + ' of 2 blocks)');
-    case 'follow-up-pending': return 'Follow-up check opens ' + when(state.opensAt, state.opensDay, state.localDay);
+    case 'follow-up-pending': return 'Second check opens ' + when(state.opensAt, state.opensDay, state.localDay);
     case 'follow-up-open': return 'Second check open until ' + when(state.closesAt, state.closesDay, state.localDay);
     case 'follow-up-late': return 'Your second check is late and still available';
     case 'result': return 'Round ' + state.roundNumber + ' result · ' + ({ helped: 'practice helped this round', slower: 'the practised pair was slower', unclear: 'no clear difference', incomplete: state.cancelled ? 'withdrawn' : 'incomplete' })[state.outcome.verdict];

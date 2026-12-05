@@ -97,7 +97,7 @@ test('General, assessment and custom text keep their settings, reading position 
     assert.equal(await toggle.getAttribute('aria-pressed'), 'false');
     await capture('rail-off');
     await toggle.click();
-    assert.match(await identity.textContent(), /General practice ·\sreal\stext ·\s30\ss/);
+    assert.match(await identity.textContent(), /General practice\u00a0· real\u00a0text\u00a0· 30\u00a0s/);
     await input.focus();
     await capture('rail-on');
     await page.reload();
@@ -201,7 +201,7 @@ test('General, assessment and custom text keep their settings, reading position 
     await type(parts[0] + ' ' + parts[1].slice(0, 4));
     await finish();
     assert.equal((await bookmark()).position, 1);
-    assert.match(await page.locator('.result-label').textContent(), /^Your text · 30\ss/);
+    assert.match(await page.locator('.result-label').textContent(), /^Your text\u00a0· 30\ss/);
     await capture('your-text-result');
     await page.locator('#again').click();
     assert.equal(await prompt(), parts[1]);
@@ -231,7 +231,7 @@ test('General, assessment and custom text keep their settings, reading position 
     await ready();
     assert.equal(await toggle.getAttribute('aria-pressed'), 'false');
     await toggle.click();
-    assert.match(await identity.textContent(), /Assessment ·\sreal\stext ·\s60\ss/);
+    assert.match(await identity.textContent(), /Assessment\u00a0· real\u00a0text\u00a0· 60\u00a0s/);
     await input.focus();
     await capture('assessment-real');
     await why.click();
@@ -244,7 +244,7 @@ test('General, assessment and custom text keep their settings, reading position 
     origin.push(await prompt());
     await type(origin[1].slice(0, 4));
     await finish();
-    assert.match(await page.locator('.result-label').textContent(), /Assessment · real text · 60\ss/);
+    assert.match(await page.locator('.result-label').textContent(), /Assessment\u00a0· real text\u00a0· 60\ss/);
     await capture('assessment-result');
     const link = page.locator('#retest-next');
     assert.equal((await link.textContent()).trim(), 'fresh retest');
@@ -268,7 +268,7 @@ test('General, assessment and custom text keep their settings, reading position 
     await capture('assessment-your-text');
     await type(await prompt() + ' ');
     await finish();
-    assert.match(await page.locator('.result-label').textContent(), /^Your text · 60\ss/);
+    assert.match(await page.locator('.result-label').textContent(), /^Your text\u00a0· 60\ss/);
     assert.equal((await page.locator('#retest-next').textContent()).trim(), 'new assessment');
     await capture('your-text-repeated-result');
     await page.goto(base + '/?practice=recommended');
@@ -295,7 +295,7 @@ test('General, assessment and custom text keep their settings, reading position 
     await capture('progress-mode-column', mode);
     const customAssessment = (await saved()).find(r => r.mode === 'assessment' && r.settings.text === 'custom');
     await page.goto(base + '/results.html?id=' + customAssessment.id);
-    assert.equal(await page.getByRole('heading', {level:1}).innerText(), 'Assessment · your text');
+    assert.equal(await page.getByRole('heading', {level:1}).innerText(), 'Assessment\u00a0· your text');
     assert.ok(await page.getByText("Predictions aren't made for real text.",{exact:true}).isVisible());
     await capture('saved-assessment-your-text');
     const [download] = await Promise.all([page.waitForEvent('download'), page.locator('#export-result').click()]);

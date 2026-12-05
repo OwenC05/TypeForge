@@ -1,85 +1,72 @@
-# TypeForge product notes
+# TypeForge product guide
 
-## Run locally
+## Start a block
 
-Use Node.js 24 or newer.
+The home page opens General practice with the passage focused. The first accepted character starts the clock. Choose 15, 30, 60 or 120 seconds. The first visit uses 30 seconds for practice and 60 for assessment. The browser remembers the duration and text choice for each mode, plus the chosen practice kind and manual pair. A saved result, including an older one, ends the first-visit welcome.
 
-```sh
-cd typing-app/client
-npm ci
-npm run dev
-```
+Space after the last word submits the passage. Backspace edits the current passage. Enter explains how to advance. Tab restarts the block with fresh passages and discards an unfinished attempt. Shift+Tab, or Escape then Tab, leaves the passage. Leaving the field during a run flags it and the timer continues. WPM includes correctly positioned characters in the final partial passage. Accuracy includes mistakes later corrected.
 
-Open the local URL printed by Vite. If its default port is occupied, use `npm run dev -- --port 5180`.
+## Choose the text
 
-```sh
-npm run check    # Node tests, TypeScript checking, production build
-npm run preview  # serve the production build locally
-```
-
-The build goes to `typing-app/client/dist`. Its relative links/assets support deployment beneath `/TypeForge/`. Serve it over HTTP so the compiled JavaScript loads. The former prototype URLs redirect to the working pages, including `DetailedResults.html?id=...`.
-
-## Public demo deployment
-
-Vercel builds the static demo when changes merge to `main` in `OwenC05/TypeForge`. It uses Node.js 24, runs `npm ci` and `npm run build` in `typing-app/client`, and publishes `dist`. The app uses ordinary multi-page `.html` routes. [Initial deployment and HTTPS checks](verification.md#public-static-demo-deployment)
-
-## What works
-
-- Practice opens ready to type. Choose General, Suggested or Pair and a duration of 15, 30, 60 or 120 seconds. Practice defaults to 30 seconds and assessment to 60. The app remembers their settings separately.
-- The first accepted character starts the clock. Space after the last word advances the passage. Until then you can edit it. Accuracy includes corrected mistakes, and WPM counts correctly positioned characters, including those in the final partial passage.
-- General uses the original 80 practice sentences. Assessments draw from 600 sentences. Pair mode draws from 406 sentences covering 100 letter pairs. A fresh retest excludes the originating assessment’s passages, including its final partial prompt. If the origin is missing or incompatible, the app explains why it starts a new assessment. [Sentence sources](../typing-app/client/src/generated/CORPUS-ATTRIBUTION.md)
-- Completed runs save in this browser profile and can be reopened, exported or deleted. A failed save keeps the result available for export. Interrupted or unsupported runs stay out of headline trends. If a safety limit stops a run, its partial text and metrics are available in a diagnostic export.
-- When TypeForge detects a physical QWERTY keyboard, assessment results compare Ridge and historical-baseline predictions made before each sentence with the eligible timings that followed.
-
-History belongs to this browser profile and site address. Clearing site data removes it. Export JSON to keep a copy. The app can finish and save a loaded session offline. Reloading requires a network connection.
-
-## Inspect a typing result
-
-Under the speed and accuracy figures, **What stood out** lists up to three things from this run. In order, these are a word that qualifies for practice, an observed reversal (such as “er” typed for “re”), the most-missed key, and words you repaired or left wrong. A key with fewer than five first tries is marked **few tries** and listed after the word findings. With nothing to list, one sentence reports the first-attempt counts.
-
-Open **Inspect keys and words** for the details. The saved result page shows the same sections, plus its pace chart and a collapsed **Model check** that compares the Ridge and baseline predictions with this run. These observations are available in the completed run even if saving fails.
-
-- **Keys** shows the keyboard, with each missed key underlined with its miss rate and untyped keys dotted. Select a key to see its first-try misses and accuracy. Below it, **Typed instead** lists the keys you pressed in place of others. **All keys and counts** lists every key you typed. On a physical QWERTY layout, it adds incoming time: the geometric mean of clean within-word intervals ending at that key. Counts below five are marked sparse.
-- **Words** lists the words with a slip: whether each was right first time, repaired, left wrong, and how long the repair took. Other words are counted rather than listed. **All words** adds occurrences, deleted characters and clean typing time. A repair starts with a corrective deletion, so a word that ran out of time mid-repair is counted as unfinished, never as repaired.
-- **Pairs** lists letter pairs missed on the first pass, with their reversals and the words they were missed in.
-- **Timing** lists clean letter-pair intervals and their sample counts, the practised pair first. Only passages submitted with no mistakes or edits are timed, so a run with mistakes often has none. Once the result is saved, each pair’s **later** link opens Progress at later General or assessment sessions with matching settings. The current Suggested focus follows, read from saved recent typing.
-
-Progress opens with activity, then **Speed**. Speed charts General practice WPM at one block length, with a choice when you have used several, and the assessment trend separately. Both show observed sessions only, with no fitted line. Pair, word and Suggested practice stay out of the speed chart. **Mistakes** checks up to 20 recent sessions, ranks words and pairs by how many sessions they slipped in, and keeps targeted practice in its own disclosure. It says how many sessions lacked tracking and when older history falls outside the view. **Pair timing** follows one pair across sessions with a chart and sample counts. A session needs two clean timings for a trend value.
-
-## Practise a recurring mistake
-
-A qualifying word or pair carries a **practise** link in the result’s findings and tables, and in the Progress **Mistakes** tables across sessions.
-
-- **Word practice** appears when you repaired the same word on at least two occurrences or missed it on the first pass at least twice. The exercise shuffles up to 16 distinct practice passages containing that exact word. If only one passage matches, the block is labelled **repeated passage** and uses it again when you advance. Assessment sentences and passages reserved for individual pair exercises stay out of word practice.
-- **Pair practice** appears when you missed a pair in at least two different words and made at least two observed attempts at that pair in each word. The action opens the existing manual exercise for the pair. When a qualifying word or pair has no dedicated exercise, its row links to General practice instead.
-
-The saved result and its JSON export retain the target word and number of distinct passages selected, or the manual pair you practised. **Keep practising** reopens that target at the saved duration. Progress groups these runs under **Targeted practice**. The Suggested coach, ordinary pair timing trends and assessment scores exclude them.
-
-## ML evidence and coaching
-
-Suggested reads the latest 200 clean, submitted sentences from saved assessments and General practice typed on a physical QWERTY keyboard. TypeForge detects the keyboard from each letter’s key position. Each timing is the interval between two lowercase letters in the same word. A mistake or edit excludes that sentence. Flagged runs and all drills are excluded, including earlier Suggested blocks. Existing eligible records count on the same terms as new typing.
-
-L5 estimates how long each pair usually takes at your speed and how far your own timings differ. A practice pair needs at least two timings and a greater than 95% chance, under the model, that you take over 10% longer than expected to type it. If several pairs qualify, L5 picks the one estimated to cost the most time in ordinary text. Suggested draws from the same sentences as Pair mode for that pair, at your chosen duration. If eligible evidence is thin or the fit is poor, it runs General and explains why. A clean QWERTY General block can supply more evidence.
-
-The fit check uses earlier typing to predict an 80% range for each pair’s mean timing in the next sentence. It pools the pair checks from the latest 20 checked sentences. Once eight sentences have been checked, coverage below 70% sends Suggested back to General. The Lab shows your estimated letter-pair speed, whether it falls in the training range, how many checks fell inside their ranges across how many sentences, and up to three of your largest pair gaps.
-
-L5 learned from full-size and laptop QWERTY keyboards. Its supported speed range is about 32–150 WPM. Outside that range it uses the pair pattern at the nearest boundary and your own pace. The held-out test measured later pair timing. Whether practising a suggested pair helps on fresh text is the question for the planned trial. [Coach model card](../ml/README.md#l5-practice-coach)
-
-## Code map
-
-| Browser source in `typing-app/client/src/` | Responsibility |
+| Choice | What the typist gets |
 | --- | --- |
-| `engine.ts`, `app.ts` | Typing, scoring, input events and page views |
-| `typing-evidence.ts`, `findings.ts`, `result-keys.ts`, `pattern-insights.ts`, `pair-insights.ts`, `chart.ts` | Exercise input observations, result findings, key, word and pair results, pair timing follow-up and charts |
-| `corpus.ts`, `corpus-v2.ts`, `word-drill.ts` | General, assessment and focused practice passages, plus saved word-drill identity |
-| `coach-model.ts`, `coach.ts` | L5 predictions, evidence selection and fit checks |
-| `model.ts`, `profile.ts` | Ridge predictions, assessment comparisons and retest history |
-| `storage.ts` | Result validation, IndexedDB upgrades and history reads |
+| General | 80 everyday lowercase sentences. Clean, submitted passages can teach Suggested. |
+| Assessment | A separate bank of 600 lowercase sentences. A fresh retest excludes the originating assessment’s prompts, including the final partial passage. An unavailable or incompatible origin gets an explanation and a new assessment. |
+| Pair and issued Suggested | A scored word warm-up, then shuffled whole sentences with the pair underlined. Each of the 100 picker pairs has 40 sentences. The warm-up appears once per block and its saved ID identifies the drill bank and words. |
+| Word | A result or recurring mistake can open up to 16 distinct practice passages containing the whole word. A single matching passage is labelled as repeated. An unavailable exercise links to General. |
+| Real text | An optional key in General and Assessment switches on exact capitals, punctuation, digits and symbols. Each mode has its own 300-passage bank. Targeted drills use their own text. |
 
-## Verification
+With real text on, **Why?** offers **use your own text**. The dialog previews the passage count and any changes needed to make pasted characters typeable. It keeps up to 20,000 normalised characters and divides them into passages of up to 49 characters. Saved text resumes from the number of completed passages, including across practice and assessment. Changing the text resets its bookmark. Real text and personal text are scored as displayed and saved with their kind. They supply neither coach timings nor Ridge comparisons. [Sentence sources](../typing-app/client/src/generated/CORPUS-ATTRIBUTION.md)
 
-The IndexedDB upgrade from version 2 to 3 adds stores and leaves existing records in place. Earlier timed results and fixed-length Suggested blocks remain readable and exportable. See the dated checks for storage, native input and the production browser suites. [Verification record](verification.md) · [Browser runner](../typing-app/client/tests/browser/README.md)
+## How Suggested chooses a pair
 
-## How this was built
+**The coach uses clean evidence only.** It reads up to 200 clean, submitted standard passages from saved General practice and assessments on a physical QWERTY keyboard. TypeForge detects the layout from physical letter-key positions. A mistake or edit excludes that passage. Flagged runs, focused drills, experiment checks and incompatible historical timing records stay outside this evidence. [Eligibility decision](../ml/analysis/corrections-v3-report.md)
 
-Owen set the product priorities and decides when to ship. A coordinating agent split the work into worktrees. Codex workers implemented changes and ran regression tests. Claude shaped the design and reviewed the interface. Independent reviewers reproduced failures and checked the fixes. The plans, reviews and test receipts are archived on the local `archive/process-receipts-2026-11` branch.
+L5 estimates a usual time for each pair at the typist’s speed and a personal gap from that expectation. A candidate needs at least two timings and greater than 95% model confidence that it takes over 10% longer than expected. Among qualifying pairs, Suggested chooses the largest estimated time cost in ordinary text. Current experiment pairs are set aside. Below a rounded ratio of 1.5 the app gives a percentage, such as “about 40% longer”. From 1.5 it gives a multiple, such as “about 2.2× as long”. At or below parity it says “no longer”.
+
+| Suggested state | What happens |
+| --- | --- |
+| Empty | General runs while the coach waits for eligible typing. Why explains the keyboard requirement when the last ordinary run used an unsupported layout. |
+| Watching | A pair with two or more timings has an estimated gap of at least 10% but has yet to qualify. The typist can continue General. A reserved pair can also leave Suggested watching other pairs. |
+| Building | With fewer than 100 clean passages and no standout pair, General continues. |
+| Settled | From 100 clean passages with no standout pair, Suggested recommends General. It displays the full evidence window as **200+**. |
+| Ready | The Suggested key names the pair. The ready hint explains the underline. Why gives the coach estimate, timing count and Lab link. When a current journey has enough later timings, Why adds its state and evidence count and links to that journey. |
+| Paused | Recent timings fit the model poorly. Why gives the coverage and threshold, and General remains available. |
+
+The fit check compares the mean timing for each observed pair in a sentence with an 80% range predicted from earlier sentences. It uses the latest 20 checked sentences. After eight checked sentences, coverage below 70% pauses selection. The model learned from full-size and laptop QWERTY keyboards at about 32–150 WPM. Beyond those speeds the app labels its expectations as extrapolated. [Model evidence](../ml/README.md#l5-practice-coach)
+
+## Read a result
+
+General and Assessment lead with WPM and accuracy. A Pair or issued Suggested result leads with the practised letters. The first row gives the geometric mean of clean intervals in this drill and its count. The next rows show the typist’s measured time in earlier ordinary typing and the L5 estimate for someone at their speed. The comparison reads history strictly before this result, ordered by completion time and ID. Missing timings, unavailable history and extrapolation are labelled. A link opens the pair on Progress.
+
+A word result leads with first tries, repairs and unfinished or missed words, and compares with the latest earlier block for that word when available. Partial tracking is identified. **What stood out** can show up to three findings, prioritising qualifying words, observed reversals, a key with at least three misses in ten or more first tries, then other repaired or incorrect words. Sparse key observations remain in the inspector. A clean run reports its first-try count.
+
+**Inspect keys and words** opens the keyboard, substitutions, words, pairs, timings and run counts. A word qualifies for direct practice after two repaired occurrences or two first-pass misses. A pair qualifies after misses in two different words, with at least two attempts in each. **Again** starts the next block at the same settings. Reopened results retain the target and passage evidence. Assessment model checks compare predictions frozen before the sentence with the eligible observations that followed.
+
+## Follow ordinary typing in Progress
+
+Progress opens with activity for today and the last seven days, then **Pairs**. A pair journey starts when the first Suggested block for that pair is completed. Matching manual and Suggested blocks count as practice. Later **ordinary typing** means clean eligible passages from General and assessments, including typing in the same sitting. A drill’s own timings cannot demonstrate improvement.
+
+The hollow start marker is Suggested’s estimate reconstructed from up to 200 eligible passages before selection. It requires two starting timings. Later readings use the measured average log interval relative to the expected time at the typist’s observed speed, within the latest 200 eligible passages after the start. Each plotted local day needs two timings. With fewer than 20 later timings the card says how many are available and draws separate points. At 20, the points are connected. The values table distinguishes the estimate from dated observations.
+
+**Improving** requires a drop of at least a factor of 1.10 in the time ratio and more than two standard errors of separation, both with all recent evidence and after removing the newest whole sentences containing at least ten pair timings. A weaker exit check prevents a single noisy block from overturning that state. **Caught up** requires at least 40 later timings, a measured time at most 1.10× the expected time, and a cleared coach flag on both windows. Graduation freezes at the qualifying result. A later reissue starts a new journey. The likely range describes ordinary variation. A journey cannot tell whether practice caused the change.
+
+Speed shows General WPM by block length and a separate assessment trend. Real-text General has its own duration selector when present. Personal text and real-text assessments appear in Sessions. Mistakes previews five rows and opens the remaining counts on request. It considers up to 20 recent sessions and distinguishes ordinary from targeted practice. A pair link opens its journey when available, otherwise its measured timing lookup.
+
+## Test whether practice helped
+
+The optional **practice experiment** in Progress is the tool for a causal question. It matches two unused, confidently slow pairs with similar gaps, no shared letter, a Pair drill and two fresh measurement forms. The current bank covers **25 pairs**, each with at least 30 target occurrences per form before previously typed text is removed.
+
+The typist opts in, takes a fresh first check, then reveals the fair coin that assigns one pair to practice and holds the other back. Two 30-second blocks make a practice day. Five days fit within eight local calendar days. A second check measures both pairs on different fresh sentences. Each check aims for 20 clean timings per pair and can be paused. Sessions labels the before and after checks separately. A due notice appears outside the practice settings when there is a block or second check to do.
+
+One round is a hint. The result compares change in the practised pair with change in the held-back pair and shows a likely range. The pooled verdict needs at least **six completed rounds** and can still be unclear. The screen records missed practice, late checks, direct practice of the held-back pair and incidental timings during the assigned drill. Cancellation and deletion are available under **Your experiment data**. [Schedule, results and data handling](pilot/experiment-v1.md)
+
+## Inspect the Lab
+
+**Your typing** gives clean passages read, estimated letter-pair speed, recent fit and up to three pair gaps of at least 10%. **The coach (L5)** reports the held-out comparison with the typist’s own earlier average, its uncertainty and coverage by speed band. This evaluates timing prediction. The collapsed **Assessment model check (Ridge)** contains the separate assessment benchmark. The Lab also explains how data were split by typist and how the shipped model runs locally.
+
+## Storage and local use
+
+Completed results live in IndexedDB in the current browser profile and site address. Preferences and pasted text use localStorage. Results can be reopened, exported or deleted. A failed save leaves the result available for retry or export while the page is open, and practice can continue. An invalid save offers export. Clearing site data removes local history. A safety stop offers a partial diagnostic.
+
+Use Node.js 24 or newer in `typing-app/client`. Run `npm ci`, then `npm run dev`. The production build writes to `dist` and uses relative links. [Local commands](../README.md#run-locally) · [Verification](verification.md)

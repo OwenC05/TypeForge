@@ -243,7 +243,8 @@ for (const { name, url, stage, tag } of timedCases) {
     assert.equal(Object.hasOwn(result, 'manualDrill'), name === 'manual');
     const href = await page.locator('#full-result').getAttribute('href');
     await page.goto(new URL(href, base).href);
-    assert.equal(await page.locator('.page-heading h1').textContent(), result.practiceFocus || result.manualDrill ? tag + ' · 30 s · complete' : tag);
+    const heading = result.practiceFocus || result.manualDrill ? tag + ' · 30 s · complete' : tag;
+    assert.equal(await page.locator('.page-heading h1').textContent(), heading.replaceAll(' ·', '\u00a0·'));
     if (url === suggested) await page.screenshot({ path: `${screenshots}/timer-ended-suggested-result.png` });
   });
 }
@@ -253,7 +254,7 @@ test('an older result with explicit focus retains its recommended title', async 
   legacy.mode = 'practice';
   legacy.practiceFocus = { pair: 'th', evidenceCount: 8, source: 'baseline', baselineVersion: 'v1', score: 1 };
   const page = await openPractice(t, [legacy], `/results.html?id=${legacy.id}`);
-  assert.equal(await page.locator('.page-heading h1').textContent(), 'Recommended practice · 60 s · complete');
+  assert.equal(await page.locator('.page-heading h1').textContent(), 'Recommended practice\u00a0· 60 s\u00a0· complete');
   assert.equal(await page.locator('#focus-glyph').textContent(), 'th');
   await page.locator('.letter-list summary').click();
   const letter = page.locator('.letter-list tbody tr').filter({has: page.getByRole('rowheader', {name: 'A', exact: true})});
@@ -424,6 +425,11 @@ test('the Lab leads with personal evidence and the fresh coach test, with Ridge 
       await page.evaluate(() => scrollTo(0, 0));
       assert.equal(await metrics.isVisible(), false);
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
+      if (width === 390) {
+        assert.equal(await region.evaluate(el => el.scrollWidth), await region.evaluate(el => el.clientWidth));
+        assert.equal(await table.getByRole('columnheader', {name:'Typists', exact:true}).isVisible(), true);
+        assert.equal(await page.locator('.lab-scroll-hint').isVisible(), false);
+      }
       await captureLab(page, state, width);
       if (state === 'empty') continue;
       await trigger.focus();

@@ -53,7 +53,7 @@ test('the Lab distinguishes missing evidence from measured gaps and explains whe
     const readout = personalLabReadout({...empty, fit, hasEvidence});
     assert.equal(readout.html.match(/<dt>Recent fit<\/dt><dd>(.*?)<\/dd>/)?.[1], expected);
     assert.equal(readout.html.match(/<dt>Largest pair gaps<\/dt><dd>(.*?)<\/dd>/)?.[1],
-      hasEvidence ? 'No pair is slower than expected at your speed.' : 'No saved timings yet.');
+      hasEvidence ? 'No pair takes 10% longer than expected yet.' : 'No saved timings yet.');
     assert.equal(readout.coverage, sentences ? 'Your current coverage is 97%.' : 'There are no pair checks for you yet.');
   }
 });
@@ -70,6 +70,8 @@ test('the Lab joins pair gaps with one grammatical comparison at the end', () =>
   for (const [ratios, expected] of [
     [[2.21, 1.7, 1.4], '<strong>ou</strong> about 2.2× as long · <strong>re</strong> about 1.7× as long · <strong>th</strong> about 40% longer than expected at your speed.'],
     [[2.21], '<strong>ou</strong> about 2.2× as long as expected at your speed.'],
+    [[1.1, 1.0999, 1.02], '<strong>ou</strong> about 10% longer than expected at your speed.'],
+    [[1.0999, 1.02], 'No pair takes 10% longer than expected yet.'],
   ] as const) {
     const gaps = ratios.map((ratio, i) => ({pair: ['ou', 're', 'th'][i], gap: Math.log(ratio), count: 2}));
     const {html} = personalLabReadout({...empty, gaps, hasEvidence: true});

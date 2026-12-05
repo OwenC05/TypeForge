@@ -10,6 +10,7 @@ import { newSaveRecord, applyOutcome } from '../src/unsaved.ts';
 import { isFiniteSource } from '../src/finite-practice-result.ts';
 import { TypingEngine } from '../src/engine.ts';
 import { wordDrillLabel } from '../src/word-drill.ts';
+import { bindSeparators } from '../src/practice-copy.ts';
 import { completedLabel, drillTarget } from '../src/drill-focus.ts';
 import { CORPUS_VERSION, practicePrompts, selectPrompts } from '../src/corpus.ts';
 import { manualPairs, selectAssessmentPrompts, selectPairPrompts } from '../src/corpus-v2.ts';
@@ -581,7 +582,7 @@ test('optional corrupt or deleted origins retain current results, export/delete 
    getResult:async(id:string)=>{assert.notEqual(id,result.id,'the current record comes from the source union');if(state==='corrupt')throw Error('corrupt origin');return undefined;},
    isFiniteSource,isExperimentCheck,finiteResultPage:()=>assert.fail('a timed result is never shown as finite'),getStorageDiagnostics:()=>[],assessmentBank:()=>[{id:'fresh',text:'cat'}],
    settings:(durationMs:number)=>({...settings(true),durationMs,inputMode:'flow-v1'}),resolveRetest,shell:(value:string)=>{html=value;},figuresHtml:(value:SessionResult)=>`metrics:${value.metrics.wpm}`,
-   runTitle:()=> 'title',completedLabel,drillTarget,esc:String,resultSections:()=>'',format:String,date:(value:string)=>value,accuracy:String,storageNotice:()=>{},renderPredictionComparison:()=>{},renderResultDetails:()=>{},encodeURIComponent,
+   runTitle:()=> 'title',bindSeparators,completedLabel,drillTarget,esc:String,resultSections:()=>'',format:String,date:(value:string)=>value,accuracy:String,storageNotice:()=>{},renderPredictionComparison:()=>{},renderResultDetails:()=>{},encodeURIComponent,
    $:(selector:string)=>{if(!nodes.has(selector))nodes.set(selector,{});return nodes.get(selector);},download:(value:unknown)=>{exported=value;},
    window:{confirm:()=>true},deleteResult:async(id:string)=>{deleted=id;},location:{assign:()=>{}},
   };
