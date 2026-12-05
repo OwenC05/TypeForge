@@ -68,12 +68,14 @@ export function evaluateCoach(model: Model, sentences: readonly Evidence[]) {
     pair: String.fromCharCode(97 + Math.floor(index / 26), 97 + index % 26),
     gap: state.gap[index]!, count: history.counts[index]!,
   });
-  const gaps = Array.from(history.counts, (_, index) => personalGap(index))
+  const observedPairs = Array.from(history.counts, (_, index) => personalGap(index)).filter(g => g.count > 0);
+  const gaps = observedPairs
     .filter(g => g.count >= 2 && g.gap > 0).sort((a, b) => b.gap - a.gap).slice(0, 3);
   const speed = history.counts.some(n => n > 0) ? state.speed : null;
   return {
     hasEvidence: sentences.length > 0, speed, outside: speed !== null && (speed < model.low || speed > model.high),
     focus: pair ? personalGap((pair.charCodeAt(0) - 97) * 26 + pair.charCodeAt(1) - 97) : null,
+    cleanPassages: Math.min(sentences.length, HISTORY_LIMIT), observedPairs,
     gaps, fit: { inside, checks, sentences: checkedSentences, coverage, stopped },
   };
 }

@@ -132,11 +132,17 @@ test('decision uses exactly the latest 200 sentences and displays up to three po
   }));
   const actual = evaluateCoach(model, history);
   const last = foldCoachHistory(history.slice(-200));
-  assert.equal(actual.speed, update(model, last).speed);
+  const fitted = update(model, last);
+  assert.equal(actual.speed, fitted.speed);
+  assert.equal(actual.cleanPassages, HISTORY_LIMIT);
+  const thIndex = ('t'.charCodeAt(0) - 97) * 26 + 'h'.charCodeAt(0) - 97;
+  assert.deepEqual(actual.observedPairs.find(p => p.pair === 'th'), { pair: 'th', count: last.counts[thIndex], gap: fitted.gap[thIndex] });
+  assert.equal(actual.observedPairs.some(p => p.pair === 'xy'), false);
   assert.ok(actual.gaps.length <= 3 && actual.gaps.every(g => g.gap > 0 && g.count >= 2));
   assert.equal(actual.fit.sentences, FIT_WINDOW);
   assert.equal(actual.fit.checks, 2 * FIT_WINDOW);
   const short = evaluateCoach(model, history.slice(0, FIT_MIN_SENTENCES));
+  assert.equal(short.cleanPassages, FIT_MIN_SENTENCES);
   assert.equal(short.fit.sentences, FIT_MIN_SENTENCES - 1);
   assert.equal(short.fit.stopped, false);
   assert.equal(evaluateCoach(model, []).speed, null);
