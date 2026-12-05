@@ -453,9 +453,10 @@ test('the Lab leads with personal evidence and the fresh coach test, with Ridge 
       await trigger.press('Space');
       assert.equal(await metrics.isVisible(), false);
       if (width === 320) {
-        await region.focus();
+        await page.getByRole('link', {name: 'Read the full coach report'}).press('Shift+Tab');
         await region.evaluate(el => el.scrollIntoView({block: 'center'}));
-        assert.equal(await region.evaluate(el => el.matches(':focus-visible') && el.scrollWidth > el.clientWidth), true);
+        assert.equal(await region.evaluate(el => el === document.activeElement && el.matches(':focus-visible')
+          && getComputedStyle(el).outlineStyle === 'solid' && el.scrollWidth > el.clientWidth), true);
         await captureLab(page, 'speed-bands-left', width, false);
         await region.press('ArrowRight');
         await page.waitForFunction(() => document.querySelector('.lab-speed-bands .table-scroll').scrollLeft > 0);
