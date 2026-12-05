@@ -30,7 +30,7 @@ export function mountCheck(shell: Shell, id: string, role: Visit, ready: CheckRe
   let previous: Checkpoint | undefined, pending: Checkpoint | undefined;
   let action: 'next' | 'finish' | 'pause' | null = null;
   let destination = './experiment.html';
-  let writing = false, failed = false, invalid = false, closed = false;
+  let writing = false, failed = false, invalid = !!ready.inputIssue, closed = false;
   let deadlineTimer: ReturnType<typeof setTimeout> | undefined;
   const say = (copy: string) => { if (message.textContent !== copy) message.textContent = copy; };
   function showProgress() {
@@ -41,9 +41,10 @@ export function mountCheck(shell: Shell, id: string, role: Visit, ready: CheckRe
     if (closed || !engine) return;
     const s = engine.snapshot(performance.now()), start = input.selectionStart, end = input.selectionEnd;
     drawPassage(el('prompt'), el('typing-viewport'), input, s, start, end, input.selectionDirection === 'backward' ? start : end, noTargets);
-    if (engine.keyboardLayout === 'unsupported' || s.qualityFlags.length) {
+    const needsKeyboard = ready.inputIssue === 'layout' || engine.keyboardLayout === 'unsupported';
+    if (needsKeyboard || ready.inputIssue === 'flagged' || s.qualityFlags.length) {
       invalid = true;
-      say(engine.keyboardLayout === 'unsupported' ? 'This check needs a physical QWERTY keyboard. These timings cannot count.' : 'This check had an unsupported edit. Its timings cannot count.');
+      say(needsKeyboard ? 'This check needs a physical QWERTY keyboard. These timings cannot count.' : 'This check had an unsupported edit. Its timings cannot count.');
       message.classList.add('is-notice');
       pause.textContent = 'finish check';
     } else if (s.state === 'stopped') {
@@ -85,7 +86,7 @@ export function mountCheck(shell: Shell, id: string, role: Visit, ready: CheckRe
         }
         if (action === 'finish' || cursor.done) {
           await experiment.recordCheck(id, role, new Date().toISOString(),
-            invalid ? { qwerty: engine.keyboardLayout === 'qwerty', qualityFlags: engine.snapshot(performance.now()).qualityFlags } : {});
+            invalid && startedAt ? { qwerty: engine.keyboardLayout === 'qwerty', qualityFlags: engine.snapshot(performance.now()).qualityFlags } : {});
           closed = true; location.replace('./experiment.html'); return;
         }
         if (action === 'pause') { closed = true; location.assign(destination); return; }
@@ -117,7 +118,7 @@ export function mountCheck(shell: Shell, id: string, role: Visit, ready: CheckRe
     clearTimeout(deadlineTimer);
     if (!action) checkpoint();
     input.readOnly = true;
-    action = invalid && startedAt ? 'finish' : next;
+    action = next;
     void drain();
   }
   // Use real key timestamps for pair intervals. The active-time budget counts consecutive
@@ -137,10 +138,12 @@ export function mountCheck(shell: Shell, id: string, role: Visit, ready: CheckRe
     failed = false; el('check-recovery').hidden = true; message.classList.remove('is-notice'); say('');
     input.readOnly = !!action; input.focus(); void drain();
   };
-  pause.onclick = () => stop(invalid && startedAt ? 'finish' : 'pause');
+  pause.onclick = () => stop(invalid ? 'finish' : 'pause');
+  stage.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && !event.isComposing) { event.preventDefault(); stop('pause'); }
+  });
   input.onkeydown = event => {
-    if (event.key === 'Escape') { event.preventDefault(); pause.click(); return; }
-    if (event.key === 'Tab' || input.readOnly || composing) return;
+    if (event.key === 'Escape' || event.key === 'Tab' || input.readOnly || composing) return;
     if (event.key === 'Enter') { event.preventDefault(); say('Press Space after the last word to continue.'); return; }
     const now = performance.now();
     engine.keydown(event, now);

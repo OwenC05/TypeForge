@@ -264,7 +264,10 @@ export function createExperiment(deps: Omit<Banks, 'drillPassages'> & Partial<Pi
         check = r.checks[role] = { id: crypto.randomUUID(), plan: fresh.plan, entries: [] };
         await write(store(tx).put(r));
       }
-      return { kind: 'ready' as const, plan: check.plan, progress: checkProgress(check.plan, check.entries) };
+      const issue = check.entries.some(e => !e.qwerty) ? 'layout' as const
+        : check.entries.some(e => e.qualityFlags.length) ? 'flagged' as const : null;
+      return { kind: 'ready' as const, plan: check.plan, progress: checkProgress(check.plan, check.entries),
+        ...(issue ? { inputIssue: issue } : {}) };
     });
   }
   /** Save the first accepted key as an unfinished checkpoint. Its writer can replace

@@ -262,6 +262,8 @@ test('failed checkpoint retains typing, unsupported input speaks immediately, in
     assert.equal(await page.locator('#continue-typing').isVisible(),false);assert.equal(await page.locator('#pause-check').isVisible(),false);
     await capture(page,'check-retry');await activate(page,page.locator('#retry-check'));
     await page.keyboard.insertText('x');await page.getByText(/These timings cannot count/).waitFor();await capture(page,'check-cannot-count');
+    await page.keyboard.press('Escape');await primary(page,/Resume the check/i);
+    await page.getByText(/These timings cannot count/).waitFor();
     await activate(page,page.getByRole('button',{name:'finish check'}));
     await page.getByRole('heading',{name:'This round is incomplete.'}).waitFor();await capture(page,'result-incomplete');
     const s=await state(page);assert.equal(s.allocation,null);assert.equal(s.pooled.k,0);
