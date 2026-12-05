@@ -54,6 +54,7 @@
 @media (max-width: 360px) {
   .rail:has(#real-text) { gap: 8px 4px; }
   .rail:has(#real-text) .key, .rail:has(#real-text) ui-segmented-control-item { padding-inline: 6px; }
+  #practice-kind:has([value="word"]) { gap: 2px; }
   #practice-kind:has([value="word"]) ui-segmented-control-item { padding-inline: 3px; }
   .custom-buttons { gap: 8px; }
   #remove-custom { margin-left: 0; }

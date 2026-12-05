@@ -9,7 +9,8 @@ type Sentence = ReturnType<typeof coachSentences>[number];
 type Sample = Sentence & { block: number; date: string };
 export type JourneyBlock = Cursor & { suggested?: string; manual?: string; sentences: Sentence[] };
 export type JourneyState = 'practising' | 'improving' | 'caught up';
-export interface Reading { count: number; gap: number | null; outside?: boolean }
+export interface Reading { count: number; gap: number | null; variance: number | null; outside?: boolean }
+interface FollowUp extends Reading { flagged: boolean }
 export interface Journey {
   pair: string;
   start: Cursor;
@@ -49,11 +50,16 @@ const indexOfPair = (pair: string) => (pair.charCodeAt(0) - 97) * 26 + pair.char
 function windowStats(model: Model, sentences: readonly Sentence[]) {
   const history = foldCoachHistory(sentences);
   const { expected, gap, variance, speed } = update(model, history);
+  const outside = speed < model.low || speed > model.high;
   return {
+    baseline(p: number): Reading {
+      const count = history.counts[p];
+      return { count, gap: count >= model.MIN_COUNT ? gap[p] : null, variance: variance[p], outside };
+    },
     raw(p: number): Reading {
       const count = history.counts[p];
       return { count, gap: count ? history.logSums[p] / count - expected[p] : null,
-        outside: speed < model.low || speed > model.high };
+        variance: count ? model.sigma2[p] / count : null, outside };
     },
     flagged: (p: number) => history.counts[p] >= model.MIN_COUNT && gap[p] - model.COACH_Z * Math.sqrt(variance[p]) > model.GAP,
   };
@@ -63,27 +69,59 @@ function atExpected(reading: Reading) {
   return reading.count >= 40 && reading.gap !== null && reading.gap <= Math.log(1.10);
 }
 
-function classify(model: Model, journey: Journey, after: Sample[], coach: Sample[], coachStats: ReturnType<typeof windowStats>) {
-  const p = indexOfPair(journey.pair);
-  const { before } = journey;
-  const now = (after === coach ? coachStats : windowStats(model, after)).raw(p);
-  journey.after = now;
-  if (atExpected(now) && !coachStats.flagged(p)) {
-    let keep = after.length, removed = 0;
-    while (keep > 0 && removed < 10) removed += after[--keep].pairs[journey.pair]?.count ?? 0;
-    if (now.count - removed >= 40) {
-      const prior = after.slice(0, keep);
-      const previous = windowStats(model, prior);
-      const priorCoach = after === coach ? previous : windowStats(model, coach.slice(0, coach.length - after.length + keep));
-      if (atExpected(previous.raw(p)) && !priorCoach.flagged(p)) return 'caught up';
-    }
+/** A positive difference means less time relative to expected at the typist's speed. */
+export function journeyDifference(before: Reading, after: Reading) {
+  if (before.gap === null || before.variance === null || after.gap === null || after.variance === null) return null;
+  return { drop: before.gap - after.gap, se: Math.sqrt(before.variance + after.variance) };
+}
+
+function supportsImprovement(before: Reading, after: Reading, z: number) {
+  if (after.count < 20) return false;
+  const difference = journeyDifference(before, after);
+  return difference !== null && difference.drop >= Math.log(1.10) && difference.drop > z * difference.se;
+}
+
+/** The calibration test replays this same decision after every ordinary block. */
+export function nextJourneyState(state: JourneyState, before: Reading, now: FollowUp,
+  withoutNewest: (wholeLastBlock?: boolean) => FollowUp): JourneyState {
+  if (state === 'caught up') return state;
+  const canGraduate = atExpected(now) && !now.flagged;
+  // Calibrated through 150 later timings, with a look after every block.
+  const canEnter = state === 'practising' && supportsImprovement(before, now, 2);
+  if (canGraduate || canEnter) {
+    const earlier = withoutNewest();
+    if (canGraduate && atExpected(earlier) && !earlier.flagged) return 'caught up';
+    if (canEnter && supportsImprovement(before, earlier, 2)) return 'improving';
   }
-  if (before.gap !== null && now.gap !== null && now.count >= 20) {
-    const change = now.gap - before.gap;
-    const se = Math.sqrt(model.sigma2[p] / before.count + model.sigma2[p] / now.count);
-    if (-change >= Math.log(1.10) && change + 1.645 * se < 0) return 'improving';
+  // Withdraw only when both windows miss the weaker 95% test or the minimum change.
+  // Even an unusually long, noisy block cannot overturn the verdict by itself.
+  if (state === 'improving' && now.count >= 20) {
+    if (supportsImprovement(before, now, 1.645)) return 'improving';
+    const earlier = withoutNewest(true);
+    if (earlier.count < 20 || supportsImprovement(before, earlier, 1.645)) return 'improving';
   }
   return 'practising';
+}
+
+function classify(model: Model, journey: Journey, after: Sample[], coach: Sample[], coachStats: ReturnType<typeof windowStats>) {
+  const p = indexOfPair(journey.pair);
+  const now = (after === coach ? coachStats : windowStats(model, after)).raw(p);
+  const state = nextJourneyState(journey.state, journey.before, { ...now, flagged: coachStats.flagged(p) }, wholeLastBlock => {
+    let keep = after.length, removed = 0;
+    let newestPairBlock: number | undefined;
+    while (keep > 0 && removed < 10) {
+      const sentence = after[--keep];
+      const count = sentence.pairs[journey.pair]?.count ?? 0;
+      if (count) newestPairBlock ??= sentence.block;
+      removed += count;
+    }
+    if (wholeLastBlock) while (keep > 0 && after[keep - 1].block === newestPairBlock) keep--;
+    const earlier = windowStats(model, after.slice(0, keep));
+    const earlierCoach = after === coach ? earlier : windowStats(model, coach.slice(0, coach.length - after.length + keep));
+    return { ...earlier.raw(p), flagged: earlierCoach.flagged(p) };
+  });
+  journey.after = now;
+  return state;
 }
 
 function dayReadings(model: Model, pair: string, samples: Sample[]) {
@@ -110,9 +148,9 @@ export function pairJourneys(model: Model, history: readonly JourneyBlock[], res
     const cursor = { completedAt: block.completedAt, id: block.id };
     const pair = block.suggested;
     if (pair && !active.has(pair)) {
-      const before = windowStats(model, recent).raw(indexOfPair(pair));
-      if (before.count < model.MIN_COUNT) before.gap = null;
-      const journey: Journey = { pair, start: cursor, before, after: { count: 0, gap: null },
+      // Same eligible passages, HISTORY_LIMIT, fold and posterior as Suggested at selection.
+      const before = windowStats(model, recent).baseline(indexOfPair(pair));
+      const journey: Journey = { pair, start: cursor, before, after: { count: 0, gap: null, variance: null },
         suggested: 0, manual: 0, state: 'practising', days: [], windowFull: false };
       journeys.push(journey);
       active.set(pair, { journey, startBlock: index });

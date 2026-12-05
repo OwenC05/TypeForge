@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { evaluateCoach } from '../src/coach.ts';
 import { loadCoachModel } from '../src/coach-model.ts';
 import { drillJourneyLine, graduationLine, journeyChange, journeyMeta, journeySummary, journeyWhy } from '../src/journey-copy.ts';
-import { compareCursor, journeyBlock, keepJourneySentence, pairJourneys, type JourneyBlock } from '../src/journey.ts';
+import { compareCursor, journeyBlock, journeyDifference, keepJourneySentence, pairJourneys, type JourneyBlock } from '../src/journey.ts';
 import { suggestedReadiness } from '../src/practice-copy.ts';
 import { timedPractice } from './fixtures/timed-practice.ts';
 import finite from './fixtures/legacy-finite.json' with { type: 'json' };
@@ -25,7 +25,7 @@ const run = (...rest: JourneyBlock[]) => pairJourneys(model, [base, start, ...re
 test('a compact ratio change shares a unit only when both readings use it', () => {
   assert.equal(journeyChange(Math.log(2.2), Math.log(1.6)), 'about 2.2× → 1.6× as long');
   assert.equal(journeyChange(Math.log(1.4), Math.log(1.2)), 'about 40% → 20% longer');
-  assert.equal(journeyChange(Math.log(2.2), Math.log(1.2)), 'about 2.2× as long → about 20% longer');
+  assert.equal(journeyChange(Math.log(2.2), Math.log(1.2)), 'about 2.2× → 1.2× as long');
   assert.equal(journeyChange(null, 0), 'no longer');
 });
 
@@ -37,16 +37,35 @@ test('only completed Suggested starts a journey; later matching Pair blocks coun
   assert.equal(journeyMeta(j), 'Since 2 Dec: 2 Suggested blocks · 1 Pair block · 0 timings in General practice and assessments.');
 });
 
-test('raw residuals use the expected log interval at each side’s speed, independent of personal-gap shrinkage', () => {
+test('selection saves the posterior and later readings stay raw at their own speed', () => {
   const twoSpeeds = [base, start, block(3, 24, 1.4)];
   const tinyPrior = { ...model, tau2: vector(0.00001) };
   const j = pairJourneys(tinyPrior, twoSpeeds)[0];
-  assert.ok(Math.abs(j.before.gap! - Math.log(2.2)) < 1e-12);
+  const weight = 24 * 0.00001 / (0.25 + 24 * 0.00001);
+  assert.equal(j.before.count, 24);
+  assert.ok(Math.abs(j.before.gap! - weight * Math.log(2.2)) < 1e-12);
+  assert.ok(Math.abs(j.before.variance! - (1 - weight) * 0.00001) < 1e-12);
   assert.ok(Math.abs(j.after.gap! - Math.log(1.4)) < 1e-12);
-  assert.equal(j.state, 'improving');
+  assert.equal(j.after.variance, 0.25 / 24);
+  assert.equal(journeyDifference(j.before, j.after)!.se, Math.sqrt(j.before.variance! + 0.25 / 24));
+  assert.equal(j.state, 'practising');
   const scaled = pairJourneys({ ...tinyPrior, b: vector(1) }, twoSpeeds)[0];
   assert.ok(Math.abs(scaled.before.gap!) < 1e-12 && Math.abs(scaled.after.gap!) < 1e-12);
   assert.equal(scaled.state, 'practising');
+});
+
+test('the journey quotes the exact Suggested why figure from the same 200 pre-selection passages', () => {
+  const prior = block(1, 200, 4);
+  const recent = { ...block(2, 0), sentences: [...Array.from({ length: 199 }, () => sentence(1, 1, 'er')), sentence(10, 1.7)] };
+  const sameTime = { ...pick(2), id: '2b' }; // Immediately after the last General block in cursor order.
+  const atPick = evaluateCoach(model, prior.sentences.concat(recent.sentences));
+  assert.equal(atPick.focus?.pair, 'ou');
+  const j = pairJourneys(model, [sameTime, block(3, 50, 1.1), recent, prior], sameTime)[0];
+  assert.equal(j.before.gap, atPick.focus.gap);
+  assert.equal(j.before.count, atPick.focus.count);
+  const why = suggestedReadiness(atPick).why;
+  assert.match(why, /Your ou takes about 1\.6× as long as expected at your speed \(10 timings\)/);
+  assert.ok(journeySummary(j).includes(why.split(' (')[0].replace('Your ou takes', 'ou took')));
 });
 
 test('measuring changes to no clear change at 20, and improvement requires both a 10% drop and the one-sided bound', () => {
@@ -56,17 +75,44 @@ test('measuring changes to no clear change at 20, and improvement requires both 
   assert.equal(journeyWhy(thin), '');
   const unchanged = run(block(3, 20, 2.16));
   assert.equal(unchanged.state, 'practising'); assert.match(journeySummary(unchanged), /No clear change yet/);
-  const uncertain = run(block(3, 20, 1.95));
+  const uncertain = run(block(3, 24, 1.85), block(4, 10, 1.85));
   assert.equal(uncertain.state, 'practising'); // enough relative change, too much uncertainty
-  const small = pairJourneys(model, [block(1, 500, 1.55), start, block(3, 500, 1.45)])[0];
+  const small = pairJourneys(model, [block(1, 5000, 1.55), start, block(3, 5000, 1.45), block(4, 10, 1.45)])[0];
   assert.equal(small.state, 'practising'); // significant but less than 10%
-  const improving = run(block(3, 34, 1.40));
+  const improving = run(block(3, 24, 1.40), block(4, 10, 1.40));
   assert.equal(improving.state, 'improving');
-  assert.match(journeySummary(improving), /takes about 40% longer than expected.*2.2× as long as expected/);
-  assert.match(drillJourneyLine('ou', improving), /improving, about 2.2× as long → about 40% longer since 2 Dec/);
+  assert.match(journeySummary(improving), /takes about 1\.4× as long as expected.*2\.1× as long as expected/);
+  assert.match(journeySummary(improving), /Allowing for your speed, that’s about 34% less time than on 2 Dec \(likely 1[45]–49% less\)/);
+  assert.match(drillJourneyLine('ou', improving), /improving, about 2\.1× → 1\.4× as long since 2 Dec/);
   const coach = evaluateCoach(model, base.sentences);
   assert.equal(suggestedReadiness(coach, false, improving).slot, suggestedReadiness(coach).slot);
   assert.ok(suggestedReadiness(coach, false, improving).why.endsWith(journeyWhy(improving)));
+});
+
+test('improving needs twenty timings on both windows, and the latest ten cannot supply the whole change', () => {
+  assert.equal(run(block(3, 19, 1.2), block(4, 10, 1.2)).state, 'practising');
+  assert.equal(run(block(3, 20, 1.2), block(4, 10, 1.2)).state, 'improving');
+  assert.equal(run(block(2, 20, 1.2, 'b'), block(2, 10, 1.2, 'c')).state, 'improving');
+  assert.equal(run(block(3, 22, 2.1), block(4, 10, 0.7)).state, 'practising');
+});
+
+test('one noisy block cannot erase improving, even across many passages; sustained weaker evidence can', () => {
+  const good = [block(3, 24, 1.4), block(4, 10, 1.4)];
+  const noisy = { ...block(5, 0), sentences: Array.from({ length: 8 }, () => sentence(4, 3.5)) };
+  const unrelated = { ...block(6, 0), sentences: [sentence(3, 1, 'er')] };
+  assert.equal(run(...good).state, 'improving');
+  const held = run(...good, noisy, unrelated);
+  assert.equal(held.state, 'improving');
+  assert.match(journeySummary(held), /likely \d+% more to \d+% less/);
+  assert.equal(run(...good, noisy, unrelated, block(7, 12, 3.5)).state, 'practising');
+  assert.equal(run(...good, noisy, unrelated, block(7, 12, 3.5), block(8, 100, 1.2), block(9, 12, 1.2)).state, 'improving');
+});
+
+test('a block that fills the rolling window cannot reverse an improvement on its own', () => {
+  const startImproving = [block(3, 24, 1.4), block(4, 10, 1.4)];
+  const longBlock = { ...block(5, 0), sentences: Array.from({ length: 200 }, () => sentence(1, 2.5)) };
+  assert.equal(run(...startImproving, longBlock).state, 'improving');
+  assert.equal(run(...startImproving, longBlock, block(6, 10, 2.5)).state, 'practising');
 });
 
 test('caught up precedes improving and freezes at the first qualifying completion', () => {

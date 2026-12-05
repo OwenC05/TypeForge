@@ -322,17 +322,19 @@ async function practice(requested: URLSearchParams = new URLSearchParams(locatio
   const why = $<UiCollapsibleElement>('#why');
   const whyPanel = $('.why-panel');
   const surface = $('.surface-wrap');
-  // A long explanation can be taller than the reserved passage area on a narrow screen.
-  const whySize = new ResizeObserver(() => {
+  why.addEventListener('openchange', () => queueMicrotask(loadJourneyWhy));
+  // The panel floats over the passage. Reserve space after resize delivery, including
+  // when the optional journey sentence wraps onto more lines.
+  const whySize = new ResizeObserver(() => requestAnimationFrame(() => {
+    if (disposed || whyPanel.hidden) return;
     const panel = whyPanel.getBoundingClientRect();
     if (panel.height) {
-      loadJourneyWhy();
       const height = Math.max(0, panel.bottom - surface.getBoundingClientRect().top + 16);
       const firstGlyph = surface.querySelector('#prompt > span');
       surface.toggleAttribute('data-covered', !!firstGlyph && panel.bottom > firstGlyph.getBoundingClientRect().top);
       surface.style.setProperty('--why-space', `${height}px`);
     }
-  });
+  }));
   whySize.observe(whyPanel);
   let before: PendingEdit | null = null;
   let key: PhysicalKey | null = null;

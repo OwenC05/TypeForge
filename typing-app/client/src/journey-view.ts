@@ -7,7 +7,7 @@ import { extrapolationNote, suggestedReadiness } from './practice-copy.ts';
 
 const general = './index.html?mode=practice&practice=general&text=standard';
 const suggested = './index.html?mode=practice&practice=recommended';
-const note = 'Measured only in General practice and assessments, not in drills. A pair often looks slowest when it\u2019s picked, so some change is ordinary variation.';
+const note = 'Suggested estimated the starting point. Later points use your timings in General practice and assessments. Some change is ordinary variation.';
 const action = (pair: string, current?: string) => `<a class="go journey-action" href="${pair === current ? suggested : './index.html?mode=practice&practice=manual&pair=' + pair}">Practise ${pair} →</a>`;
 const ratio = (gap: number) => `${gapRatio(gap)}×`;
 const calendarDay = (date: string) => {
@@ -17,7 +17,7 @@ const calendarDay = (date: string) => {
 
 function journeyChart(j: Journey) {
   const points = [
-    ...(j.before.gap === null ? [] : [{ label: 'At selection · ' + journeyDate(j.start.completedAt), gap: j.before.gap, count: j.before.count, x: 0, start: true }]),
+    ...(j.before.gap === null ? [] : [{ label: 'Estimate · ' + journeyDate(j.start.completedAt), gap: j.before.gap, count: j.before.count, x: 0, start: true }]),
     ...j.days.map(day => ({ label: journeyDate(day.date), gap: day.gap, count: day.count,
       x: 1 + calendarDay(day.date) - calendarDay(j.start.completedAt), start: false })),
   ];
@@ -50,7 +50,7 @@ function card(j: Journey, current?: string, level: 3 | 4 = 3) {
     <header><h${level} class="journey-glyph" id="journey-${j.start.id}">${j.pair}</h${level}><span class="micro journey-state">${j.state}</span></header>
     <p class="journey-summary">${journeySummary(j)}${done ? ' Suggested will look for your next pair.' : ''}</p><p class="insight-note journey-meta">${journeyMeta(j)}</p>
     ${journeyChart(j)}${done ? `<a class="go journey-action" href="${general}">Practise General →</a>` : action(j.pair, current)}
-    <p class="insight-note journey-note">${note}${j.before.outside || j.after.outside ? ' ' + extrapolationNote : ''}</p></article>`;
+    <p class="insight-note journey-note">${j.before.gap === null ? 'Points show your timings in General practice and assessments.' : note}${j.before.outside || j.after.outside ? ' ' + extrapolationNote : ''}</p></article>`;
 }
 
 function ledger(title: string, entries: Journey[]) {

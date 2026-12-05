@@ -91,6 +91,7 @@ test('built Progress shows supported focus, strict follow-up, missing values and
     assert.equal(await panel.locator('.journey-glyph').textContent(), 'th');
     assert.match(await panel.locator('.journey-next').innerText(), /Its progress starts with your first Suggested block/);
     const table = panel.getByRole('table');
+    await table.locator('tbody tr').nth(2).waitFor();
     assert.deepEqual(await table.locator('tbody tr').evaluateAll(rows => rows.map(row =>
       [row.querySelector('small').textContent, row.cells[1].textContent, row.cells[2].textContent])), [
       ['General practice', '0', 'No timing'], ['Assessment', '1', 'Single observation'], ['General practice', '8', '500 ms'],
