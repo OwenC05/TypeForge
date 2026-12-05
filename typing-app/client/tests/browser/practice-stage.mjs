@@ -134,7 +134,7 @@ export async function stageFlows({ world, capture, verifyIsolation, check, base,
   async function why(page, name, description) {
     const passageTop = () => page.locator('#prompt').evaluate(el => el.getBoundingClientRect().top + scrollY);
     const before = await passageTop();
-    await page.locator('#why button').click();
+    await page.locator('#why-trigger').click();
     await shot(page, name, description);
     await page.locator('#typing-input').focus();
     await page.locator('.why-panel').waitFor({state:'hidden'});

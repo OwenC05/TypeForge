@@ -222,6 +222,8 @@ test('General, assessment and custom text keep their settings, reading position 
     await page.locator('#use-bank').click();
     assert.equal(await toggle.textContent(), 'real text');
     assert.equal((await bookmark()).position, 1);
+    // Switching text returns focus to the passage, which closes the why panel.
+    if (!(await whyEdit.isVisible())) await why.click();
     await whyEdit.click();
     await page.locator('#remove-custom').click();
     assert.equal(await bookmark(), null);
@@ -271,7 +273,7 @@ test('General, assessment and custom text keep their settings, reading position 
     await capture('your-text-repeated-result');
     await page.goto(base + '/?practice=recommended');
     await ready();
-    await page.locator('#coach-why').filter({hasText:'No saved timings yet'}).waitFor({state:'attached'});
+    await page.locator('#coach-why').filter({hasText:'None are saved yet.'}).waitFor({state:'attached'});
     assert.equal(await toggle.getAttribute('aria-pressed'), 'false');
     assert.ok(await toggle.isDisabled());
     await page.goto(base + '/?practice=word&word=the');

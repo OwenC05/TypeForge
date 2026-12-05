@@ -201,7 +201,7 @@ async function keyboardFlows() {
     await page.goto(BASE + '/index.html?practice=recommended');
     const warning = page.locator('#exercise-warning');
     await warning.filter({hasText: suggestedLine}).waitFor();
-    await page.locator('#why button').click();
+    await page.locator('#why-trigger').click();
     check(kind + ' starts General and explains the missing keyboard evidence in why', 'keyboard',
       await warning.innerText() === suggestedLine && (await page.locator('#block-identity').textContent()).includes('General practice') &&
       (await page.locator('#coach-why').innerText()).includes('Suggested needs a physical QWERTY keyboard'));
