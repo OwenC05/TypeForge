@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { suggestion, update } from '../src/coach-model.ts';
 import { coachSentences, evaluateCoach } from '../src/coach.ts';
-import { checkProgress, dayNumber, exposure, freshPlan, localDay, matchPairs, normalText, practiceDeadline,
+import { checkProgress, dayNumber, exposure, freshPlan, heldBackTimings, localDay, matchPairs, normalText, practiceDeadline,
   practiceTag, schedule, type Block, type CheckPlan } from '../src/experiment-rules.ts';
 import { randomSeed, stream } from '../src/experiment-random.ts';
 import { isExperimentCheck } from '../src/experiment-tag.ts';
@@ -24,8 +24,24 @@ test('match the closest flagged gaps, then alphabetical tuple, including equal g
   assert.equal(answer.kind, 'ready-to-start');
   assert.deepEqual(answer.pairs!.map(c => c.pair), ['an', 'he']);
   assert.equal(answer.extrapolated, true);
-  coach.readout.observedPairs = ['th', 'an', 'he'].map(p => asFlag(p, 0.5));
-  assert.deepEqual(matchPairs(coach, supported, new Set(['an'])).pairs!.map(c => c.pair), ['he', 'th']);
+  coach.readout.observedPairs = ['th', 'st', 'an', 'he'].map(p => asFlag(p, 0.5));
+  const matched = () => matchPairs(coach, supported, new Set()).pairs!.map(c => c.pair);
+  assert.deepEqual(matched(), ['an', 'he']);
+  coach.readout.observedPairs.reverse();
+  assert.deepEqual(matched(), ['an', 'he']);
+  assert.deepEqual(matchPairs(coach, supported, new Set(['an'])).pairs!.map(c => c.pair), ['he', 'st']);
+});
+test('skip closer pairs that share either letter and report when all qualifying combinations overlap', () => {
+  const c = fixtureCoach(), match = () => matchPairs(c, supported, new Set());
+  c.readout.observedPairs = [asFlag('th', 1), asFlag('he', 1), asFlag('st', 0.75)];
+  assert.deepEqual(match().pairs!.map(row => row.pair), ['he', 'st']);
+  for (const third of ['et', 'ht', 'hh']) {
+    c.readout.observedPairs = ['th', 'he', third].map(p => asFlag(p, 1));
+    assert.equal(match().kind, 'unavailable'); assert.equal(match().reason, 'no-disjoint-pairs');
+    assert.deepEqual(match().counts, { flagged: 3, withMeasurement: 3, withDrill: 3, alreadyUsed: 0, qualifying: 3 });
+  }
+  c.readout.observedPairs = ['aa', 'ab', 'bb'].map(p => asFlag(p, 1));
+  assert.deepEqual(match().pairs!.map(row => row.pair), ['aa', 'bb']);
 });
 test('eligibility uses current count, positive frequency, strict posterior lower bound, fit, layout, banks and prior pairs', () => {
   const c = fixtureCoach(), [a, b] = c.readout.observedPairs, index = (a.pair.charCodeAt(0) - 97) * 26 + a.pair.charCodeAt(1) - 97;
@@ -175,4 +191,15 @@ test('exposure counts only ordinary eligible timings strictly between visits, an
   assert.deepEqual(x.timings, { st: 2, th: 1 }); assert.deepEqual(x.drills, { st: 1, th: 2 });
   const old = timedResult({ id: 'practice-002', text: 'old timed out suggested' }, at);
   assert.equal(exposure([old], names, '2026-11-30T00:00:00.000Z', bound).drills.th, 1);
+});
+test('incidental held-back exposure sums saved clean timings in the warm-up and passages, even below text opportunities', () => {
+  const warmup = checkpoint({ id: 'warmup', text: 'he stood still' }).sentence;
+  warmup.pairs.st = { count: 1, logSum: 5 };
+  const passage = checkpoint({ id: 'passage', text: 'she stood still' }).sentence;
+  const missing = { ...passage, pairs: {} };
+  const obsolete = Object.assign({ ...passage }, { pairs: { st: { count: 2, sumMs: 300 } } });
+  const sentences = [warmup, passage, missing, { ...passage, eligible: false }, { ...passage, submitted: false }, obsolete];
+  assert.equal(heldBackTimings(sentences, 'st'), 3);
+  assert.equal(heldBackTimings(sentences, 'zz'), 0);
+  assert.equal(heldBackTimings([], 'st'), 0);
 });

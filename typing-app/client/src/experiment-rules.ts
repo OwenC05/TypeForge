@@ -22,6 +22,24 @@ export interface CoachInput {
   model: Awaited<ReturnType<typeof loadCoachModel>>;
 }
 export type Candidate = { pair: string; gap: number; count: number };
+function closestDisjointPairs(candidates: Candidate[]): [Candidate, Candidate] | null {
+  candidates.sort((a, b) => a.pair.localeCompare(b.pair));
+  let best: [Candidate, Candidate] | null = null;
+  let distance = Infinity;
+  for (let i = 0; i < candidates.length; i++) {
+    const a = candidates[i];
+    for (let j = i + 1; j < candidates.length; j++) {
+      const b = candidates[j];
+      if (a.pair.includes(b.pair[0]) || a.pair.includes(b.pair[1])) continue;
+      const diff = Math.abs(a.gap - b.gap);
+      if (diff < distance) {
+        best = [a, b];
+        distance = diff;
+      }
+    }
+  }
+  return best;
+}
 export function matchPairs(coach: CoachInput, banks: Banks, used: ReadonlySet<string>) {
   const { readout, model } = coach;
   let flagged = 0, withMeasurement = 0, withDrill = 0, alreadyUsed = 0;
@@ -43,17 +61,10 @@ export function matchPairs(coach: CoachInput, banks: Banks, used: ReadonlySet<st
   const counts = { flagged, withMeasurement, withDrill, alreadyUsed, qualifying: available.length };
   const reason = !coach.qwerty || readout.fit.stopped ? 'coach-not-ready' : flagged < 2 ? 'too-few-flagged'
     : withMeasurement < 2 ? 'measurement-unavailable' : withDrill < 2 ? 'drill-unavailable' : available.length < 2 ? 'pairs-used' : null;
-  if (reason) return { kind: 'unavailable' as const, reason, counts, qwerty: coach.qwerty, fitPaused: readout.fit.stopped };
-  available.sort((a, b) => a.pair.localeCompare(b.pair));
-  let best: [Candidate, Candidate] = [available[0], available[1]];
-  let distance = Infinity;
-  for (const [i, a] of available.entries()) {
-    for (const b of available.slice(i + 1)) {
-      const diff = Math.abs(a.gap - b.gap);
-      if (diff < distance) { best = [a, b]; distance = diff; }
-    }
-  }
-  return { kind: 'ready-to-start' as const, pairs: best, counts, extrapolated: readout.outside };
+  const pairs = reason ? null : closestDisjointPairs(available);
+  if (!pairs) return { kind: 'unavailable' as const, reason: reason ?? 'no-disjoint-pairs', counts,
+    qwerty: coach.qwerty, fitPaused: readout.fit.stopped };
+  return { kind: 'ready-to-start' as const, pairs, counts, extrapolated: readout.outside };
 }
 
 export interface CheckPlan { role: Visit; pairs: PairNames; passages: Prompt[] }
@@ -140,7 +151,13 @@ export function practiceDeadline(baseline: string) {
   date.setDate(date.getDate() + 8);
   return date.toISOString();
 }
-export type Block = { id: string; at: string; day: number };
+export type Block = { id: string; at: string; day: number; heldBackTimings?: number };
+
+/** Observed intervals in an assigned Pair block, including its warm-up. */
+export function heldBackTimings(sentences: readonly SentenceSummary[], heldBack: string): number {
+  return sentences.reduce((total, s) => total +
+    (s.eligible && s.submitted && hasCurrentPairs(s) ? s.pairs[heldBack]?.count ?? 0 : 0), 0);
+}
 export function schedule(blocks: readonly Block[], baselineDay: string, deadline: string, now: string) {
   const perDay = new Map<number, Block[]>();
   for (const block of blocks) {

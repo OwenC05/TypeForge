@@ -2,7 +2,7 @@ import type { RunFlag, SessionResult } from './engine.ts';
 import { pairPassages } from './pair-corpus.ts';
 import { ALGORITHM, randomSeed, stream } from './experiment-random.ts';
 import { CHECK_LIMIT_MS, isExperimentCheck, type Visit } from './experiment-tag.ts';
-import { checkProgress, exposure, freshPlan, localDay, matchPairs, normalText, observation,
+import { checkProgress, exposure, freshPlan, heldBackTimings, localDay, matchPairs, normalText, observation,
   practiceDeadline, practiceTag, PROTOCOL, schedule, type Banks, type Block, type Candidate, type CheckPlan,
   type Checkpoint, type CoachInput, type Forms } from './experiment-rules.ts';
 import { counted, pooledOutcome, roundOutcome, TARGET, type Allocation, type PairNames, type RoundEvidence, type VisitEvidence } from './experiment-stats.ts';
@@ -58,6 +58,27 @@ async function rounds(tx: IDBTransaction): Promise<Round[]> {
   const rows: Round[] = await read(store(tx).getAll());
   if (rows.some(r => r.protocol !== PROTOCOL || r.algorithm !== ALGORITHM)) throw new Error('Unsupported experiment version.');
   return rows.sort((a, b) => a.number - b.number);
+}
+/** Earlier v1 blocks kept only the saved result ID. Recover their counts when the result still exists. */
+async function roundsWithPracticeCounts(tx: IDBTransaction) {
+  const rows = await rounds(tx);
+  for (const r of rows) {
+    const allocation = r.allocation;
+    if (!allocation) continue;
+    for (const block of r.blocks) {
+      if (block.heldBackTimings !== undefined) continue;
+      const sources = await Promise.all(historyStores.map(name => read<SessionResult | undefined>(tx.objectStore(name).get(block.id))));
+      const saved = sources.find(s => s?.experiment?.role === 'practice' && s.experiment.roundId === r.id &&
+        s.manualDrill?.pair === allocation.practised);
+      if (saved) {
+        try {
+          validateResult(saved);
+          block.heldBackTimings = heldBackTimings(saved.sentences, allocation.heldBack);
+        } catch { /* A missing or unreadable historical block has an unknown count. */ }
+      }
+    }
+  }
+  return rows;
 }
 async function load(tx: IDBTransaction, id: string): Promise<Round> {
   const r: Round = await read(store(tx).get(id));
@@ -128,6 +149,8 @@ function relativeRound(r: Round, now: string, exposures: ReturnType<typeof expos
   if (s?.missedDays && r.allocation && !log.some(d => d.code === 'missed-practice')) log.push({ code: 'missed-practice', atMs: ms(s.opensAt) });
   log.sort((a, b) => a.atMs - b.atMs);
   const lastDay = new Map<number, number>();
+  const incidentalHeldBackTimings = r.allocation && r.blocks.every(b => b.heldBackTimings !== undefined)
+    ? r.blocks.reduce((n, b) => n + b.heldBackTimings!, 0) : null;
   return { id: r.id, number: r.number, protocol: r.protocol, algorithm: r.algorithm, modelSha256: r.modelSha256, bankVersion: r.bankVersion,
     enteredMs: 0, pairs: names(r), candidates: r.pairs, seed: r.allocation ? r.seed : null, allocation: r.allocation ?? null,
     revealedMs: r.revealedAt ? ms(r.revealedAt) : null, endedMs: r.endedAt ? ms(r.endedAt) : null,
@@ -136,8 +159,9 @@ function relativeRound(r: Round, now: string, exposures: ReturnType<typeof expos
       role: v === baseline ? 'baseline' : 'follow-up', ...v })),
     practice: r.blocks.map(b => {
       const n = (lastDay.get(b.day) ?? 0) + 1; lastDay.set(b.day, n);
-      return { atMs: ms(b.at), day: b.day, extra: n > 2 || s?.fifthDay !== undefined && b.day > s.fifthDay };
-    }), exposures: exposures ? { timings: exposures.timings, drills: exposures.drills, drillEvents } : null,
+      return { atMs: ms(b.at), day: b.day, extra: n > 2 || s?.fifthDay !== undefined && b.day > s.fifthDay,
+        heldBackTimings: b.heldBackTimings ?? null };
+    }), exposures: exposures ? { timings: exposures.timings, drills: exposures.drills, drillEvents, incidentalHeldBackTimings } : null,
     deviationLog: log, deviations: log.map(d => d.code), window, late, extrapolated: r.extrapolated,
     cancelled: !!r.cancelled, cancellation: r.cancelled ? { atMs: ms(r.cancelled.at), stage: r.cancelled.stage } : null };
 }
@@ -157,7 +181,7 @@ export function createExperiment(deps: Omit<Banks, 'drillPassages'> & Partial<Pi
   const banks: Banks = { drillPassages: pairPassages, ...deps };
   async function experimentState(coach: CoachInput, now = iso()) {
     now = iso(now);
-    const rows = await transact('readonly', false, rounds);
+    const rows = await transact('readonly', true, roundsWithPracticeCounts);
     const r = rows.find(r => !r.endedAt) ?? rows.at(-1);
     const next = () => matchPairs(coach, banks, used(rows));
     if (!r) return next();
@@ -317,7 +341,8 @@ export function createExperiment(deps: Omit<Banks, 'drillPassages'> & Partial<Pi
           sortedJson({ ...saved, experiment: tag }) !== sortedJson(tagged))) throw new Error('Conflicting saved block.');
       if (!previous) {
         await write(tx.objectStore(partition).put(tagged));
-        r.blocks.push({ id: result.id, at: result.completedAt, day: tag.day });
+        r.blocks.push({ id: result.id, at: result.completedAt, day: tag.day,
+          heldBackTimings: heldBackTimings(tagged.sentences, r.allocation.heldBack) });
         r.blocks.sort((a, b) => a.at.localeCompare(b.at) || a.id.localeCompare(b.id));
         const last = r.blocks.at(-1)!.at;
         if (timing(r, last).extraBlocks) deviation(r, 'extra-practice', last);
@@ -349,7 +374,7 @@ export function createExperiment(deps: Omit<Banks, 'drillPassages'> & Partial<Pi
   async function exportExperiment(at = iso()) {
     const now = iso(at);
     const rows = await transact('readonly', true, async tx => {
-      const all = await rounds(tx);
+      const all = await roundsWithPracticeCounts(tx);
       const live = all.find(r => !r.endedAt && r.checks.baseline?.completedAt);
       const history = live ? await storedHistory(tx, { after: live.checks.baseline!.completedAt!, before: live.checks['follow-up']?.startedAt ?? now }) : null;
       return all.map(r => relativeRound(r, now, r.exposures ?? (r === live && history ? exposure(history.sources,

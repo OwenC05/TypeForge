@@ -31,6 +31,11 @@ export interface RoundEvidence {
   late: boolean;
   deviations: readonly string[];
   cancelled: boolean;
+  exposures?: {
+    timings: Record<string, number>;
+    drills: Record<string, number>;
+    incidentalHeldBackTimings?: number | null;
+  } | null;
 }
 
 /** Each cell includes the complete sentence crossing 20, then stops independently. */
@@ -91,11 +96,15 @@ export function roundOutcome(round: RoundEvidence) {
   const verdict: RoundVerdict = !interval || cells.some(c => c.count < TARGET) ? 'incomplete'
     : interval[1] < 0 ? 'helped' : interval[0] > 0 ? 'slower' : 'unclear';
   const wpm = (visit: VisitEvidence) => visit.correctCharacters * 12_000 / visit.activeMs;
+  const exposures = round.exposures;
   return { verdict, d, shortening: d === null ? null : shortening(d), interval,
     counts: { baseline: { [p]: preP.count, [h]: preH.count }, followUp: { [p]: postP.count, [h]: postH.count } },
     wpmChange: counted(baseline) && counted(followUp) && baseline.activeMs > 0 && followUp.activeMs > 0
       ? wpm(followUp) - wpm(baseline) : null,
-    window, late, extrapolated, deviations, deviated: deviations.length > 0 };
+    window, late, extrapolated, deviations, deviated: deviations.length > 0,
+    // Earlier v1 exports replay with their original outcome fields.
+    ...(exposures?.incidentalHeldBackTimings !== undefined && { exposures: { timings: exposures.timings,
+      drills: exposures.drills, incidentalHeldBackTimings: exposures.incidentalHeldBackTimings } }) };
 }
 
 /** Count both tails exactly. Scale the input doubles to a common binary unit so tied

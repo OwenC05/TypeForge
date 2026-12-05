@@ -37,6 +37,18 @@ test('10,000 draws match an independent SplitMix64 percentile calculation on ten
   const [lo, hi] = roundOutcome(r).interval!;
   assert.ok(Math.abs(lo - -0.7301589586883729) < 1e-12 && Math.abs(hi - -0.023843950167479977) < 1e-12);
 });
+test('round outcomes and JSON replay keep ordinary and incidental practice exposure separate from the contrast', () => {
+  const r = trial(), original = roundOutcome(r);
+  const exposures = { timings: { st: 13, th: 7 }, drills: { st: 10, th: 0 }, incidentalHeldBackTimings: 3 };
+  const file = { version: 'typeforge-experiment-export-v1', rounds: [{ ...r, exposures, protocol: 'experiment-v1', algorithm: 'splitmix64-v1' }] };
+  const measured = roundOutcome(file.rounds[0]);
+  assert.deepEqual(measured, { ...original, exposures });
+  assert.deepEqual(replayExperiment(JSON.parse(JSON.stringify(file))).rounds[0], measured);
+  assert.equal(roundOutcome({ ...r, exposures: { ...exposures, incidentalHeldBackTimings: 0 } }).exposures?.incidentalHeldBackTimings, 0);
+  assert.equal(roundOutcome({ ...r, exposures: { ...exposures, incidentalHeldBackTimings: null } }).exposures?.incidentalHeldBackTimings, null);
+  const old = { ...file.rounds[0], exposures: { timings: exposures.timings, drills: exposures.drills } };
+  assert.deepEqual(replayExperiment({ ...file, rounds: [old] }).rounds[0], original);
+});
 test('helped, slower, zero and incomplete stay distinct; invalid visits never contribute cells', () => {
   const r = trial(); r.baseline = visit([5, 5], [4, 4]); r.followUp = visit([4, 4], [4, 4]);
   assert.equal(roundOutcome(r).verdict, 'helped');

@@ -103,7 +103,7 @@ test('seeded opt-in through export, exact replay and deletion across reloads and
     const { roundId: id } = race.find(r => r.status === 'fulfilled').value;
     await b.waitForFunction(() => window.changes > 0);
     await assert.rejects(b.evaluate(id => api.revealAllocation(id), id), /baseline/);
-    assert.deepEqual(await b.evaluate(now => api.suggestedExclusions(now), entry), ['st', 'th']);
+    assert.deepEqual(await b.evaluate(now => api.suggestedExclusions(now), entry), ['he', 'st']);
     const blind = await b.evaluate(now => api.exportExperiment(now), entry);
     assert.equal(blind.rounds[0].seed, null); assert.equal(blind.rounds[0].allocation, null);
     assert.ok(!JSON.stringify(blind).includes('0123456789abcdef'));
@@ -128,27 +128,36 @@ test('seeded opt-in through export, exact replay and deletion across reloads and
     const resumed = await a.evaluate(({id, entry}) => api.planCheck(id, 'baseline', entry), {id, entry});
     assert.deepEqual(resumed.plan, plan.plan); assert.equal(resumed.progress.next.id, plan.plan.passages[1].id);
     const baseline = await finishVisit(a, id, 'baseline', entry);
-    assert.deepEqual(baseline.counts, { st: 20, th: 20 });
+    assert.deepEqual(baseline.counts, { he: 20, st: 20 });
     assert.equal((await a.evaluate(now => api.exportExperiment(now), entry)).rounds[0].seed, null);
     const reveal = await a.evaluate(({id, entry}) => api.revealAllocation(id, entry), {id, entry});
     assert.deepEqual(reveal, await b.evaluate(id => api.revealAllocation(id), id));
-    const result = await a.evaluate(async ({id, reveal}) => {
+    const { result, beforeOtherTyping } = await a.evaluate(async ({id, reveal}) => {
       let last;
-      for (const day of [1, 2, 4, 5, 7]) for (const minute of [1, 2]) {
+      const passage = fx.fixtureBanks.drillPassages(reveal.practised).find(p => p.text.includes(reveal.heldBack));
+      if (!passage) throw Error('The fixture needs a Pair passage containing the held-back pair.');
+      for (const day of [1, 2, 4, 5, 7]) for (const minute of day === 1 ? [1, 2, 3] : [1, 2]) {
         const at = new Date(Date.UTC(2026, 11, day, 12, minute)).toISOString();
-        const result = fx.pairBlock(reveal.practised, at);
+        const result = fx.pairBlock(reveal.practised, at, passage);
         await api.recordPractice(id, result); await api.recordPractice(id, result); last = at;
       }
+      const beforeOtherTyping = await api.exportExperiment('2026-12-07T13:00:00.000Z');
       const manual = fx.pairBlock(reveal.heldBack, '2026-12-04T18:00:00.000Z');
-      const ordinary = fx.timedResult({ id: 'ordinary', text: 'st th st' }, '2026-12-05T18:00:00.000Z');
+      const ordinary = fx.timedResult({ id: 'ordinary', text: 'st he st' }, '2026-12-05T18:00:00.000Z');
       await db.saveResult(manual); await db.saveResult(ordinary);
-      return api.experimentState(coach, last);
+      return { result: await api.experimentState(coach, last), beforeOtherTyping };
     }, {id, reveal});
+    const practising = beforeOtherTyping.rounds[0];
+    assert.deepEqual(practising.exposures.timings, { he: 0, st: 0 });
+    assert.equal(practising.exposures.incidentalHeldBackTimings, 11);
+    assert.deepEqual(practising.deviations, ['extra-practice']);
+    assert.equal(practising.practice.filter(b => b.extra).length, 1);
+    assert.ok(practising.practice.every(b => b.heldBackTimings === 1));
     assert.equal(result.kind, 'follow-up-pending'); assert.equal(result.daysDone, 5); assert.equal(result.todayBlocks, 2);
     assert.equal(result.opensAt, '2026-12-08T12:02:00.000Z'); assert.equal(result.closesAt, '2026-12-10T12:02:00.000Z');
     await assert.rejects(b.evaluate(id => api.planCheck(id, 'follow-up', '2026-12-08T12:01:59.999Z'), id), /not due/);
     const post = await finishVisit(b, id, 'follow-up', result.opensAt, reveal.practised);
-    assert.deepEqual(post.counts, { st: 20, th: 20 });
+    assert.deepEqual(post.counts, { he: 20, st: 20 });
     const state = await a.evaluate(t => api.experimentState(coach, t), result.opensAt);
     assert.equal(state.kind, 'result'); assert.equal(state.outcome.verdict, 'helped'); assert.equal(state.outcome.d, -0.5);
     assert.equal(state.next.reason, 'pairs-used'); assert.equal(state.pooled.moreRounds, 5);
@@ -158,19 +167,22 @@ test('seeded opt-in through export, exact replay and deletion across reloads and
     const round = file.rounds[0];
     assert.equal(round.protocol, 'experiment-v1'); assert.equal(round.algorithm, 'splitmix64-v1');
     assert.equal(round.modelSha256, 'a'.repeat(64)); assert.equal(round.bankVersion, 'fixture-v1');
-    assert.equal(round.seed, '0123456789abcdef'); assert.deepEqual(round.exposures.timings, { st: 2, th: 1 });
+    assert.equal(round.seed, '0123456789abcdef'); assert.deepEqual(round.exposures.timings, { he: 1, st: 2 });
+    assert.equal(round.exposures.incidentalHeldBackTimings, 11);
+    assert.equal(state.outcome.exposures.incidentalHeldBackTimings, 11);
+    assert.deepEqual(state.outcome.exposures.timings, round.exposures.timings);
     assert.equal(round.exposures.drills[reveal.heldBack], 1); assert.ok(round.deviations.includes('held-back-drill'));
-    assert.equal(round.practice.length, 10); assert.equal(round.baseline.sentences[0].passageId, first.id);
+    assert.equal(round.practice.length, 11); assert.equal(round.baseline.sentences[0].passageId, first.id);
     assert.deepEqual(await a.evaluate(file => exp.replayExperiment(JSON.parse(JSON.stringify(file))), file), file.outcomes);
     assert.deepEqual(file.outcomes.rounds[0], state.outcome);
     assert.deepEqual(await a.evaluate(t => api.suggestedExclusions(t), result.opensAt), []);
-    const before = await a.evaluate(() => db.listResults()); assert.equal(before.filter(r => r.experiment?.role === 'practice').length, 10);
+    const before = await a.evaluate(() => db.listResults()); assert.equal(before.filter(r => r.experiment?.role === 'practice').length, 11);
     assert.equal(before.filter(r => ['baseline','follow-up'].includes(r.experiment?.role)).length, 2);
     await a.evaluate(() => api.deleteExperiment()); await attach(b);
     const after = await b.evaluate(async () => ({ rows: await db.listResults(), file: await api.exportExperiment() }));
     assert.deepEqual(after.file.rounds, []); assert.equal(after.rows.length, before.length - 2);
     assert.ok(after.rows.every(r => !r.experiment));
-    assert.equal(after.rows.filter(r => r.manualDrill?.pair === reveal.practised).length, 10);
+    assert.equal(after.rows.filter(r => r.manualDrill?.pair === reveal.practised).length, 11);
     await assert.rejects(a.evaluate(id => api.revealAllocation(id), id), /unavailable/);
   } finally { await ctx.close(); }
 });
@@ -194,6 +206,47 @@ test('Progress lists both checks in Sessions and keeps them out of ordinary and 
     assert.match(await page.locator('#trend-summary').innerText(), /Complete an uninterrupted assessment/);
     assert.match(await page.locator('#real-trend').innerText(), /1 real-text General practice block/);
     assert.match(await page.locator('#practice-trend').innerText(), /Complete an uninterrupted General practice block/);
+  } finally { await ctx.close(); }
+});
+
+test('a saved practice count survives source deletion and older blocks recover only from available evidence', async () => {
+  const ctx = await context();
+  try {
+    const page = await ctx.newPage(); await attach(page);
+    const { roundId: id } = await start(page);
+    await finishVisit(page, id, 'baseline', entry);
+    const result = await page.evaluate(async ({ id, entry }) => {
+      const allocation = await api.revealAllocation(id, entry);
+      const passage = fx.fixtureBanks.drillPassages(allocation.practised).find(p => p.text.includes(allocation.heldBack));
+      const first = fx.pairBlock(allocation.practised, '2026-12-01T12:00:00.000Z', passage);
+      const second = fx.pairBlock(allocation.practised, '2026-12-01T12:01:00.000Z', passage);
+      await api.recordPractice(id, first); await api.recordPractice(id, second);
+      const at = '2026-12-01T13:00:00.000Z';
+      await api.cancelRound(id, at);
+      // Use the block shape saved before incidental exposure was recorded.
+      const conn = await db.openDatabase();
+      try {
+        await new Promise((resolve, reject) => {
+          const tx = conn.transaction('experiments', 'readwrite'), table = tx.objectStore('experiments');
+          const request = table.get(id);
+          request.onsuccess = () => {
+            const row = request.result;
+            delete row.blocks.find(b => b.id === first.id).heldBackTimings;
+            table.put(row);
+          };
+          tx.oncomplete = resolve; tx.onabort = () => reject(tx.error);
+        });
+      } finally { conn.close(); }
+      await db.deleteResult(second.id);
+      const recovered = await api.experimentState(coach, at);
+      await db.deleteResult(first.id);
+      const unknown = await api.exportExperiment(at);
+      return { recovered: recovered.outcome.exposures.incidentalHeldBackTimings,
+        blocks: unknown.rounds[0].practice.map(b => b.heldBackTimings),
+        total: unknown.rounds[0].exposures.incidentalHeldBackTimings,
+        replay: exp.replayExperiment(unknown).rounds[0].exposures.incidentalHeldBackTimings };
+    }, { id, entry });
+    assert.deepEqual(result, { recovered: 2, blocks: [null, 1], total: null, replay: null });
   } finally { await ctx.close(); }
 });
 
