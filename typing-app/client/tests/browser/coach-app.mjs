@@ -114,15 +114,21 @@ async function capture(page, name, source, widths = WIDTHS, fullPage = false) {
   for (const [width, height] of widths) {
     await page.setViewportSize({ width, height });
     if ((name === 'lab' || name === 'keyboard-lab') && width <= 390) await page.locator('#coach-heading').evaluate(el => el.scrollIntoView({ block: 'start' }));
-    await page.waitForTimeout(80);
     if (source === 'stage' && name.startsWith('why-')) {
+      // ResizeObserver runs on the browser's rendering clock. Only advance the paused
+      // animation clock once the panel has delivered its size at this viewport.
+      await page.locator('.why-panel').evaluate(panel => new Promise(resolve => {
+        const observer = new ResizeObserver(() => { observer.disconnect(); resolve(); });
+        observer.observe(panel);
+      }));
+      await page.clock.runFor(32);
       const unobscured = await page.evaluate(() => {
         const bottom = document.querySelector('.why-panel').getBoundingClientRect().bottom;
         return getComputedStyle(document.querySelector('.typing-surface')).opacity === '0' ||
           document.querySelector('#prompt > span').getBoundingClientRect().top >= bottom;
       });
-      assert.ok(unobscured, 'the explanation never leaves a partly covered passage visible');
-    }
+      assert.ok(unobscured, `${name} at ${width}: the explanation never leaves a partly covered passage visible`);
+    } else await page.waitForTimeout(80);
     const layout = await page.evaluate(() => ({ overflow: document.documentElement.scrollWidth - window.innerWidth, text: document.querySelector('#app')?.innerText ?? '',
       // Check both the explanation and any recovery keys against the slot bounds.
       clipped: [...document.querySelectorAll('.slot .key-small, #exercise-warning')].filter(k => k.offsetParent !== null).filter(k => { const r = k.getBoundingClientRect(), box = k.closest('.slot').getBoundingClientRect(); return r.bottom > box.bottom + 1 || r.right > box.right + 1; }).map(k => k.textContent) }));
@@ -142,7 +148,7 @@ async function capture(page, name, source, widths = WIDTHS, fullPage = false) {
       });
       assert.deepEqual(controls.small, [], 'stage touch targets are at least 44px');
       assert.deepEqual(controls.outside, [], 'rail keys remain inside the content column');
-      assert.ok(controls.gap === null || controls.gap >= 8, 'long explanations leave Restart clear');
+      assert.ok(controls.gap === null || controls.gap >= 8, `${name} at ${width}: long explanations leave Restart clear (gap ${controls.gap}px)`);
       if (width === 320 && controls.practiceRail) assert.equal(controls.rows, 2, 'the 320px practice rail occupies two rows');
     }
     const file = `${name}-${width}.png`;

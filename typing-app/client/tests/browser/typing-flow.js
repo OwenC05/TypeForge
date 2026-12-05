@@ -403,10 +403,12 @@ async (page, base = 'http://127.0.0.1:5324', screenshot = async () => {}) => {
     check('320px result fits the viewport with the full list open',
       await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     const pairPanel = p.locator('#result-pairs');
-    const pair = first.split(' ').find(word => word.length >= 2).slice(0, 2);
-    // The pair may rank past the first five rows; the rest are one disclosure away.
+    // The pinned shuffle starts with “a bowl of warm oats …”. Its bo timing is in the disclosure.
+    const pair = 'bo';
+    check('bo is outside the five-row preview', first.startsWith('a bowl ')
+      && await pairPanel.getByRole('rowheader', {name: pair, exact: true}).count() === 0);
     const pairCells = async () => {
-      await pairPanel.locator('details').evaluateAll(all => all.forEach(details => { details.open = true; }));
+      await pairPanel.locator('details > summary').click();
       return pairPanel.locator('tbody tr').filter({has: p.locator('th', {hasText: new RegExp(`^${pair}$`)})}).first()
         .evaluate(tr => [...tr.cells].slice(0, 3).map(cell => cell.textContent));
     };
@@ -431,7 +433,7 @@ async (page, base = 'http://127.0.0.1:5324', screenshot = async () => {}) => {
     await p.setViewportSize({width: 1280, height: 900});
     await p.locator('#result-keys').evaluate(panel => panel.scrollIntoView({block: 'start'}));
     await screenshot(p, 'saved-letter-inspector');
-  }, {viewport: {width: 320, height: 640}});
+  }, {viewport: {width: 320, height: 640}, initScript: () => { Math.random = () => .034; }});
   await run('layout-neutral letter inspection', '/?duration=15', async (p, input) => {
     const expected = (await target(p))[0];
     await input.evaluate(el => el.addEventListener('keydown', original => {
