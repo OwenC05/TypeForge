@@ -1450,7 +1450,8 @@ async function progress() {
   const notices = getStorageDiagnostics();
   mountPatternHistory($('#pattern-history'), rows, { practiceHref, historyIncomplete: notices.length > 0 });
   const expHost = $('#experiment-progress');
-  void import('./experiment-progress.ts').then(m => m.mountExperimentProgress(expHost));
+  void import('./experiment-progress.ts').then(m => m.mountExperimentProgress(expHost))
+    .catch(() => { /* The experiment card is optional; leaving the page can abort its load. */ });
   const pairHost = $('#pair-progress');
   void mountPairProgress(pairHost, rows, new URLSearchParams(location.search))
     .catch(() => { pairHost.textContent = 'Letter-pair progress could not be loaded.'; });

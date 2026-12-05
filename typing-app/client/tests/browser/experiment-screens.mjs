@@ -105,6 +105,8 @@ async function activate(page,locator,key='Tab') {
   }
   throw Error('Keyboard did not reach '+await locator.textContent());
 }
+// A link's navigation can start after the key press returns (WebKit), so wait for its page before the next step navigates.
+async function follow(page,locator) { const loaded=page.waitForEvent('load'); await activate(page,locator); await loaded; }
 async function typeCheck(page,{pause=false,mid=false}={}) {
   const input=page.locator('#typing-input');
   for(let i=0;i<80;i++){
@@ -195,10 +197,10 @@ test('keyboard round: opt in, fresh checks, resume, stable flip, protected drill
       await block(page);
       assert.match(await page.locator('.exp-result-note').innerText(),/block 1 of 2/);
       if(i===0){await capture(page,'block-result-first');const extra=await ctx.newPage();await go(extra);await extra.locator('#exp-primary').waitFor();await capture(extra,'practice-one');await extra.close();}
-      await activate(page,page.locator('#result-actions .key-primary'));await block(page);
+      await follow(page,page.locator('#result-actions .key-primary'));await block(page);
       assert.match(await page.locator('.exp-result-note').innerText(),/Today’s practice is done/);
       if(!i)await capture(page,'block-result-done');
-      await activate(page,page.locator('#result-actions .key-primary'));
+      await follow(page,page.locator('#result-actions .key-primary'));
       if(!i){await page.getByRole('heading',{name:'Today’s practice is done.'}).waitFor();await capture(page,'practice-two');}
     }
     await page.getByRole('heading',{name:'Practice done.'}).waitFor();await capture(page,'waiting');
