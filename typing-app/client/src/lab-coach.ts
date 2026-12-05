@@ -66,7 +66,7 @@ export function coachEvidence() {
       <div class="lab-method"><h3>Fit check</h3>
         <p>After a warm-up of ${FIT_MIN_SENTENCES} checked sentences, Suggested pauses if fewer than ${percent(FIT_THRESHOLD)} of pair timings fall inside their predicted ranges. It uses the latest ${FIT_WINDOW} checked sentences. <span id="lab-coverage">Reading your coverage…</span></p></div>
       <div class="lab-method"><h3>What this doesn't show</h3>
-        <p>Predicting later timings isn't the same as practice helping. A planned trial tests that.</p></div>
+        <p>This test measured timing predictions. When two of your slow pairs qualify, the experiment in Progress lets you test whether practice helps you.</p></div>
       <a class="text-link lab-report-link" href="https://github.com/OwenC05/TypeForge/blob/main/ml/coach/REPORT.md#fresh-test">Read the full coach report</a>
     </div></section>`;
 }

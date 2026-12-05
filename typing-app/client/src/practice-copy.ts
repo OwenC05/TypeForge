@@ -2,6 +2,7 @@ import { FIT_THRESHOLD, HISTORY_LIMIT, type CoachReadout } from './coach.ts';
 import { gapPhrase } from './gap-wording.ts';
 
 export const extrapolationNote = 'Your speed is outside the range the model learned from (about 32–150 WPM), so its expectations are extrapolated.';
+export const bindSeparators = (label: string) => label.replaceAll(' · ', '\u00a0· ');
 
 const passageCount = (n: number) => n >= HISTORY_LIMIT ? `${HISTORY_LIMIT}+` : String(n);
 const timings = (n: number) => `${n} timing${n === 1 ? '' : 's'}`;

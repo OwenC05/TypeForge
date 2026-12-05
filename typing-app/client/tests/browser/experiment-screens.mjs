@@ -203,6 +203,9 @@ test('keyboard round: opt in, fresh checks, resume, stable flip, protected drill
     }
     await page.getByRole('heading',{name:'Practice done.'}).waitFor();await capture(page,'waiting');
     const waiting=await state(page);assert.equal(waiting.daysDone,5);
+    await go(page,'progress.html');await card(page);
+    await page.locator('#experiment-progress').getByText(/^Second check opens /).waitFor();
+    await capture(page,'progress-waiting');
     await page.clock.setSystemTime(new Date(Date.parse(waiting.opensAt)+60000));await go(page);await page.getByText(/Open until/).waitFor();await capture(page,'follow-up-open');
     await primary(page,/Start the check/);await typeCheck(page);
     await page.locator('.exp-verdict').waitFor();const result=await state(page);assert.equal(result.kind,'result');assert.notEqual(result.outcome.verdict,'incomplete');

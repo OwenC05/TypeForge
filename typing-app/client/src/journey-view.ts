@@ -1,7 +1,8 @@
 import { scale } from './chart.ts';
 import type { CoachReadout } from './coach.ts';
 import { gapAmount, gapPhrase, gapRatio } from './gap-wording.ts';
-import { journeyChange, journeyDate, journeyMeta, journeySummary } from './journey-copy.ts';
+import { journeyChange, journeyMeta, journeySummary } from './journey-copy.ts';
+import { shortDate as journeyDate } from './display-date.ts';
 import { compareCursor, type Journey } from './journey.ts';
 import { extrapolationNote, suggestedReadiness } from './practice-copy.ts';
 

@@ -12,12 +12,13 @@ import { readJourneys } from './journey-history.ts';
 import { journeyBlock, type Journey } from './journey.ts';
 import { graduationLine, journeyWhy } from './journey-copy.ts';
 import { renderContext, targetHint, targetPositions, type PassageTarget } from './passage-target.ts';
-import { extrapolationNote, generalReason, manualReason, suggestedReadiness } from './practice-copy.ts';
+import { bindSeparators, extrapolationNote, generalReason, manualReason, suggestedReadiness } from './practice-copy.ts';
 import { completedLabel, drillTarget, mountDrillFocus } from './drill-focus.ts';
 import './real-text.css';
 import { keysMethod, mountResultKeys, summarizeResultKeys } from './result-keys.ts';
 import { renderFindings, runFindings } from './findings.ts';
 import { drawLineChart } from './chart.ts';
+import { sessionDate as date, shortDate } from './display-date.ts';
 import { mountPairProgress, mountResultPairInsights } from './pair-insights.ts';
 import { practiceHref } from './pair-insights-data.ts';
 import { mountPatternHistory, mountPatternResult } from './pattern-insights.ts';
@@ -108,7 +109,6 @@ const page = document.body.dataset.page;
 const params = new URLSearchParams(location.search);
 const format = (value: number) => value.toLocaleString(undefined, { maximumFractionDigits: 1 });
 const accuracy = (value: number | null) => value === null ? '—' : `${format(value)}%`;
-const date = (value: string) => new Date(value).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 const $ = <T extends HTMLElement = HTMLElement>(selector: string) => document.querySelector<T>(selector)!;
 
 function shell(content: string, layout: {stage?: boolean} = {}) {
@@ -304,8 +304,7 @@ async function practice(requested: URLSearchParams = new URLSearchParams(locatio
     $('#timer-note').hidden = mode === 'practice' && practiceChoice.kind !== 'general';
     // Observed facts only: the current choice, never an invented target.
     const label = `${frozen?.label ?? blockIdentity()} · ${durationMs / 1000} s${repeated(snapshot.sentenceIndex) ? ' · repeated passage' : ''}`;
-    const displayLabel = (textKind() ? label.replace('real text', 'real text').replace('repeated passage', 'repeated passage') : label)
-      .replaceAll(' · ', ' · ');
+    const displayLabel = bindSeparators(textKind() ? label.replace('real text', 'real text').replace('repeated passage', 'repeated passage') : label);
     if ($('#block-identity').textContent !== displayLabel) $('#block-identity').textContent = displayLabel;
     if ($('#remaining').textContent !== String(Math.ceil(snapshot.remainingMs / 1000))) $('#remaining').textContent = String(Math.ceil(snapshot.remainingMs / 1000));
     const v2Passage = mode === 'assessment' || practiceChoice.kind === 'manual' || suggestedPair ||
@@ -1128,7 +1127,7 @@ const figuresHtml = (source: SavedSource) => `${drillTarget(source) ? focusHost 
 
 function resultPanel(source: SessionResult, identity: { label: string }, repeated = false) {
   const flagged = !source.eligibleForProgress;
-  const label = completedLabel(source, identity.label, repeated);
+  const label = bindSeparators(completedLabel(source, identity.label, repeated));
   const timedFlag = flagged ? `<p class="result-flag">${source.metrics.accuracy === null ? 'Excluded from progress: Undo or an unsupported edit was used, so accuracy is unavailable.' : flaggedLine}</p>` : '';
   const body = `${figuresHtml(source)}<div class="findings" id="key-observation"></div>${source.settings.qwerty ? '' : `<p class="result-flag">${keyboardResultLine}</p>`}${timedFlag}`;
   return `<h2 class="micro result-label">${esc(label)}</h2>
@@ -1204,7 +1203,6 @@ function download(value: unknown, name: string) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-const shortDate = (value: string) => new Date(value).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
 // The saved run's own name: mode first, then the stored practice metadata. Never inferred from the text.
 function runTitle(result: SessionResult, numbers?: ReadonlyMap<string, number>) {
   const tag = result.experiment;
@@ -1248,7 +1246,7 @@ async function results() {
     result.practiceFocus?.source === 'model' ? 'recommended' : 'general';
   // Findings first, then the actions, then the same ledger as the in-place result, its pace and the model check.
   const target = drillTarget(result);
-  shell(`<div class="page-heading${target ? ' saved-drill-heading' : ''}"><div><p class="eyebrow" id="result-date"></p><h1>${esc(target ? completedLabel(result, runTitle(result, numbers)) : runTitle(result, numbers))}</h1></div></div>
+  shell(`<div class="page-heading${target ? ' saved-drill-heading' : ''}"><div><p class="eyebrow" id="result-date"></p><h1>${esc(bindSeparators(target ? completedLabel(result, runTitle(result, numbers)) : runTitle(result, numbers)))}</h1></div></div>
     ${result.eligibleForProgress ? '' : '<p class="notice">This run includes interrupted or unsupported input. It is saved here and excluded from headline progress.</p>'}
     ${result.settings.qwerty ? '' : `<p class="notice">${keyboardResultLine}</p>`}
     <div class="result-page-figures">${figuresHtml(result)}<div class="findings" id="key-observation"></div></div>
@@ -1264,7 +1262,7 @@ async function results() {
     <section class="insight evidence" aria-labelledby="model-title" ${isExperimentCheck(result) ? 'hidden' : ''}><h2 id="model-title" class="insight-label">Model check</h2><div class="insight-body">
       ${result.settings.text ? "<p class='insight-note'>Predictions aren't made for real text.</p>" : `<p class="insight-note">The Ridge model and its historical baseline predict each sentence before you type it. This compares them with the matching eligible timings.</p>
       <details><summary>Predictions against this run</summary><ul id="prediction-comparison" class="list"></ul><p class="insight-note">These are geometric mean intervals, not per-keystroke error or proof of learning. <a class="go" href="./lab.html">Inspect the held-out benchmark →</a></p></details>`}</div></section>`);
-  $('#result-date').textContent = `${date(result.completedAt)}${target ? '' : isExperimentCheck(result) ? ' · ' + sessionTime(result.metrics.elapsedMs) + ' active' : ` · ${seconds} s`} · ${result.settings.inputMode === 'flow-v1' ? 'Space flow' : 'Legacy Enter'} · saved in this browser`;
+  $('#result-date').textContent = bindSeparators(`${date(result.completedAt)}${target ? '' : isExperimentCheck(result) ? ' · ' + sessionTime(result.metrics.elapsedMs) + ' active' : ` · ${seconds} s`} · ${result.settings.inputMode === 'flow-v1' ? 'Space flow' : 'Legacy Enter'} · saved in this browser`);
   storageNotice(getStorageDiagnostics());
   const next = $<HTMLAnchorElement>('#next-action');
   const retestLink = $<HTMLAnchorElement>('#retest');

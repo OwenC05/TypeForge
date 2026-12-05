@@ -8,6 +8,8 @@ import net from 'node:net';
 import path from 'node:path';
 import { installSyntheticDatabase, launchBrowser } from './browser-engine.mjs';
 import { timedPractice } from '../fixtures/timed-practice.ts';
+import { coachSentences, evaluateCoach } from '../../src/coach.ts';
+import { loadCoachModel } from '../../src/coach-model.ts';
 
 assert.ok(process.env.COACH_OUT, 'Set COACH_OUT to the evidence directory');
 const PORT = Number(process.env.BROWSER_PORT ?? 5324);
@@ -341,7 +343,12 @@ async function realFlows() {
   const readout = lab.locator('.coach-readout');
   await readout.waitFor();
   const before = await readout.innerText();
-  check('Lab reports extrapolation, fit denominators and personal gaps', 'real', /outside the training range/.test(before) && /80% ranges/.test(before) && /Largest pair gaps/.test(before) && await readout.locator('dd').last().locator('strong').count() === 3);
+  const expectedGaps = evaluateCoach(await loadCoachModel(), coachSentences(general)).gaps
+    .filter(gap => gap.gap >= Math.log(1.1)).map(gap => gap.pair);
+  const shownGaps = await readout.locator('dd').last().locator('strong').allTextContents();
+  check('Lab reports extrapolation, fit denominators and gaps of at least 10%', 'real',
+    /outside the training range/.test(before) && /80% ranges/.test(before) && /Largest pair gaps/.test(before)
+    && expectedGaps.includes('th') && shownGaps.join(' ') === expectedGaps.join(' '), { expectedGaps, shownGaps });
   await capture(lab, 'lab', 'real');
   const oldSuggested = timedPractice(['007', '012', '058'], true);
   assert.equal(oldSuggested.sentences.filter(s => s.eligible && Object.keys(s.pairs).length).length, 2);
