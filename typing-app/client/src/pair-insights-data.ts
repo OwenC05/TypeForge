@@ -31,7 +31,7 @@ export function exampleWords(prompts: readonly string[], pair: string): string[]
   const words = new Set<string>();
   for (const text of prompts) {
     for (const word of text.split(' ')) {
-      if (word.includes(pair)) words.add(word);
+      if (word.toLowerCase().includes(pair)) words.add(word);
       if (words.size === 3) return [...words];
     }
   }

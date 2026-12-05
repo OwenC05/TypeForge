@@ -4,6 +4,7 @@ import {
   type DurationMs,
   MAX_ATTEMPTS,
   MAX_PROMPT_LENGTH,
+  REAL_PASSAGE_LIMIT,
   MAX_RESPONSE_LENGTH,
   MAX_SENTENCES,
   MAX_RESULT_BYTES,
@@ -92,7 +93,7 @@ function pairOffsets(value: unknown, field: string, length: number, allowed?: Se
 }
 
 function validateTypingEvidence(value: unknown, path: string, prompt: string, response: string,
-  keys: Record<string, unknown>, durationMs: number) {
+  keys: Record<string, unknown>, durationMs: number, realText: boolean) {
   const evidence = record(value, path, ['version', 'confusions', 'words']);
   check(evidence.version === 1, path);
   const confusions = new Set<string>();
@@ -101,7 +102,8 @@ function validateTypingEvidence(value: unknown, path: string, prompt: string, re
     const entry = record(item, path, ['expected', 'actual', 'count']);
     const expected = string(entry.expected, path, 1), actual = string(entry.actual, path, 1);
     const amount = count(entry.count, path, prompt.length);
-    check(amount > 0 && /^[a-z ]$/.test(expected) && /^[a-z ]$/.test(actual) &&
+    const glyph = realText ? /^[\x20-\x7e]$/ : /^[a-z ]$/;
+    check(amount > 0 && glyph.test(expected) && glyph.test(actual) &&
       expected !== actual && !confusions.has(expected + actual), path);
     confusions.add(expected + actual);
     const total = (errors.get(expected) ?? 0) + amount;
@@ -109,7 +111,7 @@ function validateTypingEvidence(value: unknown, path: string, prompt: string, re
     check(observed && total <= observed.firstErrors && total <= prompt.split(expected).length - 1, path);
     errors.set(expected, total);
   }
-  const words = Array.from(prompt.matchAll(/[a-z]+/g));
+  const words = Array.from(prompt.matchAll(realText ? /\S+/g : /[a-z]+/g));
   const indices = new Set<number>();
   let removed = 0, recoveryMs = 0;
   for (const item of evidenceArray(evidence.words, path, words.length)) {
@@ -193,7 +195,10 @@ export function validateResultShape(value: unknown): asserts value is SessionRes
 
   const rawSettings = record(result.settings, 'settings');
   const hasInputMode = Object.hasOwn(rawSettings, 'inputMode');
-  const settings = record(rawSettings, 'settings', ['durationMs', 'language', 'qwerty', 'corpusVersion', ...(hasInputMode ? ['inputMode'] : [])]);
+  const realText = Object.hasOwn(rawSettings, 'text');
+  const settings = record(rawSettings, 'settings', ['durationMs', 'language', 'qwerty', 'corpusVersion', ...(hasInputMode ? ['inputMode'] : []), ...(realText ? ['text'] : [])]);
+  if (realText) check(hasInputMode && (settings.text === 'real' || settings.text === 'custom') &&
+    !result.manualDrill && !result.wordDrill && !result.practiceFocus, 'settings.text');
   check((hasInputMode ? settings.inputMode === 'flow-v1' && SUPPORTED_DURATIONS.includes(settings.durationMs as DurationMs)
     : settings.durationMs === DURATION_MS) && settings.language === 'en', 'settings');
   const durationMs = settings.durationMs as DurationMs;
@@ -225,7 +230,8 @@ export function validateResultShape(value: unknown): asserts value is SessionRes
       ...(Object.hasOwn(rawSentence, 'typingEvidence') ? ['typingEvidence'] : []),
     ]);
     string(sentence.promptId, `${path}.promptId`, 128);
-    check(/^[a-z ]+$/.test(string(sentence.promptText, `${path}.promptText`, MAX_PROMPT_LENGTH)), `${path}.promptText`);
+    const alphabet = realText ? /^[!-~]+(?: [!-~]+)*$/ : /^[a-z ]+$/;
+    check(alphabet.test(string(sentence.promptText, `${path}.promptText`, realText ? REAL_PASSAGE_LIMIT : MAX_PROMPT_LENGTH)), `${path}.promptText`);
     if (drillPassages && wordDrill) {
       const text = sentence.promptText as string;
       drillPassages.add(text);
@@ -239,9 +245,9 @@ export function validateResultShape(value: unknown): asserts value is SessionRes
       && sentence.response === sentence.promptText && (sentence.qualityFlags as unknown[]).length === 0), `${path}.eligible`);
 
     const keys = record(sentence.keys, `${path}.keys`);
-    check(Object.keys(keys).length <= 27, `${path}.keys`);
+    check(Object.keys(keys).length <= (realText ? 95 : 27), `${path}.keys`);
     for (const [key, value] of Object.entries(keys)) {
-      check(/^[a-z ]$/.test(key), `${path}.keys`);
+      check((realText ? /^[\x20-\x7e]$/ : /^[a-z ]$/).test(key), `${path}.keys`);
       const stats = record(value, `${path}.keys.${key}`, ['attempts', 'correct', 'firstAttempts', 'firstErrors']);
       const attempts = count(stats.attempts, `${path}.keys.${key}.attempts`);
       count(stats.correct, `${path}.keys.${key}.correct`, attempts);
@@ -250,7 +256,7 @@ export function validateResultShape(value: unknown): asserts value is SessionRes
     }
     if (Object.hasOwn(sentence, 'typingEvidence')) {
       const totals = validateTypingEvidence(sentence.typingEvidence, `${path}.typingEvidence`,
-        sentence.promptText as string, sentence.response as string, keys, durationMs);
+        sentence.promptText as string, sentence.response as string, keys, durationMs, realText);
       evidenceRemoved += totals.removed;
       evidenceRecoveryMs += totals.recoveryMs;
       check(evidenceRemoved <= (metrics.deletedCharacters as number) && evidenceRecoveryMs <= durationMs + 1e-6, `${path}.typingEvidence totals`);
@@ -270,7 +276,7 @@ export function validateResultShape(value: unknown): asserts value is SessionRes
       const raw = record(sentence.prediction, `${path}.prediction`);
       const hasCandidate = Object.hasOwn(raw, 'candidate');
       const prediction = record(raw, `${path}.prediction`, ['featureVersion', 'baseline', 'pairs', ...(hasCandidate ? ['candidate'] : [])]);
-      check(sentence.eligible && settings.qwerty && prediction.featureVersion === 1, `${path}.prediction eligibility`);
+      check(!realText && sentence.eligible && settings.qwerty && prediction.featureVersion === 1, `${path}.prediction eligibility`);
       const baseline = record(prediction.baseline, 'prediction.baseline', ['kind', 'version']);
       check(['population', 'user', 'smoothed-pair'].includes(baseline.kind as string), 'prediction.baseline.kind');
       string(baseline.version, 'prediction.baseline.version', 80);
@@ -492,8 +498,11 @@ export async function listResults(): Promise<SessionResult[]> {
   return (await listSavedSources()).filter((source): source is SessionResult => !('schemaId' in source));
 }
 
-export async function latestSavedSource(): Promise<SavedSource | undefined> {
-  const [latest] = await readSourcePage(null, 1, validateSource);
+export async function latestSavedSource(accept?: (source: SavedSource) => boolean): Promise<SavedSource | undefined> {
+  const [latest] = await readSourcePage(null, 1, value => {
+    const source = validateSource(value);
+    return !accept || accept(source) ? source : undefined;
+  });
   return latest;
 }
 

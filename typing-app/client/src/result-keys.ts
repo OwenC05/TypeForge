@@ -5,7 +5,7 @@ const keyboardRows = ['qwertyuiop', 'asdfghjkl', 'zxcvbnm', ' '];
 const sparseBelow = 5;
 const decimal = new Intl.NumberFormat(undefined, { maximumFractionDigits: 1 });
 
-type KeySource = { settings: Pick<SessionResult['settings'], 'qwerty'>; sentences: readonly SentenceSummary[] };
+type KeySource = { settings: Pick<SessionResult['settings'], 'qwerty' | 'text'>; sentences: readonly SentenceSummary[] };
 
 interface Letter {
   key: string;
@@ -23,9 +23,14 @@ export function summarizeResultKeys(source: KeySource) {
   for (const sentence of source.sentences) {
     if (sentence.diagnosticsAvailable) {
       tracked++;
-      for (const [key, counts] of Object.entries(sentence.keys)) {
-        const letter = letters.get(key);
-        if (!letter) continue;
+      for (const [expected, counts] of Object.entries(sentence.keys)) {
+        const key = expected.toLowerCase();
+        let letter = letters.get(key);
+        if (!letter) {
+          if (!source.settings.text || !/^[!-~]$/.test(expected)) continue;
+          letter = { key, attempts: 0, misses: 0, intervals: 0, logSum: 0 };
+          letters.set(key, letter);
+        }
         letter.attempts += counts.firstAttempts;
         letter.misses += counts.firstErrors;
         attempts += counts.firstAttempts;
@@ -91,8 +96,7 @@ function selectedLetter(row: Letter, summary: Summary) {
   </dl>`;
 }
 
-function picker(summary: Summary) {
-  const first = summary.ranked[0].key;
+function picker(summary: Summary, first: string) {
   if (!summary.qwerty) {
     return `<label class="letter-select">Inspect a letter<select>${[...characters].map(key =>
       `<option value="${key}"${key === first ? ' selected' : ''}>${label(key)}</option>`).join('')}</select></label>`;
@@ -138,9 +142,10 @@ export function mountResultKeys(host: HTMLElement, source: KeySource, options: {
   const untyped = [...summary.letters.values()].filter(row => !row.attempts && !row.intervals).map(row => label(row.key));
   const rows = typed.map(row => {
     const accuracy = row.attempts ? percent(row.attempts - row.misses, row.attempts) + (sparse(row.attempts) ? ' <small>sparse</small>' : '') : '—';
-    return `<tr><th scope="row">${label(row.key)}</th><td class="${row.misses ? 'slip' : 'zero'}">${row.misses}</td><td>${row.attempts}</td><td>${accuracy}</td>${withTiming ? `<td>${timing(row)}</td>` : ''}</tr>`;
+    return `<tr><th scope="row">${esc(label(row.key))}</th><td class="${row.misses ? 'slip' : 'zero'}">${row.misses}</td><td>${row.attempts}</td><td>${accuracy}</td>${withTiming ? `<td>${timing(row)}</td>` : ''}</tr>`;
   }).join('');
-  host.innerHTML = `<div class="letter-explorer">${picker(summary)}<div class="letter-reading" aria-live="polite" aria-atomic="true">${selectedLetter(summary.ranked[0], summary)}</div></div>
+  const first = summary.ranked.find(row => characters.includes(row.key))!;
+  host.innerHTML = `<div class="letter-explorer">${picker(summary, first.key)}<div class="letter-reading" aria-live="polite" aria-atomic="true">${selectedLetter(first, summary)}</div></div>
     ${typedInstead(options.confusions ?? [])}
     ${scope ? `<p class="insight-note">${scope}</p>` : ''}
     <details class="letter-list"><summary>All keys and counts</summary><div class="table-scroll"><table class="insight-table"><caption class="sr-only">First attempts${withTiming ? ' and incoming letter timing' : ''} for this run</caption>

@@ -63,8 +63,8 @@ function addWord(stats: WordStats, trace: WordTrace, session: string) {
 function addPairs(pairs: Map<string, PairStats>, word: string, trace: WordTrace, session: string) {
   const misses = new Set(trace.pairMisses), swaps = new Set(trace.swaps);
   for (const offset of new Set(trace.pairAttempts)) {
-    const pair = word.slice(offset, offset + 2);
-    if (offset < 0 || pair.length !== 2) continue;
+    const pair = word.slice(offset, offset + 2).toLowerCase();
+    if (offset < 0 || !/^[a-z]{2}$/.test(pair)) continue;
     const stats = pairs.get(pair) ?? pairStats(pair);
     const context = stats.byWord.get(word) ?? pairCounts();
     stats.attempts++;
@@ -110,7 +110,7 @@ export function summarizePatterns(sources: readonly PatternSource[]) {
         stats.sessions.add(source.id);
         confusions.set(key, stats);
       }
-      const prompted = sentence.promptText.match(/[a-z]+/g) ?? [];
+      const prompted = sentence.promptText.match(source.settings.text ? /\S+/g : /[a-z]+/g) ?? [];
       for (const trace of evidence.words) {
         const word = prompted[trace.index];
         if (!word) continue;
@@ -156,7 +156,7 @@ export function recentPatterns(rows: readonly PatternSource[], additionalDrill?:
   const seen = new Set<string>();
   let unavailable = 0, excluded = 0, hasOlder = false;
   for (const source of rows) {
-    if (seen.has(source.id)) continue;
+    if (source.settings.text || seen.has(source.id)) continue;
     if (seen.size === RECENT_PATTERN_SESSIONS) { hasOlder = true; break; }
     seen.add(source.id);
     if (!source.sentences.some(tracked)) { unavailable++; continue; }
