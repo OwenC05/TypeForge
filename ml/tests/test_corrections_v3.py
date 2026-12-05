@@ -2,6 +2,8 @@
 
 import json
 import math
+import shutil
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
@@ -153,6 +155,45 @@ class ValidationTests(unittest.TestCase):
                 prefix.append(n, sums)
                 self.assertEqual(prefix.checks[-1] if prefix.checks else (0, 0),
                                  (expected["checks"], expected["inside"]), case["name"])
+
+    @unittest.skipUnless(shutil.which("node") or shutil.which("node.exe"), "requires the client Node runtime")
+    def test_actual_browser_coach_agrees_on_every_synthetic_prefix(self):
+        table = json.loads((ROOT / "typing-app/client/src/generated/coach-model.json").read_bytes())
+        prefix = val.CoachPrefix(*val.shipped_model(table))
+        history, expected = [], []
+        pairs = ["th", "er", "in", "ed", "he"]
+        for i in range(225):
+            n, sums, packet = np.zeros(PAIRS), np.zeros(PAIRS), {}
+            if i % 13:
+                for j, name in enumerate(pairs):
+                    p = (ord(name[0]) - 97) * 26 + ord(name[1]) - 97
+                    n[p] = 2 + (i + j) % 3
+                    change = (-1) ** (i + j) * 1.6 if i < 14 else (0.55 if j == 0 else -0.15)
+                    sums[p] = n[p] * (table["a"][p] + change)
+                    packet[name] = {"count": int(n[p]), "logSum": sums[p]}
+            history.append({"submitted": True, "eligible": True, "pairs": packet})
+            pick = prefix.append(n, sums)
+            focus = None if pick is None else chr(97 + pick // 26) + chr(97 + pick % 26)
+            expected.append([focus, len(prefix.checks), sum(k for k, _ in prefix.checks),
+                             sum(k for _, k in prefix.checks), prefix.stopped])
+        js = """
+            import { readFileSync } from 'node:fs';
+            import { evaluateCoach } from './typing-app/client/src/coach.ts';
+            const model = JSON.parse(readFileSync('typing-app/client/src/generated/coach-model.json'));
+            const history = JSON.parse(readFileSync(0));
+            const result = history.map((_, i) => {
+                const { focus, fit } = evaluateCoach(model, history.slice(0, i + 1));
+                return [focus?.pair ?? null, fit.sentences, fit.checks, fit.inside, fit.stopped];
+            });
+            process.stdout.write(JSON.stringify(result));
+        """
+        run = subprocess.run([shutil.which("node") or shutil.which("node.exe"), "--experimental-strip-types",
+                              "--input-type=module", "-e", js], input=json.dumps(history), cwd=ROOT,
+                             capture_output=True, check=True, text=True)
+        self.assertEqual(json.loads(run.stdout), expected)
+        self.assertTrue(any(row[0] is not None for row in expected))
+        self.assertTrue(any(row[-1] for row in expected))
+        self.assertFalse(expected[-1][-1])
 
     def test_fit_warmup_boundary_recovery_and_history_eviction(self):
         prefix = val.CoachPrefix(simple_model(), np.ones(PAIRS))
