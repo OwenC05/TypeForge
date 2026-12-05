@@ -1,3 +1,4 @@
+import { hasCurrentPairs } from './coach-pair-format.ts';
 import { foldCoachHistory, laterMeanRange, loadCoachModel, suggestion, update } from './coach-model.ts';
 import type { SentenceSummary, SessionResult } from './engine.ts';
 import { listResultsPage } from './storage.ts';
@@ -18,13 +19,6 @@ const LEGACY_SUGGESTED_PLANS = Object.freeze([
 type Evidence = Pick<SentenceSummary, 'submitted' | 'eligible' | 'pairs'> & { mode?: SessionResult['mode'] };
 type Model = Awaited<ReturnType<typeof loadCoachModel>>;
 type ResultCursor = Pick<SessionResult, 'completedAt' | 'id'>;
-
-function hasCurrentPairs(sentence: unknown): sentence is { pairs: SentenceSummary['pairs'] } {
-  if (!sentence || typeof sentence !== 'object' || !('pairs' in sentence)) return false;
-  const { pairs } = sentence;
-  return !!pairs && typeof pairs === 'object' && !Array.isArray(pairs) && Object.entries(pairs).every(([pair, stats]) =>
-    /^[a-z]{2}$/.test(pair) && stats && typeof stats === 'object' && Object.keys(stats).length === 2 && Number.isSafeInteger(stats.count) && stats.count > 0 && Number.isFinite(stats.logSum));
-}
 
 function matchesLegacyPlan(sentences: readonly unknown[]): boolean {
   return sentences.length > 0 && LEGACY_SUGGESTED_PLANS.some(plan => {
