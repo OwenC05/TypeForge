@@ -31,6 +31,14 @@ async function capture(page,name) {
     await page.setViewportSize({width,height});
     await page.evaluate(() => { window.scrollTo(0,0);return new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))); });
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth), 'overflow: '+name+' '+width);
+    if(name==='sessions-check' && width<400) {
+      const readable=await page.locator('.exp-check-row').first().evaluate(row=>{
+        const text=document.createRange();text.selectNodeContents(row.cells[1]);
+        const edge=row.closest('.table-scroll').getBoundingClientRect().right;
+        return [...text.getClientRects()].every(line=>line.right<=edge+1);
+      });
+      assert.ok(readable,'The complete check label is visible before scrolling the other columns');
+    }
     const filename=name+'-'+width+'.png';
     await page.screenshot({path:path.join(shots,filename),fullPage:true,animations:'disabled'}); files.push(filename);
   }
@@ -190,6 +198,7 @@ test('keyboard round: opt in, fresh checks, resume, stable flip, protected drill
     await go(page,'progress.html');await card(page);await capture(page,'progress-result');
     const row=page.locator('#history-rows tr').filter({hasText:'Experiment check · after · Round 1'});await row.waitFor();await row.scrollIntoViewIfNeeded();await capture(page,'sessions-check');
     await activate(page,row.locator('a'));await page.getByRole('heading',{name:/Experiment check · after/}).waitFor();assert.equal(await page.locator('#model-title').isVisible(),false);
+    assert.equal(await page.locator('main a[href="./experiment.html"]').count(),1);
     await capture(page,'session-check-result');
     await activate(page,page.getByRole('link',{name:/View experiment/}));
     await activate(page,page.locator('.exp-data summary'));

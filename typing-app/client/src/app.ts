@@ -1226,6 +1226,7 @@ async function results() {
   const numbers = result.experiment ? await (await import('./experiment.ts')).roundNumbers().catch(() => undefined) : undefined;
   const differentLength = result.manualDrill && result.settings.durationMs !== 30000 &&
     await (await import('./experiment.ts')).wasScheduledPair(result).catch(() => false);
+  const practiceDay = result.experiment?.role === 'practice' ? result.experiment.day : null;
   const originId = result.mode === 'assessment' ? result.id : result.sourceAssessmentId;
   let origin: SessionResult | null = result.mode === 'assessment' ? result : null;
   if (result.mode === 'practice' && originId) {
@@ -1244,8 +1245,8 @@ async function results() {
     ${result.eligibleForProgress ? '' : '<p class="notice">This run includes interrupted or unsupported input. It is saved here and excluded from headline progress.</p>'}
     ${result.settings.qwerty ? '' : `<p class="notice">${keyboardResultLine}</p>`}
     <div class="result-page-figures">${figuresHtml(result)}<div class="findings" id="key-observation"></div></div>
-    ${result.experiment || differentLength ? '<p class="exp-result-note">' + (differentLength ? 'Only 30-second blocks count for an experiment day. ' :
-      result.experiment?.role === 'practice' ? 'Counted for experiment day ' + result.experiment.day + '. ' : '') + '<a class="go" href="./experiment.html">View experiment →</a></p>' : ''}
+    ${practiceDay || differentLength ? '<p class="exp-result-note">' + (differentLength ? 'Only 30-second blocks count for an experiment day. ' :
+      'Counted for experiment day ' + practiceDay + '. ') + '<a class="go" href="./experiment.html">View experiment →</a></p>' : ''}
     <p id="origin-comparison" class="small"></p>
     <div class="actions result-page-actions"><a class="button" id="next-action" href="./practice.html?mode=practice&practice=${replayChoice}&duration=${seconds}${textQuery}${originId ? `&from=${encodeURIComponent(originId)}` : ''}">Keep practising</a><a class="button secondary" id="retest" href="./practice.html">Take an assessment</a>
       <span class="actions-end"><button class="key key-small" id="export-result" type="button">export</button><button class="key key-small danger" id="delete-result" type="button">delete</button></span></div>
@@ -1279,7 +1280,7 @@ async function results() {
     const compatible = resolveRetest(comparisonOrigin ?? null, result.settings, assessmentBank(result.settings.text));
     $('#origin-comparison').textContent = compatible.kind === 'retest' && result.eligibleForProgress && comparisonOrigin ? `Compared with your originating assessment (${date(comparisonOrigin.completedAt)}): ${format(result.metrics.wpm - comparisonOrigin.metrics.wpm)} WPM change; ${accuracy(result.metrics.accuracy)} vs ${accuracy(comparisonOrigin.metrics.accuracy)} accuracy. Passage variation matters; this does not establish a practice effect.` : 'Origin comparison unavailable: the original assessment is missing, incompatible or this retest is flagged.';
   }
-  if (isExperimentCheck(result)) { next.href = './experiment.html'; next.textContent = 'Back to experiment'; retestLink.hidden = true; }
+  if (isExperimentCheck(result)) { next.href = './experiment.html'; next.textContent = 'View experiment'; retestLink.hidden = true; }
   if (!result.settings.text && !isExperimentCheck(result)) renderPredictionComparison(result);
   renderResultDetails(result);
   $('#export-result').onclick = () => download(result, `typeforge-${result.id}.json`);
@@ -1476,6 +1477,7 @@ async function progress() {
   const numbers = timed.some(isExperimentCheck) ? await (await import('./experiment.ts')).roundNumbers().catch(() => undefined) : undefined;
   for (const result of rows) {
     const row = document.createElement('tr');
+    if (isExperimentCheck(result)) row.classList.add('exp-check-row');
     const first = document.createElement('td');
     const link = document.createElement('a');
     link.href = `./results.html?id=${encodeURIComponent(result.id)}`;
