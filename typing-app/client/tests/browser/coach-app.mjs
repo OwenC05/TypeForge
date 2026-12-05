@@ -114,7 +114,9 @@ async function capture(page, name, source, widths = WIDTHS, fullPage = false) {
   for (const [width, height] of widths) {
     await page.setViewportSize({ width, height });
     if ((name === 'lab' || name === 'keyboard-lab') && width <= 390) await page.locator('#coach-heading').evaluate(el => el.scrollIntoView({ block: 'start' }));
-    await page.waitForTimeout(80);
+    // The stage clock is paused. Deliver the resize and its following layout frame.
+    if (source === 'stage') await page.clock.runFor(64);
+    else await page.waitForTimeout(80);
     if (source === 'stage' && name.startsWith('why-')) {
       const unobscured = await page.evaluate(() => {
         const bottom = document.querySelector('.why-panel').getBoundingClientRect().bottom;
