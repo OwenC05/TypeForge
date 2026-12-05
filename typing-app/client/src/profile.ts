@@ -11,7 +11,7 @@ export type PracticeFocus = { source: 'model'; pair: string } | {
 export function compatibleSettings(left: SessionResult['settings'], right: SessionResult['settings']): boolean {
   return (left.inputMode ?? 'legacy-enter-v1') === (right.inputMode ?? 'legacy-enter-v1') &&
     left.durationMs === right.durationMs && left.language === right.language &&
-    left.qwerty === right.qwerty && left.corpusVersion === right.corpusVersion;
+    left.qwerty === right.qwerty && left.corpusVersion === right.corpusVersion && left.text === right.text;
 }
 
 export function compatible(result: SessionResult, settings: SessionResult['settings']): boolean {
@@ -19,7 +19,7 @@ export function compatible(result: SessionResult, settings: SessionResult['setti
 }
 
 export function selectHistory(results: readonly SessionResult[], settings: SessionResult['settings']): SentenceSummary[] {
-  return structuredClone(results.filter(r => r.mode === 'assessment' && settings.qwerty && compatible(r, settings))
+  return structuredClone(results.filter(r => r.mode === 'assessment' && !r.settings.text && settings.qwerty && compatible(r, settings))
     .sort((a, b) => a.completedAt.localeCompare(b.completedAt) || a.id.localeCompare(b.id))
     .flatMap(r => r.sentences.filter(s => s.eligible && s.submitted)).slice(-10));
 }
@@ -47,6 +47,7 @@ export function resolveRetest(
 ): { kind: 'retest'; sourceAssessmentId: string; excludedPromptIds: string[] } |
    { kind: 'new-assessment'; reason: string } {
   if (!origin) return { kind: 'new-assessment', reason: 'The original assessment is unavailable or was deleted.' };
+  if (origin.settings.text === 'custom') return { kind: 'new-assessment', reason: 'Your text follows its saved reading position.' };
   if (origin.mode !== 'assessment' || !origin.eligibleForProgress || !settings.qwerty || !compatible(origin, settings)) {
     return { kind: 'new-assessment', reason: 'The original assessment is not eligible or has incompatible settings.' };
   }

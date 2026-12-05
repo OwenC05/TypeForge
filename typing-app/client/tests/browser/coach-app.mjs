@@ -6,7 +6,7 @@ import { randomUUID } from 'node:crypto';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import net from 'node:net';
 import path from 'node:path';
-import { launchBrowser } from './browser-engine.mjs';
+import { installSyntheticDatabase, launchBrowser } from './browser-engine.mjs';
 import { timedPractice } from '../fixtures/timed-practice.ts';
 
 assert.ok(process.env.COACH_OUT, 'Set COACH_OUT to the evidence directory');
@@ -46,22 +46,6 @@ for (let attempt = 0; !serverOutput.replace(/\u001b\[[0-9;]*m/g, '').includes(`$
 let browser;
 
 // ---------- Fresh isolated contexts with a synthetic database ----------
-function installSyntheticDatabase(name) {
-  const native = globalThis.indexedDB;
-  const opened = [];
-  const proxy = new Proxy(native, { get(target, property) {
-    if (property === 'open') return (requested, version) => {
-      if (requested !== 'typeforge') throw new Error(`synthetic fixture refused database ${requested}`);
-      opened.push(name);
-      return version === undefined ? target.open(name) : target.open(name, version);
-    };
-    if (property === 'deleteDatabase') return () => { throw new Error('synthetic fixture refuses deleteDatabase'); };
-    const value = Reflect.get(target, property, target);
-    return typeof value === 'function' ? value.bind(target) : value;
-  } });
-  Object.defineProperty(globalThis, 'indexedDB', { configurable: true, value: proxy });
-  Object.defineProperty(globalThis, '__synthetic', { value: { name, opened } });
-}
 const databases = new Set();
 async function world(label) {
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, acceptDownloads: true });
@@ -327,11 +311,11 @@ async function realFlows() {
     (await label.textContent()).includes('15') && /Underlined: th[\s\S]*Your th takes/.test(await warning.textContent()));
   const suggestedIds = await page.locator('#stage').getAttribute('data-prompt-ids');
   await capture(page, 'pair', 'real');
-  await page.locator('#why button').click();
+  await page.getByRole('button', { name: 'why?', exact: true }).click();
   await page.locator('#coach-why').waitFor();
   check('Why explains the measured gap and extrapolated speed', 'real', /timings[\s\S]*32–150 WPM[\s\S]*extrapolated/i.test(await page.locator('#coach-why').textContent()));
   await capture(page, 'pair-why', 'real');
-  await page.locator('#why button').click();
+  await page.getByRole('button', { name: 'why?', exact: true }).click();
   await suggestedDoubleTab(page);
   await page.reload();
   await label.filter({ hasText: /Suggested practice\s*·\s*th/ }).waitFor();

@@ -67,7 +67,8 @@ function calibration(load: (cursor: unknown)=>Promise<SessionResult[]>) {
 function practiceContext() {
  const code=source.slice(source.indexOf('function parsePracticeChoice('),source.indexOf('async function calibration('));
  const parsePracticeChoice=runInNewContext(`${stripTypeScriptTypes(code)}; parsePracticeChoice`,{});
- return {practiceKind:null,manualPair:null,manualPairs:['at','th'],practiceChoice:{kind:'general'},parsePracticeChoice,originId:undefined,mayFocusInput:()=>true,settingsPending:false,carryUnsaved:()=>{}};
+ return {practiceKind:null,manualPair:null,manualPairs:['at','th'],practiceChoice:{kind:'general'},parsePracticeChoice,originId:undefined,origin:null,mayFocusInput:()=>true,settingsPending:false,carryUnsaved:()=>{},
+  preferences:{practice:{},assessment:{}}, realText:false, useCustom:false, readCustomText:()=>null, textKind:()=>undefined, assessmentBank:()=>[{id:'fresh',text:'cat'}]};
 }
 const ended=runInNewContext(`${stripTypeScriptTypes(source.slice(source.indexOf('const ended = '),source.indexOf('\n',source.indexOf('const ended = '))))}; ended`,{});
 function fixture():SessionResult{return JSON.parse(readFileSync(new URL('./fixtures/legacy-v1.json',import.meta.url),'utf8'));}
@@ -183,6 +184,7 @@ test('flow input installs next predictions only after accepted value and eligibl
   const input = { value: 'ab cd ' };
   let frozenAt = 0;
   const context: any = { restarting: false, disposed: false, input, performance: {now: () => 25}, ended, frozen: null, freezeRun: () => { frozenAt++; },
+    textKind: () => undefined,
    before: {value:'ab cd',start:5,end:5,type:'insertText',data:' '}, key: {key:' ',time:25,repeat:false}, composing:false, mode, runHistory:[],previousPromptText:'',
    reconstructEdit: () => ({start:5,end:5,text:' ',tracked:true}),
    engine: {tick: () => snapshot, edit: () => log.push('edit'), snapshot: () => ({...snapshot,sentenceIndex:1,value:''}),submittedSummaries:[summary]},
@@ -546,6 +548,19 @@ test('a newer unsupported assessment cannot enter or displace the Physical QWERT
  const trend = (history: SessionResult[]) => runInNewContext(code + '; valid.map(row => row.id)', {history, compatible, CORPUS_VERSION: supported.settings.corpusVersion});
  assert.deepEqual(Array.from(trend([unsupported, supported])), [supported.id]);
  assert.deepEqual(Array.from(trend([unsupported])), []);
+ for (const text of ['real','custom'] as const) {
+  const formatted = {...supported, id:text, settings:{...supported.settings, text}};
+  assert.deepEqual(Array.from(trend([formatted, supported])), [supported.id]);
+  assert.deepEqual(Array.from(trend([formatted])), []);
+ }
+});
+
+test('the General speed series excludes real and custom practice before choosing a duration', () => {
+ const code = source.slice(source.indexOf('const isGeneralPractice ='), source.indexOf('function renderPracticeTrend('));
+ const general = runInNewContext(`${stripTypeScriptTypes(code)}; isGeneralPractice`, {CORPUS_VERSION});
+ const ordinary = {...fixture(), mode:'practice', eligibleForProgress:true, settings:{...settings(true), inputMode:'flow-v1', corpusVersion:CORPUS_VERSION}};
+ assert.equal(general(ordinary), true);
+ for (const text of ['real','custom']) assert.equal(general({...ordinary, settings:{...ordinary.settings, text}}), false);
 });
 
 // Old: the results page also ran the old selector over calibration. New invariant: it reads the current record through the
@@ -558,7 +573,7 @@ test('optional corrupt or deleted origins retain current results, export/delete 
   const nodes=new Map<string,any>();let html='',exported:unknown,deleted='';
   const context:any={params:new URLSearchParams(`id=${result.id}`),getSavedSource:async(id:string)=>id===result.id?result:undefined,
    getResult:async(id:string)=>{assert.notEqual(id,result.id,'the current record comes from the source union');if(state==='corrupt')throw Error('corrupt origin');return undefined;},
-   isFiniteSource,finiteResultPage:()=>assert.fail('a timed result is never shown as finite'),getStorageDiagnostics:()=>[],assessmentPrompts:[{id:'fresh',text:'cat'}],
+   isFiniteSource,finiteResultPage:()=>assert.fail('a timed result is never shown as finite'),getStorageDiagnostics:()=>[],assessmentBank:()=>[{id:'fresh',text:'cat'}],
    settings:(durationMs:number)=>({...settings(true),durationMs,inputMode:'flow-v1'}),resolveRetest,shell:(value:string)=>{html=value;},figuresHtml:(value:SessionResult)=>`metrics:${value.metrics.wpm}`,
    runTitle:()=> 'title',completedLabel,drillTarget,esc:String,resultSections:()=>'',format:String,date:(value:string)=>value,accuracy:String,storageNotice:()=>{},renderPredictionComparison:()=>{},renderResultDetails:()=>{},encodeURIComponent,
    $:(selector:string)=>{if(!nodes.has(selector))nodes.set(selector,{});return nodes.get(selector);},download:(value:unknown)=>{exported=value;},

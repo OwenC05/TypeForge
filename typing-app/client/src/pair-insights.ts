@@ -112,6 +112,7 @@ export function mountResultPairInsights(host: HTMLElement, source: SavedSource, 
         const words = row.insertCell(); words.className = 'words';
         words.textContent = exampleWords(source.sentences.filter(s => s.eligible && s.submitted && s.pairs[pair]).map(s => s.promptText), pair).join(', ');
         const action = row.insertCell();
+        if (source.settings.text) continue;
         const follow = link('later →', progressHref(pair, source.id));
         follow.setAttribute('aria-label', `See later “${pair}” timings`);
         follow.hidden = !saved;
@@ -130,7 +131,7 @@ export function mountResultPairInsights(host: HTMLElement, source: SavedSource, 
       body.append(details);
     }
     if (target && !observations.has(target)) body.append(el('p', `No clean timing for “${target}” on this run.`, 'insight-note'));
-    if (saved) body.append(el('p', 'Later links open Progress at General practice and assessments after this result, with matching settings.', 'insight-note'));
+    if (saved && !source.settings.text) body.append(el('p', 'Later links open Progress at General practice and assessments after this result, with matching settings.', 'insight-note'));
   }
   const focus = el('div', undefined, 'pair-focus');
   focus.append(el('p', 'Reading the current coach focus…', 'insight-note'));
@@ -249,7 +250,7 @@ export async function mountPairProgress(host: HTMLElement, sources: readonly Sav
   showFocus(focus, coach);
   const history = ordinaryPairHistory(read.results);
   const originId = query.get('after');
-  const after = sources.find(source => source.id === originId);
+  const after = sources.find(source => source.id === originId && !source.settings.text);
   const requested = query.get('pair') ?? '';
   const pair = /^[a-z]{2}$/.test(requested) ? requested : null;
   followUp.replaceChildren(el('h3', 'Follow a pair'));

@@ -13,11 +13,12 @@ export function drillTarget(source: SavedSource): PracticeIntent | undefined {
   if (pair) return { kind: 'pair', pair };
 }
 
-export function completedLabel(source: SessionResult, title: string) {
+export function completedLabel(source: SessionResult, title: string, repeated = false) {
   if (source.wordDrill) {
     title = `Word practice · “${source.wordDrill.word}”${source.wordDrill.passageCount === 1 ? ' · repeated passage' : ''}`;
   }
-  return `${title} · ${source.settings.durationMs / 1000} s · complete`;
+  const unit = source.settings.text ? ' s' : ' s';
+  return `${title} · ${source.settings.durationMs / 1000}${unit}${repeated ? ' · repeated passage' : ''} · complete`;
 }
 
 export async function previousWordBlock(before: Pick<SessionResult, 'completedAt' | 'id'>, word: string, readPage = listResultsPage) {

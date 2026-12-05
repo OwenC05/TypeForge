@@ -4,7 +4,7 @@ import { SUPPORTED_DURATIONS } from './engine.ts';
 // database. Reused from prototype B (5e763aa) after review; fieldwise validation is unchanged.
 export const PREFERENCES_KEY = 'typeforge-preferences';
 export type RememberedKind = 'general' | 'recommended' | 'manual';
-export type PreferenceBucket = { durationSeconds?: number; kind?: RememberedKind; pair?: string };
+export type PreferenceBucket = { durationSeconds?: number; kind?: RememberedKind; pair?: string; realText?: boolean; customText?: boolean };
 export type Preferences = { stored: boolean; practice: PreferenceBucket; assessment: PreferenceBucket };
 type KeyValueStore = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
 
@@ -17,6 +17,8 @@ function browserStore(): KeyValueStore | null {
 function bucket(value: unknown, practice: boolean): PreferenceBucket {
   const source = value && typeof value === 'object' ? value as Record<string, unknown> : {};
   const valid: PreferenceBucket = {};
+  if (typeof source.realText === 'boolean') valid.realText = source.realText;
+  if (typeof source.customText === 'boolean') valid.customText = source.customText;
   if (SUPPORTED_DURATIONS.some(duration => duration / 1000 === source.durationSeconds)) valid.durationSeconds = source.durationSeconds as number;
   if (practice && (source.kind === 'general' || source.kind === 'recommended' || source.kind === 'manual')) valid.kind = source.kind;
   if (practice && typeof source.pair === 'string' && /^[a-z]{2}$/.test(source.pair)) valid.pair = source.pair;
