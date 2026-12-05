@@ -91,7 +91,7 @@ function ruler(readings: Reading[]) {
 const row = (label: string, value: string, marker?: Marker) =>
   `<div><dt>${marker ? mark(marker) : ''}${label}</dt><dd>${value}</dd></div>`;
 const timing = (stats: PairCounts, context = '') =>
-  `<strong>${intervalLabel(stats)}</strong><span>${context}${stats.count} timing${stats.count === 1 ? '' : 's'}</span>`;
+  `<strong>${intervalLabel(stats)}</strong><span>${context}<small class="focus-count">${stats.count} timing${stats.count === 1 ? '' : 's'}</small></span>`;
 
 export function pairReadings(drill: PairCounts | undefined, reference: Reference) {
   const values: Reading[] = [];

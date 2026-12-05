@@ -8,6 +8,7 @@
 .focus-readings dd { display: flex; flex-wrap: wrap; gap: 0 16px; margin: 0; color: var(--muted); }
 .focus-readings strong { color: var(--ink); font: 600 16px/1.45 var(--mono); font-variant-numeric: tabular-nums; }
 .focus-readings dd span { align-self: baseline; }
+.focus-count { font: inherit; white-space: nowrap; }
 .word-readings dd { color: var(--ink); }
 .focus-mark { display: inline-block; flex: none; width: 10px; height: 10px; border: 2px solid currentColor; }
 .mark-drill { border-radius: 50%; color: var(--ink); background: currentColor; }

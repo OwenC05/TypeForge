@@ -28,7 +28,8 @@ export function runFindings(keys: KeySummary, patterns: PatternSummary | null,
   practiceHref?: (intent: PracticeIntent) => string | undefined, limit = 3, target?: PracticeIntent): Finding[] {
   const findings: Finding[] = [];
   const reported = new Set<string>();
-  const words = patterns?.trackedPassages ? patterns.words.filter(stats => target?.kind !== 'word' || target.word !== stats.word) : [];
+  const practised = target?.kind === 'word' ? target.word : target?.pair;
+  const words = patterns?.trackedPassages ? patterns.words.filter(stats => stats.word !== practised) : [];
   for (const stats of words) {
     const intent = wordPracticeIntent(stats);
     if (!intent) continue;
@@ -42,8 +43,8 @@ export function runFindings(keys: KeySummary, patterns: PatternSummary | null,
     reported.add(stats.word);
   }
   for (const pair of patterns?.trackedPassages ? patterns.pairs : []) {
-    if (!pair.swaps || (target?.kind === 'pair' && target.pair === pair.pair)) continue;
-    const inWords = [...pair.byWord].filter(([word, counts]) => counts.swaps && (target?.kind !== 'word' || target.word !== word)).map(([word]) => word);
+    if (!pair.swaps || pair.pair === practised) continue;
+    const inWords = [...pair.byWord].filter(([word, counts]) => counts.swaps && word !== practised).map(([word]) => word);
     findings.push({ subject: pair.pair,
       detail: `typed ${quote(pair.pair[1]! + pair.pair[0]!)} instead${pair.swaps > 1 ? `, ${times(pair.swaps)}` : ''}${inWords.length ? `, in ${list(inWords, 2)}` : ''}` });
   }

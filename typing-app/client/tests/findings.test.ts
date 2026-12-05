@@ -68,6 +68,11 @@ test('a practised word or pair is omitted from findings without suppressing othe
   assert.deepEqual(words, [{ subject: 'be', detail: 'typed “eb” instead' }]);
   const pairs = runFindings(keys({}), patterns, href, 3, { kind: 'pair', pair: 'be' });
   assert.deepEqual(pairs.map(f => f.subject), ['because']);
+  const reversed = { firstPass: 'missed' as const, outcome: 'incorrect' as const, pairAttempts: [0], pairMisses: [0], swaps: [0] };
+  const twoLetters = summarizePatterns([run('two', [passage('be be', [word(0, reversed), word(1, reversed)])])]);
+  for (const target of [{ kind: 'pair', pair: 'be' }, { kind: 'word', word: 'be' }] as const) {
+    assert.deepEqual(runFindings(keys({}), twoLetters, href, 3, target), []);
+  }
 });
 
 test('long word lists are shortened with a remainder count', () => {
