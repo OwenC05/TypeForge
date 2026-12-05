@@ -12,12 +12,14 @@ import {
 } from './engine.ts';
 import { validateFinitePracticeResult, type SavedSource } from './finite-practice-result.ts';
 import { isWordDrill } from './word-drill.ts';
+import { CHECK_LIMIT_MS, isExperimentCheck } from './experiment-tag.ts';
 
 const DATABASE = 'typeforge';
 export const STORE = 'results';
 export const CURRENT_STORE = 'currentResults';
 export const MEMBERSHIP_STORE = 'coachMembership';
 export const METADATA_STORE = 'coachMetadata';
+export const EXPERIMENT_STORE = 'experiments';
 export const ORDER_INDEX = 'completedAt-id';
 const MAX_CHARACTERS = MAX_SENTENCES * MAX_PROMPT_LENGTH;
 const RUN_FLAGS = ['interrupted', 'invalid-input'];
@@ -156,7 +158,7 @@ export function validateResultShape(value: unknown): asserts value is SessionRes
   const result = record(value, 'record', [
     'id', 'owner', 'schemaVersion', 'metricVersion', 'completedAt', 'mode',
     'settings', 'qualityFlags', 'eligibleForProgress', 'metrics', 'sentences', 'chartSamples',
-    ...['practiceFocus', 'manualDrill', 'wordDrill', 'sourceAssessmentId'].filter(key => Object.hasOwn(root, key)),
+    ...['practiceFocus', 'manualDrill', 'wordDrill', 'sourceAssessmentId', 'experiment'].filter(key => Object.hasOwn(root, key)),
   ]);
   resultId(result.id);
   if (Object.hasOwn(result, 'sourceAssessmentId')) {
@@ -194,12 +196,25 @@ export function validateResultShape(value: unknown): asserts value is SessionRes
   check(result.eligibleForProgress === ((result.qualityFlags as unknown[]).length === 0), 'eligibleForProgress');
 
   const rawSettings = record(result.settings, 'settings');
+  const checkRun = isExperimentCheck(result);
+  if (Object.hasOwn(result, 'experiment')) {
+    const tag = record(result.experiment, 'experiment', checkRun ? ['roundId', 'role'] : ['roundId', 'role', 'day']);
+    resultId(tag.roundId);
+    check(!rawSettings.text && rawSettings.inputMode === 'flow-v1', 'experiment settings');
+    if (checkRun) {
+      check(result.mode === 'assessment' && !result.sourceAssessmentId && !result.manualDrill && !result.practiceFocus && !result.wordDrill, 'experiment check');
+    } else {
+      check(tag.role === 'practice' && result.manualDrill && rawSettings.durationMs === 30_000 &&
+        count(tag.day, 'experiment day', 8) >= 1, 'experiment practice');
+    }
+  }
   const hasInputMode = Object.hasOwn(rawSettings, 'inputMode');
   const realText = Object.hasOwn(rawSettings, 'text');
   const settings = record(rawSettings, 'settings', ['durationMs', 'language', 'qwerty', 'corpusVersion', ...(hasInputMode ? ['inputMode'] : []), ...(realText ? ['text'] : [])]);
   if (realText) check(hasInputMode && (settings.text === 'real' || settings.text === 'custom') &&
     !result.manualDrill && !result.wordDrill && !result.practiceFocus, 'settings.text');
-  check((hasInputMode ? settings.inputMode === 'flow-v1' && SUPPORTED_DURATIONS.includes(settings.durationMs as DurationMs)
+  check((hasInputMode ? settings.inputMode === 'flow-v1' && (SUPPORTED_DURATIONS.includes(settings.durationMs as DurationMs) ||
+      checkRun && settings.durationMs === CHECK_LIMIT_MS)
     : settings.durationMs === DURATION_MS) && settings.language === 'en', 'settings');
   const durationMs = settings.durationMs as DurationMs;
   check(typeof settings.qwerty === 'boolean', 'settings.qwerty');
@@ -208,15 +223,16 @@ export function validateResultShape(value: unknown): asserts value is SessionRes
   const metrics = record(result.metrics, 'metrics', [
     'elapsedMs', 'correctCharacters', 'attemptedCharacters', 'correctAttempts', 'accuracy', 'deletedCharacters', 'wpm',
   ]);
-  check(metrics.elapsedMs === durationMs, 'metrics.elapsedMs');
+  const elapsedMs = checkRun ? number(metrics.elapsedMs, 'metrics.elapsedMs', durationMs) : durationMs;
+  check(metrics.elapsedMs === elapsedMs, 'metrics.elapsedMs');
   count(metrics.correctCharacters, 'metrics.correctCharacters', MAX_CHARACTERS);
   const attempted = count(metrics.attemptedCharacters, 'metrics.attemptedCharacters');
   const correct = count(metrics.correctAttempts, 'metrics.correctAttempts', attempted);
   accuracy(metrics.accuracy, 'metrics.accuracy');
   check(metrics.accuracy === null || (attempted > 0 && metrics.accuracy === correct / attempted * 100), 'metrics.accuracy');
   count(metrics.deletedCharacters, 'metrics.deletedCharacters');
-  number(metrics.wpm, 'metrics.wpm', MAX_CHARACTERS * 12000 / durationMs);
-  check(metrics.wpm === (metrics.correctCharacters as number) * 12000 / durationMs, 'metrics.wpm');
+  number(metrics.wpm, 'metrics.wpm', elapsedMs ? MAX_CHARACTERS * 12000 / elapsedMs : 0);
+  check(metrics.wpm === (elapsedMs ? (metrics.correctCharacters as number) * 12000 / elapsedMs : 0), 'metrics.wpm');
 
   check(Array.isArray(result.sentences) && result.sentences.length <= MAX_SENTENCES, 'sentences');
   let evidenceRemoved = 0, evidenceRecoveryMs = 0;
@@ -301,19 +317,19 @@ export function validateResultShape(value: unknown): asserts value is SessionRes
     }
   }
 
-  check(Array.isArray(result.chartSamples) && result.chartSamples.length > 0
-    && result.chartSamples.length <= durationMs / 1000, 'chartSamples');
+  check(Array.isArray(result.chartSamples) && (elapsedMs === 0 ? result.chartSamples.length === 0 : result.chartSamples.length > 0)
+    && result.chartSamples.length <= Math.ceil(durationMs / 1000), 'chartSamples');
   let previousTime = 0;
   for (const [index, value] of result.chartSamples.entries()) {
     const path = `chartSamples[${index}]`;
     const sample = record(value, path, ['elapsedMs', 'wpm', 'accuracy']);
-    const elapsed = number(sample.elapsedMs, `${path}.elapsedMs`, durationMs, 1000);
+    const elapsed = number(sample.elapsedMs, `${path}.elapsedMs`, elapsedMs, checkRun ? Number.MIN_VALUE : 1000);
     check(elapsed > previousTime, `${path}.elapsedMs`);
     previousTime = elapsed;
     number(sample.wpm, `${path}.wpm`, MAX_CHARACTERS / 5 / (elapsed / 60000));
     accuracy(sample.accuracy, `${path}.accuracy`);
   }
-  check(previousTime === durationMs, 'chartSamples final time');
+  check(previousTime === elapsedMs, 'chartSamples final time');
 }
 
 /** Reject unsupported or corrupt records before they reach a view or profile. */
@@ -330,7 +346,7 @@ export function openDatabase(signal?: AbortSignal): Promise<IDBDatabase> {
       reject(new Error('Local storage is unavailable in this browser.'));
       return;
     }
-    const request = indexedDB.open(DATABASE, 3);
+    const request = indexedDB.open(DATABASE, 4);
     let blocked = false;
     const cleanup = () => signal?.removeEventListener('abort', abort);
     const abort = () => { blocked = true; cleanup(); reject(signal?.reason); };
@@ -342,10 +358,14 @@ export function openDatabase(signal?: AbortSignal): Promise<IDBDatabase> {
           ? request.transaction!.objectStore(STORE)
           : request.result.createObjectStore(STORE, { keyPath: 'id' });
         if (!store.indexNames.contains(ORDER_INDEX)) store.createIndex(ORDER_INDEX, ['completedAt', 'id']);
-        const current = request.result.createObjectStore(CURRENT_STORE, { keyPath: 'id' });
-        current.createIndex(ORDER_INDEX, ['completedAt', 'id']);
-        request.result.createObjectStore(MEMBERSHIP_STORE, { keyPath: 'resultId' });
-        request.result.createObjectStore(METADATA_STORE);
+        const db = request.result;
+        if (!db.objectStoreNames.contains(CURRENT_STORE)) {
+          const current = db.createObjectStore(CURRENT_STORE, { keyPath: 'id' });
+          current.createIndex(ORDER_INDEX, ['completedAt', 'id']);
+        }
+        if (!db.objectStoreNames.contains(MEMBERSHIP_STORE)) db.createObjectStore(MEMBERSHIP_STORE, { keyPath: 'resultId' });
+        if (!db.objectStoreNames.contains(METADATA_STORE)) db.createObjectStore(METADATA_STORE);
+        db.createObjectStore(EXPERIMENT_STORE, { keyPath: 'id' }).createIndex('open', 'open', { unique: true });
       } catch (error) {
         blocked = true; cleanup();
         try { request.transaction?.abort(); } catch { /* Already aborted/inactive. */ }
@@ -394,7 +414,7 @@ export function subscribeStorageInvalidation(listener: () => void) {
   };
 }
 function storageChanged(event: StorageEvent) { if (event.key === changes) notify(); }
-function committed() {
+export function committed() {
   try { globalThis.localStorage?.setItem(changes, crypto.randomUUID()); } catch { /* Another tab also checks on focus. */ }
   try { channel?.postMessage(null); } catch { /* Storage events still work. */ }
   notify();
@@ -407,9 +427,29 @@ function validateSource(value: unknown): SavedSource {
 }
 
 // Only used on a same-ID retry. Object key order has no meaning in saved JSON.
-function sortedJson(value: unknown): string {
+export function sortedJson(value: unknown): string {
   return JSON.stringify(value, (_, item) => item && typeof item === 'object' && !Array.isArray(item)
     ? Object.fromEntries(Object.keys(item).sort().map(key => [key, item[key]])) : item);
+}
+
+/** The lightweight lookup used at Suggested issuance, including before the coin is revealed. */
+export async function suggestedExclusions(now = new Date().toISOString()): Promise<string[]> {
+  const db = await openDatabase();
+  try {
+    return await new Promise<string[]>((resolve, reject) => {
+      const req = db.transaction(EXPERIMENT_STORE).objectStore(EXPERIMENT_STORE).index('open').get('current');
+      req.onsuccess = () => {
+        const row = req.result;
+        if (!row) { resolve([]); return; }
+        if (typeof row.enteredAt !== 'string' || !Array.isArray(row.pairs) || row.pairs.length !== 2 ||
+            !row.pairs.every((p: { pair?: string } | null) => typeof p?.pair === 'string' && /^[a-z]{2}$/.test(p.pair))) {
+          reject(new Error('The open experiment has unreadable pair assignments.')); return;
+        }
+        resolve(row.enteredAt <= now ? row.pairs.map((p: { pair: string }) => p.pair) : []);
+      };
+      req.onerror = () => reject(req.error);
+    });
+  } finally { db.close(); }
 }
 
 export async function saveSource(source: SessionResult): Promise<Persistence> {

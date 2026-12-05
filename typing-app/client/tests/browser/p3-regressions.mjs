@@ -329,7 +329,7 @@ test('existing assessment, General and finite history stay readable and exportab
       tx.oncomplete = () => { resolve([db.version, [...db.objectStoreNames]]); db.close(); };
     };
   }), finite);
-  assert.deepEqual(schema, [3, ['coachMembership', 'coachMetadata', 'currentResults', 'results']]);
+  assert.deepEqual(schema, [4, ['coachMembership', 'coachMetadata', 'currentResults', 'experiments', 'results']]);
   await page.goto(base + '/lab.html');
   await page.locator('.coach-readout').waitFor();
   assert.equal(await page.locator('.coach-readout').innerText(), first);

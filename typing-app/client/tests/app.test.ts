@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { stripTypeScriptTypes } from 'node:module';
 import { runInNewContext } from 'node:vm';
+import { isExperimentCheck } from '../src/experiment-tag.ts';
 import { resolveRetest, selectHistory, compatible } from '../src/profile.ts';
 import type { SessionResult, SentenceSummary } from '../src/engine.ts';
 import { newSaveRecord, applyOutcome } from '../src/unsaved.ts';
@@ -544,7 +545,10 @@ test('a newer unsupported assessment cannot enter or displace the Physical QWERT
  const supported = fixture();
  supported.settings.qwerty = true;
  const unsupported = { ...supported, id: 'unsupported', settings: { ...supported.settings, qwerty: false } };
- const trend = (history: SessionResult[]) => runInNewContext(code + '; valid.map(row => row.id)', {history, compatible, CORPUS_VERSION: supported.settings.corpusVersion});
+ const trend = (history: SessionResult[]) => runInNewContext(code + '; valid.map(row => row.id)', {history, compatible, isExperimentCheck, CORPUS_VERSION: supported.settings.corpusVersion});
+ const check = {...supported, id:'check', experiment:{roundId:crypto.randomUUID(), role:'baseline' as const}};
+ assert.deepEqual(Array.from(trend([check, supported])), [supported.id]);
+ assert.deepEqual(Array.from(trend([check])), []);
  assert.deepEqual(Array.from(trend([unsupported, supported])), [supported.id]);
  assert.deepEqual(Array.from(trend([unsupported])), []);
  for (const text of ['real','custom'] as const) {
@@ -556,9 +560,12 @@ test('a newer unsupported assessment cannot enter or displace the Physical QWERT
 
 test('the General speed series excludes real and custom practice before choosing a duration', () => {
  const code = source.slice(source.indexOf('const isGeneralPractice ='), source.indexOf('function renderPracticeTrend('));
- const general = runInNewContext(`${stripTypeScriptTypes(code)}; isGeneralPractice`, {CORPUS_VERSION});
+ const general = runInNewContext(`${stripTypeScriptTypes(code)}; isGeneralPractice`, {CORPUS_VERSION, isExperimentCheck});
  const ordinary = {...fixture(), mode:'practice', eligibleForProgress:true, settings:{...settings(true), inputMode:'flow-v1', corpusVersion:CORPUS_VERSION}};
  assert.equal(general(ordinary), true);
+ const check = {...ordinary, experiment:{roundId:crypto.randomUUID(), role:'follow-up'}};
+ assert.equal(general(check), false);
+ assert.equal(general({...check, settings:{...check.settings, text:'real'}}, 'real'), false);
  for (const text of ['real','custom']) assert.equal(general({...ordinary, settings:{...ordinary.settings, text}}), false);
 });
 
@@ -572,7 +579,7 @@ test('optional corrupt or deleted origins retain current results, export/delete 
   const nodes=new Map<string,any>();let html='',exported:unknown,deleted='';
   const context:any={params:new URLSearchParams(`id=${result.id}`),getSavedSource:async(id:string)=>id===result.id?result:undefined,
    getResult:async(id:string)=>{assert.notEqual(id,result.id,'the current record comes from the source union');if(state==='corrupt')throw Error('corrupt origin');return undefined;},
-   isFiniteSource,finiteResultPage:()=>assert.fail('a timed result is never shown as finite'),getStorageDiagnostics:()=>[],assessmentBank:()=>[{id:'fresh',text:'cat'}],
+   isFiniteSource,isExperimentCheck,finiteResultPage:()=>assert.fail('a timed result is never shown as finite'),getStorageDiagnostics:()=>[],assessmentBank:()=>[{id:'fresh',text:'cat'}],
    settings:(durationMs:number)=>({...settings(true),durationMs,inputMode:'flow-v1'}),resolveRetest,shell:(value:string)=>{html=value;},figuresHtml:(value:SessionResult)=>`metrics:${value.metrics.wpm}`,
    runTitle:()=> 'title',completedLabel,drillTarget,esc:String,resultSections:()=>'',format:String,date:(value:string)=>value,accuracy:String,storageNotice:()=>{},renderPredictionComparison:()=>{},renderResultDetails:()=>{},encodeURIComponent,
    $:(selector:string)=>{if(!nodes.has(selector))nodes.set(selector,{});return nodes.get(selector);},download:(value:unknown)=>{exported=value;},

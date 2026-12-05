@@ -1,0 +1,451 @@
+npm run check
+> typeforge@0.1.0 check
+> npm run test && npm run build
+
+
+> typeforge@0.1.0 test
+> node --experimental-strip-types --test tests/*.test.ts
+
+(node:27276) ExperimentalWarning: stripTypeScriptTypes is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ restart extraction rejects normalized-empty whitespace-only LF body before evaluation (9.794ms)
+✔ restart extraction rejects normalized-empty semicolon-only LF body before evaluation (1.1324ms)
+✔ restart extraction preserves and executes a multiline LF handler (7.9657ms)
+✔ restart extraction rejects normalized-empty whitespace-only CRLF body before evaluation (0.7137ms)
+✔ restart extraction rejects normalized-empty semicolon-only CRLF body before evaluation (0.6212ms)
+✔ restart extraction preserves and executes a multiline CRLF handler (3.953ms)
+✔ restart extraction rejects a missing start boundary before evaluation (0.8539ms)
+✔ restart extraction rejects a missing end boundary before evaluation (0.9785ms)
+✔ restart extraction rejects reversed or empty boundaries before evaluation (0.807ms)
+✔ calibration reads sparse pages and retains the newest ten compatible sentences chronologically (38.8319ms)
+✔ General restart never waits on optional evidence: input returns after prepare, timing and status load late (11.9777ms)
+✔ comparison rendering never exposes overflow, underflow or grouped nonfinite milliseconds (5.9317ms)
+✔ restarted retest re-resolves exact origin; deleted, incompatible or unreadable origin becomes ordinary assessment (27.9181ms)
+✔ flow input installs next predictions only after accepted value and eligible assessment history (7.6195ms)
+✔ a run freezes its identity exactly once, at its first accepted insertion (7.4151ms)
+✔ late native input restores retained text without another engine edit or prediction (8.5025ms)
+✔ stopped input permits Tab, selection and copying while terminal edit guards retain accepted text (4.5515ms)
+✔ flagged safety-stop warning remains truthful after repeated paint and keyboard interaction (7.5936ms)
+✔ Enter is a no-op and clears stale edit metadata without calling submit (3.159ms)
+✔ Tab while idle restarts once and clears pending edit metadata (3.7799ms)
+✔ Tab while running restarts once and clears pending edit metadata (2.9626ms)
+✔ holding Tab consumes repeats without restarting again (3.0019ms)
+✔ Tab delivered to the passage during a restart is prevented (2.8282ms)
+✔ a disabled passage prevents Tab, Shift+Tab and letters before they reach the engine (2.9366ms)
+✔ modified and composing Tabs keep their native behaviour (3.2301ms)
+✔ Escape allows one native Tab and the next letter cancels that exit (5.3198ms)
+✔ Tab lets the deadline reached by this keydown show its result (6.7147ms)
+✔ neutral focus consumes only plain Tab while an unfinished passage is disabled (6.8562ms)
+✔ correction hint exposes the first expected character without changing the response mirror (13.3361ms)
+✔ duration query accepts only supported seconds, defaults safely and inherits origin (13.1175ms)
+✔ calibration uses actual duration and mode while retaining earlier eligible sentences in flagged runs (7.4617ms)
+✔ save retries are single-flight and late save success/failure cannot navigate or mutate disposed pages (177.6396ms)
+✔ save failure distinguishes permanent validation rejection from retryable browser storage errors (9.6115ms)
+✔ permanently rejected completion keeps export enabled and never navigates (5.5708ms)
+✔ practice query supports general, a Suggested request and catalogue-only manual pairs (2.7123ms)
+✔ the initial engine uses its selected bank and a Suggested request starts on General before the model decision (26.0525ms)
+✔ a newer unsupported assessment cannot enter or displace the Physical QWERTY trend (26.215ms)
+✔ the General speed series excludes real and custom practice before choosing a duration (4.1937ms)
+✔ optional corrupt or deleted origins retain current results, export/delete and settings-preserving fallback links (34.9693ms)
+✔ assessment from URLs never acquire retest lineage on restart; explicit practice/retest origins retain their contracts (1162.8199ms)
+✔ timed result headings use only the mode and explicit stored practice metadata (7.4565ms)
+✔ L5 Python parity: empty (10.2242ms)
+✔ L5 Python parity: clean-no-intervals (6.7826ms)
+✔ L5 Python parity: one-sentence (2.9638ms)
+✔ L5 Python parity: pace-40-wpm (6.1005ms)
+✔ L5 Python parity: pace-80-wpm (6.6483ms)
+✔ L5 Python parity: pace-120-wpm (2.2877ms)
+✔ L5 Python parity: pace-190-wpm (2.3697ms)
+✔ L5 Python parity: pace-20-wpm (4.8603ms)
+✔ L5 Python parity: fast-boundary (4.2291ms)
+✔ L5 Python parity: slow-boundary (3.2652ms)
+✔ L5 Python parity: weak-bank-pair (1.9005ms)
+✔ L5 Python parity: weak-outside-bank (1.426ms)
+✔ L5 Python parity: one-observation (3.373ms)
+✔ L5 Python parity: minimum-count (1.8862ms)
+✔ L5 Python parity: small-gap (1.8059ms)
+✔ L5 Python parity: split-across-sentences (70.6608ms)
+✔ L5 Python parity: two-actionable (8.1789ms)
+✔ L5 Python parity: fast-weak-pair (3.3062ms)
+✔ L5 Python parity: one-pair-history (1.6669ms)
+✔ L5 Python parity: exact-ranking-tie (1.703ms)
+✔ fixtures use the shipped fit and exercise support, issuance and exclusion (0.616ms)
+✔ folds qualifying saved sentences and ignores malformed pair keys (0.7379ms)
+✔ validates table shape, provenance, finite scalar and pair values (7.4072ms)
+✔ later means require a valid pair and a positive whole number of observations (1.9824ms)
+✔ fit-check fixture pins the shipped model (3.6264ms)
+✔ Python fit-check parity: typical-70-wpm (27.4877ms)
+✔ Python fit-check parity: beyond-support-190-wpm (3.7571ms)
+✔ Python fit-check parity: one-and-three-intervals (1.3406ms)
+✔ Python fit-check parity: first-sentence (1.256ms)
+✔ existing assessments and unmarked General contribute from their saved QWERTY settings and pair summaries (124.5897ms)
+✔ both generations of Suggested and manual Pair are drills, and current-format siblings survive the sentence filter (2.7956ms)
+✔ five clean sentences from the PR #1 he plan contribute no evidence (170.644ms)
+✔ the full th plan is excluded when the timer saves the twelfth sentence unfinished (160.9396ms)
+✔ reordered prompts and a single off-plan prompt preserve all General evidence (170.7039ms)
+✔ a General block that leaves a plan on an unfinished prompt keeps its submitted evidence (5.7865ms)
+✔ a single le prompt is excluded only in unmarked practice (8.7403ms)
+✔ exactly 70% coverage permits suggestions and below 70% stops them (92.8279ms)
+✔ empty pairs supply no check and the earliest recent check sees all 200 previous evidence sentences (14.7214ms)
+✔ decision uses exactly the latest 200 sentences and displays up to three positive gaps with two observations (9.8211ms)
+(node:61712) ExperimentalWarning: stripTypeScriptTypes is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ ET-1: a failed save before Again stays listed with its immutable payload (29.2036ms)
+✔ ET-1: a pending save that fails after Again appears then; one that succeeds is dropped quietly (30.535ms)
+✔ ET-1 (LR-2): a validation refusal that arrives after Again lists as rejected at once, without retry (207.5697ms)
+✔ ET-1: a stale in-place retry settling after Again, a setting, a replacement result or disposal touches nothing of the old block (1009.3698ms)
+✔ ET-1: a result-state setting change carries the unsaved result like Again (183.9194ms)
+✔ ET-1: two consecutive unsaved blocks are both kept, in order, and overlapping saves settle in either order (814.9342ms)
+✔ ET-1: an exported result is still carried, marked exported; the in-place retry stays single-flight (11.2058ms)
+✔ ET-2: late calibration never re-freezes predictions (idle, no-op edit, accepted input, passage advance) (2243.0102ms)
+✔ ET-2: calibration that settles after a restart or disposal touches nothing of the new block (643.6822ms)
+✔ a late calibration error for General leaves the issued pair’s prediction readout intact (219.4728ms)
+✔ ET-2: a rejected optional calibration is handled quietly and leaves General practice untouched (233.7067ms)
+✔ optional calibration starts before the first letter (357.0501ms)
+✔ versioned banks contain unique original sentence text and stable IDs (452.7028ms)
+✔ selection shuffles deterministically without replacement or bank mutation (264.6952ms)
+✔ fresh retests exclude prior passages and report an exhausted bank honestly (1.3575ms)
+✔ shared shuffle defensively copies custom practice banks (1.0261ms)
+✔ v1 and v2 passage IDs stay unique across both modes (1.3192ms)
+✔ retests keep a v1 or v2 origin, exclude its partial passage and use fresh v2 IDs (264.9811ms)
+✔ each supported pair opens with one varied warm-up then shuffled whole sentences without replacement each cycle (3001.1031ms)
+✔ measurement texts are unique across targets, stable, and fresh relative to all practice and assessment banks (4850.8116ms)
+✔ coach comparison starts exclusively before completedAt and id and uses the latest 200 clean ordinary sentences (1310.1467ms)
+✔ pair panels show observed and estimated rows, the same marker shapes, and a ruler only for two or more readings (167.7444ms)
+✔ the ruler spans readings with three to five distinct round ticks, even for equal or sub-millisecond values (206.4711ms)
+✔ word readings count completed repairs, distinguish unfinished attempts, and disclose missing tracking (1.4326ms)
+✔ word comparisons choose the first older block for that exact word across page boundaries (139.5949ms)
+✔ A2 eligibility: fractional-keydown-interval (23.6555ms)
+✔ A2 eligibility: single-letter (2.0131ms)
+✔ A2 eligibility: separate-words-and-spaces (2.5059ms)
+﹣ A2 eligibility: uppercase-punctuation-and-code-point-offsets (1.8396ms) # The engine admits only nonempty lowercase ASCII prompts and spaces.
+﹣ A2 eligibility: straight-and-curly-apostrophes (0.4465ms) # The engine admits only nonempty lowercase ASCII prompts and spaces.
+✔ A2 eligibility: separately-pressed-double-letter (1.7713ms)
+✔ A2 eligibility: pause-at-limit-and-over (1.8982ms)
+✔ A2 eligibility: tied-physical-presses (1.1159ms)
+✔ A2 eligibility: clock-runs-backward (1.3599ms)
+﹣ A2 eligibility: shift-alone-is-transparent (0.8611ms) # The engine admits only nonempty lowercase ASCII prompts and spaces.
+✔ A2 eligibility: hardware-autorepeat (1.2852ms)
+✔ A2 eligibility: corrected-wrong-key (1.8882ms)
+✔ A2 eligibility: erase-and-retype-correct-letters (1.3681ms)
+✔ Known A2 difference: backspace-on-empty-buffer (1.8437ms)
+✔ A2 eligibility: submitted-wrong-final (1.8532ms)
+✔ A2 eligibility: submitted-short-correct-prefix (1.7683ms)
+﹣ A2 eligibility: replay-conflicts-with-final (0.8822ms) # The engine has no independently recorded final string.
+✔ A2 eligibility: native-word-deletion (3.2987ms)
+✔ A2 eligibility: selection-replaced-with-equal-text (5.8838ms)
+﹣ A2 eligibility: cursor-moved-away-and-back (12.8558ms) # The engine receives text edits, with no standalone caret or modifier event.
+✔ Known A2 difference: forward-delete (1.8668ms)
+﹣ A2 eligibility: non-shift-modifier (0.3746ms) # The engine receives text edits, with no standalone caret or modifier event.
+✔ A2 eligibility: bulk-or-pasted-insert (2.2824ms)
+✔ A2 eligibility: composition-commit (7.97ms)
+✔ A2 eligibility: unfinished-on-timeout (3.6787ms)
+✔ A2 eligibility: qwerty-unconfirmed (6.9998ms)
+✔ A2 eligibility: missing-physical-key-time (1.095ms)
+✔ A2 eligibility: long-clean-sentence (182.2832ms)
+✔ A2 eligibility: long-corrected-sentence (123.1933ms)
+✔ A2 eligibility: long-sentence-with-extra-key (2.3708ms)
+﹣ A2 eligibility: empty-target (0.2609ms) # The engine admits only nonempty lowercase ASCII prompts and spaces.
+✔ A2 eligibility: interrupted-then-resumed (0.8783ms)
+✔ QWERTY requires a letter and accepts lowercase, Shift and Caps Lock at their physical positions (19.1651ms)
+✔ AZERTY mismatch invalidates earlier saved pairs and predictions even without an insertion (9.5933ms)
+✔ QWERTZ mismatch invalidates earlier saved pairs and predictions even without an insertion (6.1686ms)
+✔ Dvorak mismatch invalidates earlier saved pairs and predictions even without an insertion (4.1309ms)
+✔ Colemak mismatch invalidates earlier saved pairs and predictions even without an insertion (1.7046ms)
+✔ empty code mismatch invalidates earlier saved pairs and predictions even without an insertion (1.5299ms)
+✔ unknown position mismatch invalidates earlier saved pairs and predictions even without an insertion (1.424ms)
+✔ autocorrect inserting letters shared with the old value excludes their timings (1.4895ms)
+✔ a punctuation-only passage takes the layout of the complete run (133.8093ms)
+✔ a refused over-limit insertion cannot invalidate the accepted keyboard evidence (2.4675ms)
+✔ shortcuts, nonletters and composing keydowns supply no layout evidence (3.7764ms)
+✔ an inserted letter needs its own matching keydown, and restart discards keyboard evidence (4.5261ms)
+✔ corrected errors retain attempts; incomplete final text contributes positional WPM (1.4925ms)
+✔ native middle insertion and selection replacement do not invent shifted attempts (2.7391ms)
+✔ all wrong input has zero accuracy; deadline rejects edits and late Enter (1.9655ms)
+✔ only correct submitted first passes retain within-word timing; later interruptions stay local (2.431ms)
+✔ repeat, missing timestamps, corrections and unsupported layouts exclude timing (2.5257ms)
+✔ long gaps are excluded without shortening duration or bridging word boundaries (1.4638ms)
+✔ untracked/composed bulk input is visible but invalid; limits reject oversized edits (1.4865ms)
+✔ abort/restart discard prior state; result snapshots are immutable copies (2.239ms)
+✔ delayed callbacks do not backfill chart samples, and regular samples fit persistence bounds (3.2848ms)
+✔ freezes exhaustive simultaneous predictions and retains only matched intervals (154.15ms)
+✔ prediction seam rejects incomplete, duplicate, wrong-index and post-edit input (1.7145ms)
+✔ ineligible and unfinished sentences discard both predictions, next sentence can freeze afresh (9.8774ms)
+✔ practice and retest lineage is independent of optional practice focus and survives result assembly (2.0973ms)
+✔ focus options and submitted prediction identities are defensive snapshots (3.2304ms)
+✔ flow commits error-tolerant final spaces without counting the delimiter (2.4102ms)
+✔ flow interior edits and composition cannot commit; a later end separator can (0.8738ms)
+✔ all durations use deadline-first flow scoring and preserve final partials (4.6435ms)
+✔ response safety stop preserves accepted text and freezes diagnostics until restart (3.0068ms)
+✔ match the closest flagged gaps, then alphabetical tuple, including equal gaps (1868.3865ms)
+✔ eligibility uses current count, positive frequency, strict posterior lower bound, fit, layout, banks and prior pairs (2.5662ms)
+✔ suggestion skips only listed targets and keeps ordinary thresholds and issuance order (88.514ms)
+✔ 64-bit crypto seeds and deterministic independent named streams (563.2528ms)
+✔ freshness compares normalised text independent of ID, reports the deficient side and exhausts alternating text in form order (99.6283ms)
+✔ progress resumes exact prefix once, counts both pairs in clean current-format sentences and stops each cell at its crossing sentence (200.849ms)
+✔ local days are inclusive, two blocks earn a day, extras and gaps are retained, fifth-day last block anchors 24–72 hours (220.1736ms)
+✔ scheduled practice uses the assigned warm-up, real bank, completed duration, reveal time and available calendar days (248.9181ms)
+✔ ordinary evidence, history, Mistakes, prediction comparisons and journeys exclude checks but accept ordinary manual practice (3.5587ms)
+✔ tag validation rejects invalid round IDs, mismatched roles, drill controls, invalid day and altered ordinary clocks (9.6591ms)
+✔ exposure counts only ordinary eligible timings strictly between visits, and counts manual, Suggested and word targets once per drill (2.7911ms)
+✔ cells include the whole crossing sentence, weight log sums by counts, omit dirty and subsequent sentences (117.2631ms)
+✔ fixed-seed four-cell whole-sentence bootstrap, interval inclusive of zero, shortening and exact WPM inputs (2774.5863ms)
+✔ 10,000 draws match an independent SplitMix64 percentile calculation on ten distinct sentences per cell (683.524ms)
+✔ helped, slower, zero and incomplete stay distinct; invalid visits never contribute cells (335.3007ms)
+✔ exact two-sided randomisation enumerates tied assignments at k=2, 6 and 10, ignoring zeros only in computation (6.9427ms)
+✔ pool unweighted completed round contrasts, two-sided threshold and the six-round resolution floor (1.9594ms)
+✔ JSON-only replay reproduces multiple round intervals and pooled statistics, including an exact zero (8195.7195ms)
+✔ one run lists the observed reversal, the most-missed key and the repaired word, in that order (159.0316ms)
+✔ a word that qualifies for practice leads, with its exercise link, and is not repeated as a repair (3.689ms)
+✔ an unfinished repair is not reported as repaired, and a repaired word still left wrong is named as wrong (1.1131ms)
+✔ a key with few observations stays in the inspector, and a clean or untracked run has no findings (1.2085ms)
+✔ a key finding needs both three misses and ten first tries, even when a sparse key ranks higher (0.8208ms)
+✔ a practised word or pair is omitted from findings without suppressing other observations (1.1097ms)
+✔ long word lists are shortened with a remainder count (0.7236ms)
+✔ 120s 300 WPM envelope preserves exhaustive shipped-model diagnostics: 200 short commits (15210.5638ms)
+ℹ {"fixture":"200 short commits","bytes":716479,"commits":200,"summaries":200,"attempts":3000}
+✔ 120s 300 WPM envelope preserves exhaustive shipped-model diagnostics: shuffled assessment (9065.0281ms)
+ℹ {"fixture":"shuffled assessment","bytes":560539,"commits":81,"summaries":82,"attempts":3000}
+✔ 120s 300 WPM envelope preserves exhaustive shipped-model diagnostics: shuffled practice (2364.9115ms)
+ℹ {"fixture":"shuffled practice","bytes":552787,"commits":70,"summaries":71,"attempts":3000}
+✔ 120s 300 WPM envelope preserves exhaustive shipped-model diagnostics: targeted drill (2782.3052ms)
+ℹ {"fixture":"targeted drill","bytes":549180,"commits":82,"summaries":83,"attempts":3000}
+✔ 120s 300 WPM envelope preserves exhaustive shipped-model diagnostics: shortest assessment (2772.5392ms)
+ℹ {"fixture":"shortest assessment","bytes":628897,"commits":100,"summaries":100,"attempts":3000}
+✔ 120s 300 WPM envelope preserves exhaustive shipped-model diagnostics: shortest practice (1490.2648ms)
+ℹ {"fixture":"shortest practice","bytes":545259,"commits":83,"summaries":84,"attempts":3000}
+✔ 120s corrected 6000-attempt envelope retains 3000 characters without truncation (974.8143ms)
+ℹ {"bytes":139518,"commits":81,"summaries":82,"attempts":6000}
+✔ a valid retest with one fresh prompt cycles only that remaining prompt within the envelope (1993.1925ms)
+ℹ {"bytes":517407,"commits":61,"summaries":62,"attempts":3000}
+✔ overfull word count created by interior edit advances on a subsequent appended separator (2.0863ms)
+✔ earlier eligible passages still calibrate when the later assessment passage is interrupted (4.6529ms)
+✔ capacity constants preserve the explicit bounded contract (0.4313ms)
+✔ response limit freezes accepted partial data, never a completed result (7.1035ms)
+✔ attempt limit freezes accepted partial data, never a completed result (365.6395ms)
+✔ sentence limit freezes accepted partial data, never a completed result (374.7307ms)
+✔ shipped prediction diagnostics stop before a 9000-character result exceeds 1 MiB (4083.1637ms)
+ℹ {"accepted":7488,"commits":165,"diagnosticBytes":1043434}
+✔ an oversized final partial stops at the deadline, keeps escaped bytes and restarts cleanly (5925.6913ms)
+ℹ {"finalPartialDiagnosticBytes":1052226}
+✔ word targets use whole words from both practice banks and reserve assessment and pair-only text (11870.9964ms)
+✔ every pair action resolves to its real, supported manual workout (680.3704ms)
+✔ manual and Suggested save the v3 opening text, score it normally and exclude it from coach evidence (782.2399ms)
+✔ validated word provenance survives JSON and excludes otherwise eligible clean evidence (371.0867ms)
+✔ engine rejects a word drill with mismatched text, count or mode before starting (63.962ms)
+✔ gap wording switches from a percentage to a multiple at 1.5× (3.7585ms)
+✔ optional history rejects invalid budgets before opening IndexedDB (7.1602ms)
+✔ unavailable optional storage returns explicit incomplete state and retained cursor (1.8412ms)
+✔ pre-aborted optional reads do not open storage and remain distinguishable from failure (0.8496ms)
+✔ history diagnostics are per request rather than a shared mutable source (0.664ms)
+✔ abort during open settles immediately and closes a late connection (2.7525ms)
+✔ blocked open is unavailable and any later connection is closed (1.1306ms)
+✔ open failure is reported without returning a complete empty history (1.3515ms)
+✔ transaction setup failure closes its database and preserves failure status (1.8581ms)
+✔ a compact ratio change shares a unit only when both readings use it (3.9076ms)
+✔ only completed Suggested starts a journey; later matching Pair blocks count separately (6.8903ms)
+✔ raw residuals use the expected log interval at each side’s speed, independent of personal-gap shrinkage (6.6976ms)
+✔ measuring changes to no clear change at 20, and improvement requires both a 10% drop and the one-sided bound (8.0265ms)
+✔ caught up precedes improving and freezes at the first qualifying completion (2.5985ms)
+✔ withdraw whole recent sentences until at least ten pair timings are gone, including intervening other pairs (1.8546ms)
+✔ the same coach flag is tested on both windows, even when the post-start ratio is already level (4.2614ms)
+✔ zero or one baseline timing hides its ratio, precludes improving and still allows graduation (119.199ms)
+✔ reissue starts a fresh journey and a saved result uses an exclusive completion time and ID cursor (2.6147ms)
+✔ both sides keep their latest 200 eligible sentences; daily points honour local dates and need two pair timings (9.9309ms)
+✔ coach eligibility excludes Suggested and manual drills with warm-ups, word, real, custom, flagged, unsupported and unsubmitted typing (563.8635ms)
+✔ a completed historical fixed-length Suggested block records its pair without contributing any drill timing (8.8571ms)
+✔ same-day completions share one plotted point; a single timing on a different day stays out of the plot (1.3032ms)
+✔ the committed Lab report reproduces from the published test, training report and shipped model (2215.4299ms)
+✔ the Lab presents the fresh error, paired interval and each speed band in the right units (1340.2433ms)
+✔ the Lab distinguishes unreadable history from zero and labels the full clean-passage window (56.55ms)
+✔ the Lab distinguishes missing evidence from measured gaps and explains when the fit check starts (2.5828ms)
+✔ measured coverage never rounds a below-threshold fit up to a passing threshold (144.7579ms)
+✔ the Lab joins pair gaps with one grammatical comparison at the end (1.2054ms)
+(node:64732) ExperimentalWarning: stripTypeScriptTypes is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ legacy v1 JSON loads, validates and exports unchanged without optional extensions (12.6114ms)
+✔ a submitted correction keeps attempt accuracy but cannot regain timing eligibility (8.554ms)
+✔ a partial final word adds positional WPM without adding timing observations (3.3487ms)
+✔ interruption invalidates only the affected sentence while preserving earlier eligible evidence (2.7825ms)
+✔ a pre-deadline press committed at the exact deadline cannot change the frozen result (1.24ms)
+✔ completed results defensively copy nested evidence, settings and charts on every read (3.5936ms)
+✔ legacy TypingDrill redirects only to practice chooser and preserves query intent for destination validation (8.3126ms)
+✔ legacy invalid settings reach destination parsers and their visible fallback messages (23.7474ms)
+✔ features respect maximal words, lowercase pairs and cold-history fallback (8.9708ms)
+✔ missing artifact never invents population, uses explicitly labelled observed-user fallback (1.7154ms)
+✔ strict artifact validation rejects shape/version/task and nonfinite arrays, keeps a defensive copy (6.8735ms)
+✔ candidate overflow drops candidate for entire sentence without replacing with baseline (2.6461ms)
+✔ all candidate and baseline occurrences are prepared before a history mutation (110.01ms)
+✔ actual exported model agrees with original Python estimator, features and baseline on golden fixtures (8.529ms)
+✔ shared eligible Python event stream yields identical engine observations, history and matched predictions (19.304ms)
+✔ pair intervals pool clean observations by count and preserve a single observation (5.0451ms)
+✔ only ordinary eligible evidence reaches the session trend, including for legacy timeouts (224.2654ms)
+✔ follow-up has only strictly later matching sessions, retaining missing and sparse pairs (72.5091ms)
+✔ example words are distinct within-word matches and a drill requires actual matching bank text (3.1182ms)
+✔ word outcomes, repair episodes and timing each keep their own denominator (192.8051ms)
+✔ context counts partition the pair denominator, and a reversal is one of the misses (9.6681ms)
+✔ an erased single wrong key can support a confusion alone, and edits alone do not score a miss (5.0978ms)
+✔ separate within-word offsets and repeated words count individually, even in one session (1.0351ms)
+✔ missing, unavailable and empty V1 evidence never reconstruct the final response (1.1705ms)
+✔ a cluster of repairs on one occurrence or a singly exposed second word does not produce a drill (2.6742ms)
+✔ recent ordinary and selected sessions stay separate across drill types and source deletion (2.5488ms)
+✔ the recent window counts distinct newest sessions, including unavailable sessions (0.9528ms)
+✔ Suggested distinguishes no evidence, an inconclusive gap and a long history with no clear pair (4.3608ms)
+✔ the issued focus takes precedence over a watched gap and poor fit takes precedence over both (0.8356ms)
+✔ General distinguishes loading from zero and labels the full evidence window (0.5377ms)
+✔ manual practice explains the chosen pair and only quotes its own measured timings (0.8684ms)
+✔ passage targets mark overlapping pairs, whole words at boundaries and nothing in untargeted blocks (2.7134ms)
+✔ clean first visit: practice defaults to 30 s General with no keyboard declaration; assessment keeps its own default (87.9311ms)
+✔ remembered values fill only absent URL settings; explicit URL wins; lineage links ignore preferences (4.5275ms)
+✔ fields validate independently; corrupt, wrong-version and blocked storage never throw (1.4678ms)
+✔ reset clears only the preference record (0.6466ms)
+✔ old URL and stored keyboard values have no effect and disappear on the next save (1.1194ms)
+✔ history copies eligible summaries and rolls to ten (11.6494ms)
+✔ missing origin is explicitly a new assessment (0.9106ms)
+✔ history excludes practice and incompatible runs but keeps earlier eligible evidence in interrupted assessment (3.9412ms)
+✔ retest resolves exact origin, excludes partial prompts, fails on deleted/incompatible/exhausted origin (22.2598ms)
+✔ completion ties use stable IDs and within-run order, deletion changes only new snapshots (214.2465ms)
+✔ settings compatibility isolates every duration and flow from unchanged legacy records (5.1211ms)
+✔ history and retest share mode, duration, layout, corpus and version compatibility (2.2293ms)
+✔ flow history retains only eligible submitted sentences after later interruption (1.4703ms)
+✔ legacy origin falls back for flow retest, while flow excludes every active partial ID (1.4828ms)
+✔ warm history supports baseline-only sentence predictions without an artifact (2.157ms)
+✔ custom text converts typography and Latin accents, collapses spacing and counts removed code points (29.2918ms)
+✔ the 20,000-character cap applies to the printable result after NFC and expansion (19.7943ms)
+✔ passages prefer sentence ends and quoted endings, preserve word boundaries and split only oversized words (2.0402ms)
+✔ versioned bookmarks resume in order, wrap, preserve partials and respect a later edit or removal (2.5938ms)
+✔ format and chosen text source are validated fieldwise and remembered separately for each page (1.2382ms)
+✔ Shift-letter codes confirm QWERTY, scoring counts case and punctuation, and the inspector groups the physical letter (163.085ms)
+✔ saved formats round-trip and strict validation rejects an invalid setting, alphabet, prediction or drill (67.4721ms)
+✔ clean real and custom inputs stay out of Suggested, Ridge history, Mistakes and pair follow-up (8.3098ms)
+✔ the real assessment bank is disjoint and fresh retests exclude submitted and final partial prompts (28.295ms)
+✔ inspect a repeated miss by rate with its denominator and retain sparse misses, clean keys and Space (353.6126ms)
+✔ rounding a rare miss preserves the distinction from zero misses and perfect accuracy (3.3855ms)
+✔ incoming interval is the count-weighted geometric mean ending at each letter across eligible sentences (7.3294ms)
+✔ limited diagnostics count only tracked passages and keep letter accuracy on an unsupported layout (2.6484ms)
+✔ typed-instead lists observed substitutions, most frequent first, and stays empty without them (1.1466ms)
+✔ legacy saved key counts and raw pair intervals need no new diagnostics or predictions (1.8506ms)
+✔ accepts bounded guest results including sub-millisecond timing and unknown accuracy (195.5424ms)
+✔ rejects corrupt shapes, unsupported versions, impossible counts and unsafe chart data (159.108ms)
+✔ rejects an otherwise bounded record larger than the 1 MiB persistence limit (397.4075ms)
+✔ reading existing v1 records preserves both saved layout values (1.7015ms)
+✔ strict v1 extensions retain independent lineage and matched simultaneous predictions (3.7135ms)
+✔ rejects unknown extension keys, wrong identities and selectively retained predictions (5.2673ms)
+✔ UUID self-reference cannot bypass lineage validation with uppercase spelling (0.5689ms)
+✔ prediction means must exponentiate to finite positive milliseconds without clamping (2.0163ms)
+✔ flow duration arithmetic is strict while legacy remains 60 seconds only (1.2955ms)
+✔ manual drills round trip independently of evidence-backed recommendations (1.79ms)
+✔ validation failures are permanent named errors before IndexedDB is opened (2.3374ms)
+✔ upgrade callback contains a synchronous bootstrap failure and rejects the open (3.6905ms)
+✔ upgrade from v1 creates only the missing stores and indexes (3.2725ms)
+✔ upgrade from v2 creates only the missing stores and indexes (0.8357ms)
+✔ upgrade from v3 creates only the missing stores and indexes (1.839ms)
+✔ first presses overlap within each repeated word, with independent clean durations and the flow boundary excluded (127.7162ms)
+✔ two contiguous wrong first presses establish a swap; multiple backspaces share one recovery frontier (3.7902ms)
+✔ a lone wrong letter remains a first-key confusion when erased; an unresolved repair has no duration (4.9456ms)
+✔ erased first attempts cannot be combined with a later reversed spelling or a new repair (2.4457ms)
+✔ a correct word can be edited to a different final answer without inventing a mistake on its first pass (5.4667ms)
+✔ an uncorrected substitution contributes both overlapping misses; subsequent word occurrences stay aligned (3.8378ms)
+✔ a displaced space or an overrun stops positional scoring and does not borrow evidence from later words (4.4664ms)
+✔ a timeout retains only observed letters and pairs; missing, repeated or interrupted presses cannot produce clean timing (82.6016ms)
+✔ deadline ignores the late second key of a possible swap; explicit short submission closes a word (3.3838ms)
+✔ ambiguous selection protects earlier evidence and records only attributable single-word removals (2.9326ms)
+✔ bulk, unmatched, repeat and composing input cannot create evidence from arbitrary response text (6.8922ms)
+✔ interrupting an unresolved repair leaves the count and removes the timing opportunity (2.7938ms)
+✔ submission and restart each reset capture, and returned summaries cannot mutate the source (2.4864ms)
+✔ optional evidence survives the export round trip and earlier rows keep the field absent (5.8245ms)
+✔ strict validation bounds all word indices, offsets, outcomes, timing, counters and confusion keys (621.6112ms)
+✔ the engine sheds optional evidence before a valid core result crosses the byte limit (7474.7915ms)
+✔ an active word-rich passage cannot inflate a safety-stop export beyond the byte limit (3264.9188ms)
+✔ consecutive unsaved sources are kept in order, never overwritten, with immutable payloads (95.1668ms)
+✔ a saved record is never listed; adopting a pending record lists it only if it fails (0.905ms)
+✔ overlapping pending saves settle in either order and update only their own entry (1.2634ms)
+✔ retry is sequential oldest first, single-flight per entry, and always reuses the saved payload (21.064ms)
+✔ retry stops at the first permanent refusal, which stays listed with its reason (1.6667ms)
+✔ reconciliation comes from the storage outcome, never from an id lookup (0.8218ms)
+✔ an unexpected save exception keeps the entry retryable (0.6529ms)
+✔ export marks entries exported without removing them; discard removes exactly the listed entries (1.3859ms)
+✔ the departure check counts the current unsaved block once (0.7837ms)
+✔ a permanent refusal at the head of a retry leaves the rest retryable and announces it (1.1932ms)
+ℹ tests 345
+ℹ suites 0
+ℹ pass 338
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 7
+ℹ todo 0
+ℹ duration_ms 57603.9921
+
+> typeforge@0.1.0 build
+> npm run typecheck && vite build
+
+
+> typeforge@0.1.0 typecheck
+> tsc --noEmit
+
+vite v8.3.3 building client environment for production...
+transforming...
+✓ 207 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/assets/favicon-2cBZDU6Q.svg              0.28 kB │ gzip:   0.20 kB
+dist/LandingPage.html                         0.40 kB │ gzip:   0.28 kB
+dist/LeaderBoard.html                         0.40 kB │ gzip:   0.28 kB
+dist/SignIn.html                              0.40 kB │ gzip:   0.28 kB
+dist/DetailedResults.html                     0.41 kB │ gzip:   0.28 kB
+dist/ResultsPage.html                         0.41 kB │ gzip:   0.28 kB
+dist/ProgressDashboard.html                   0.41 kB │ gzip:   0.28 kB
+dist/TypingTest.html                          0.41 kB │ gzip:   0.28 kB
+dist/TypingDrill.html                         0.82 kB │ gzip:   0.43 kB
+dist/practice.html                            1.04 kB │ gzip:   0.50 kB
+dist/results.html                             1.04 kB │ gzip:   0.51 kB
+dist/progress.html                            1.05 kB │ gzip:   0.51 kB
+dist/lab.html                                 1.17 kB │ gzip:   0.55 kB
+dist/index.html                               1.20 kB │ gzip:   0.58 kB
+dist/assets/app-CAhNNYFj.css                 44.58 kB │ gzip:   9.80 kB
+dist/assets/sides-CecCr77z.js                 0.09 kB │ gzip:   0.10 kB
+dist/assets/preload-helper-BaNbYf_w.js        1.39 kB │ gzip:   0.75 kB
+dist/assets/env-B-odJnus.js                   2.42 kB │ gzip:   1.21 kB
+dist/assets/lab-coach-mbk1IxDR.js             5.79 kB │ gzip:   2.61 kB
+dist/assets/sheet-presentation-BQEATMwe.js   37.66 kB │ gzip:  13.54 kB
+dist/assets/define-element-B51a_ctJ.js       48.03 kB │ gzip:  17.45 kB
+dist/assets/coach-table-XNkoPn5S.js          49.28 kB │ gzip:  15.93 kB
+dist/assets/gap-wording-MtJ4qCvJ.js          66.36 kB │ gzip:  21.67 kB
+dist/assets/select-B5bO7t6n.js               87.78 kB │ gzip:  31.60 kB
+dist/assets/app-B-62s5_j.js                 361.57 kB │ gzip: 120.56 kB
+
+✓ built in 8.65s
+Exit code 0
+
+Chromium on native Windows, real IndexedDB in isolated contexts
+node tests/browser/experiment.mjs
+✔ upgrade from actual IndexedDB version 1 retains every prior partition and index (13517.8234ms)
+✔ upgrade from actual IndexedDB version 2 retains every prior partition and index (1875.0171ms)
+✔ upgrade from actual IndexedDB version 3 retains every prior partition and index (1434.8063ms)
+✔ seeded opt-in through export, exact replay and deletion across reloads and concurrent tabs (4983.6203ms)
+✔ Progress lists both checks in Sessions and keeps them out of ordinary and real-text speed (5325.3559ms)
+✔ cancelled plans release untouched pairs, consumed passages stay used, flagged and non-QWERTY baselines close blind (6732.4622ms)
+✔ missed days open day nine across a clock change, late follow-up counts and carries both deviations (2525.4075ms)
+✔ a first-key checkpoint survives closure, a stale writer cannot replace it, and a 15-minute unscored tail ends the same run (3254.5045ms)
+✔ an uninterrupted writer replaces its own first-key checkpoint exactly once (1942.921ms)
+✔ an unreadable open round settles the optional Suggested lookup (1710.0444ms)
+ℹ tests 10
+ℹ suites 0
+ℹ pass 10
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 65212.4608
+
+Production-build migration regression
+node --test --test-name-pattern "existing assessment, General and finite history" tests/browser/p3-regressions.mjs
+✔ existing assessment, General and finite history stay readable and exportable after upgrade (38508.7843ms)
+ℹ tests 1
+ℹ suites 0
+ℹ pass 1
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 89613.6418
