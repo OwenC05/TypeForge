@@ -147,3 +147,21 @@ test('decision uses exactly the latest 200 sentences and displays up to three po
   assert.equal(short.fit.stopped, false);
   assert.equal(evaluateCoach(model, []).speed, null);
 });
+
+test('Suggested ranks the next available gaps while retaining evidence for the set-aside pairs', () => {
+  const slow = ['ou', 'ed', 'an', 'ne'];
+  const pairs = Object.fromEntries([...slow, 'th', 'in', 'er'].map(pair => {
+    const index = (pair.charCodeAt(0) - 97) * 26 + pair.charCodeAt(1) - 97;
+    const count = slow.includes(pair) ? 2 : 20;
+    return [pair, { count, logSum: count * (model.a[index] + (slow.includes(pair) ? 1.8 : 0)) }];
+  }));
+  const history = [{ eligible:true, submitted:true, pairs }];
+  const all = evaluateCoach(model, history);
+  const reserved = all.gaps.slice(0, 2).map(row => row.pair);
+  const available = evaluateCoach(model, history, reserved);
+  const ranked = all.observedPairs.filter(g => g.count >= 2 && g.gap > 0 && !reserved.includes(g.pair)).sort((a,b) => b.gap - a.gap);
+  assert.equal(reserved.length, 2);
+  assert.ok(ranked.length >= 2);
+  assert.deepEqual(available.gaps, ranked.slice(0, 3));
+  assert.deepEqual(available.observedPairs, all.observedPairs);
+});

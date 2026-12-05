@@ -1,5 +1,5 @@
 import type { PracticeFocus } from './profile.ts';
-import type { CHECK_LIMIT_MS, ExperimentTag } from './experiment-tag.ts';
+import { CHECK_LIMIT_MS, type ExperimentTag } from './experiment-tag.ts';
 import { isWordDrill, type WordDrill } from './word-drill.ts';
 import { pairPositions } from './model.ts';
 import { SentenceEvidenceCapture, type TypingEvidenceV1 } from './typing-evidence.ts';
@@ -98,6 +98,8 @@ export interface SessionResult {
   chartSamples: ChartSample[];
 }
 export interface EngineOptions {
+  /** Check results are assembled by the experiment from saved passages. */
+  experimentCheck?: boolean;
   text?: SessionResult['settings']['text'];
   wordDrill?: WordDrill;
   inputMode?: 'flow-v1';
@@ -205,7 +207,9 @@ export class TypingEngine {
   get nextPrompt(): Prompt {
     return { ...this.prompts[(this.submitted.length + 1) % this.prompts.length]! };
   }
-  private get durationMs(): DurationMs { return this.options.durationMs ?? DURATION_MS; }
+  private get durationMs(): SessionResult['settings']['durationMs'] {
+    return this.options.experimentCheck ? CHECK_LIMIT_MS : this.options.durationMs ?? DURATION_MS;
+  }
   private settings(): SessionResult['settings'] {
     return { durationMs: this.durationMs, language: 'en', qwerty: this.layout === 'qwerty',
       corpusVersion: this.options.corpusVersion ?? 'original-v1',
@@ -303,7 +307,7 @@ export class TypingEngine {
     this.lastNow = now;
     if (this.runState === 'running') {
       this.elapsed = Math.min(now - this.startedAt!, this.durationMs);
-      if (this.elapsed >= this.durationMs) {
+      if (this.elapsed >= this.durationMs && !this.options.experimentCheck) {
         if (this.layout === 'unknown') this.rejectLayout();
         this.sample(true);
         if (!this.fitsResult(this.activeSummary())) this.stop('result-limit');
@@ -537,6 +541,8 @@ export class TypingEngine {
     this.assembled = null;
     this.stopped = null;
   }
+
+  get unfinishedSummary(): SentenceSummary | undefined { return this.activeSummary(); }
 
   private activeSummary(): SentenceSummary | undefined {
     return this.response || this.sentenceAttempted > 0 ? this.sentenceSummary(false) : undefined;

@@ -69,11 +69,11 @@ export function evaluateCoach(model: Model, sentences: readonly Evidence[], excl
   });
   const observedPairs = Array.from(history.counts, (_, index) => personalGap(index)).filter(g => g.count > 0);
   const gaps = observedPairs
-    .filter(g => g.count >= 2 && g.gap > 0).sort((a, b) => b.gap - a.gap).slice(0, 3);
+    .filter(g => g.count >= 2 && g.gap > 0 && !exclude.includes(g.pair)).sort((a, b) => b.gap - a.gap).slice(0, 3);
   const speed = history.counts.some(n => n > 0) ? state.speed : null;
   const outside = speed !== null && (speed < model.low || speed > model.high);
   return {
-    hasEvidence: sentences.length > 0, speed, outside,
+    hasEvidence: sentences.length > 0, hasSetAsidePairs: exclude.length > 0, speed, outside,
     pairTiming(pair: string) {
       if (speed === null || !/^[a-z]{2}$/.test(pair)) return null;
       const p = (pair.charCodeAt(0) - 97) * 26 + pair.charCodeAt(1) - 97;

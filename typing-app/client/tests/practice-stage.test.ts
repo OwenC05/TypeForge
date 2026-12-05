@@ -6,7 +6,7 @@ import { targetHint, targetPositions } from '../src/passage-target.ts';
 
 const ou = { pair: 'ou', gap: Math.log(2.2), count: 15 };
 const readout = (changes: Partial<CoachReadout> = {}): CoachReadout => ({
-  cleanPassages: 0, hasEvidence: false, focus: null, gaps: [], observedPairs: [], speed: null, outside: false, pairTiming: () => null,
+  cleanPassages: 0, hasEvidence: false, hasSetAsidePairs: false, focus: null, gaps: [], observedPairs: [], speed: null, outside: false, pairTiming: () => null,
   fit: { inside: 0, checks: 0, sentences: 0, stopped: false, coverage: null }, ...changes,
 });
 
@@ -22,6 +22,8 @@ test('Suggested distinguishes no evidence, an inconclusive gap and a long histor
   const watch = suggestedReadiness(readout({ hasEvidence: true, cleanPassages: 6, gaps: [{ ...ou, gap: Math.log(1.1), count: 3 }] }));
   assert.equal(watch.state, 'watching');
   assert.equal(watch.why, "From 6 clean passages, ou may take you longer than expected (3 timings). Suggested only names a pair when it's confident, so keep typing General practice.");
+  const waiting = suggestedReadiness(readout({ ...evidence, hasSetAsidePairs: true }));
+  assert.equal(waiting.slot, 'Suggested is watching your other pairs. This block is General.');
 });
 
 test('the issued focus takes precedence over a watched gap and poor fit takes precedence over both', () => {
