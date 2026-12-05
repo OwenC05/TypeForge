@@ -285,7 +285,7 @@ test('existing assessment, General and finite history stay readable and exportab
   assert.match(first, /of 2 pair checks across 1 sentence/);
   assert.equal(await page.locator('#last-keyboard').isVisible(), true, 'the newest run is explained even with older evidence');
   await page.goto(base + suggested);
-  await page.locator('#exercise-warning').filter({hasText: 'saved timings don’t show a clear pair yet'}).waitFor();
+  await page.locator('#exercise-warning').filter({hasText: 'No pair stands out yet'}).waitFor();
   // The old adapter wrote finite results to currentResults. Keep both old coach stores intact as well.
   const schema = await page.evaluate(source => new Promise((resolve, reject) => {
     const open = indexedDB.open('typeforge');
@@ -306,7 +306,7 @@ test('existing assessment, General and finite history stay readable and exportab
   assert.equal(await page.locator('.coach-readout').innerText(), first);
   assert.equal(await page.locator('#last-keyboard').isHidden(), true, 'a newer legacy finite source counts as the latest saved run');
   await page.goto(base + suggested);
-  await page.locator('#exercise-warning').filter({ hasText: 'saved timings don’t show a clear pair yet' }).waitFor();
+  await page.locator('#exercise-warning').filter({ hasText: 'No pair stands out yet' }).waitFor();
   assert.match(await page.locator('#block-identity').textContent(), /^General practice/);
   await page.goto(base + '/progress.html');
   await page.locator('#history-rows tr').first().waitFor();
@@ -373,7 +373,7 @@ test('a focus change as the coach read finishes leaves the first key usable', as
   });
   await page.goto(base + suggested);
   await page.waitForFunction(() => window.focusDuringCoachRead);
-  await page.locator('#exercise-warning').filter({ hasText: 'No saved timings' }).waitFor();
+  await page.locator('#exercise-warning').filter({ hasText: 'Suggested needs clean General typing first' }).waitFor();
   const letter = (await promptText(page))[0];
   await page.locator('#typing-input').press(letter);
   assert.equal(await state(page), 'running');

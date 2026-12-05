@@ -108,7 +108,7 @@ try {
   });
   check(observed.coachModel.pairCount === 26 * 26 && /^[a-f0-9]{64}$/.test(observed.coachModel.modelSha256),
     'The Vite dev server loads the coach model', observed.coachModel);
-  check((await agent.state()).label.startsWith('General practice') && observed.suggestedReason === 'No saved timings yet, so this block is general.',
+  check((await agent.state()).label.startsWith('General practice') && observed.suggestedReason === 'Suggested needs clean General typing first, so this block is General.',
     'Suggested with an empty history starts General and explains why', observed.suggestedReason);
   check((await agent.act('Practice', 'setValue', ['pair'])).ok, 'Agent chooses pair practice');
   await page.waitForFunction(() => customElements.get('ui-select') && !document.querySelector('#manual-pair').hidden);

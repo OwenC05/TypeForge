@@ -403,7 +403,8 @@ test('correction hint exposes the first expected character without changing the 
  assert.match(help('ab','abx'),/character 3: remove the extra character/);
  assert.ok(!help('ab cd','ab').includes('Correction'));
  assert.match(help('ab cd','ax'),/Backspace corrects/);
- assert.ok(source.includes("$('#typing-help').textContent = typingHelp(snapshot.prompt.text, snapshot.value)"));
+ assert.ok(source.includes('const help = typingHelp(snapshot.prompt.text, snapshot.value)'));
+ assert.ok(source.includes('if (editHelp.textContent !== help) editHelp.textContent = help'));
  assert.ok(source.includes('const displayed = snapshot.value + snapshot.prompt.text.slice(snapshot.value.length)'));
 });
 
@@ -609,21 +610,6 @@ test('assessment from URLs never acquire retest lineage on restart; explicit pra
 });
 
 const sliceBetween=(start:string,end:string)=>{const b=source.indexOf(start),e=source.indexOf(end,b+start.length);assert.ok(b>=0&&e>b,`ordered nonempty boundaries: ${start}`);return source.slice(b,e);};
-
-test('Suggested prioritizes stopped fit, then the latest keyboard only when evidence is absent', () => {
-  const show = sliceBetween('  function showCoach()', '  async function refreshSuggestion(');
-  for (const [stopped, hasEvidence, latestNonQwerty, expected] of [
-    [true, false, true, 'expectations don’t fit'], [false, false, true, 'keyboard reason'],
-    [false, true, true, 'don’t show a clear pair'], [false, false, false, 'No saved timings yet'],
-  ] as const) {
-    const node = { innerHTML: '' };
-    runInNewContext(stripTypeScriptTypes(show) + '; showCoach()', {
-      $: () => node, wantsSuggested: () => true, coach: {fit: {stopped}, hasEvidence}, latestNonQwerty,
-      coachMessage: '', keyboardSuggestedLine: 'keyboard reason', finished: false, engine: {state: 'idle'}, slotLevel: 0, warning: () => {},
-    });
-    assert.ok(node.innerHTML.includes(expected), node.innerHTML);
-  }
-});
 
 test('the Lab distinguishes missing evidence from measured gaps and explains when the fit check starts', async () => {
   const readout = sliceBetween('async function renderCoachReadout()', '\nfunction lab()');

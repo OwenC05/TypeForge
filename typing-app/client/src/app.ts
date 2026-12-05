@@ -1,5 +1,8 @@
 import './style.css';
 import './insights.css';
+import './practice-stage.css';
+import { renderContext, targetHint, targetPositions, type PassageTarget } from './passage-target.ts';
+import { extrapolationNote, generalReason, manualReason, suggestedReadiness } from './practice-copy.ts';
 import { keysMethod, mountResultKeys, summarizeResultKeys } from './result-keys.ts';
 import { renderFindings, runFindings } from './findings.ts';
 import { drawLineChart } from './chart.ts';
@@ -161,13 +164,12 @@ const gapPercent = (gap: number) => Math.round(100 * Math.expm1(gap)) || 'less t
 const speedNote = 'The model learned from typing at about 32 to 150 WPM. At this speed it extrapolates. The fit check decides whether those expectations hold.';
 
 const keyboardTimingLine = 'Timing predictions need a physical QWERTY keyboard.';
-const keyboardSuggestedLine = 'Your last run didn’t count: Suggested needs a physical QWERTY keyboard, which TypeForge detects as you type. This block is general.';
 const keyboardLabLine = 'Your last run didn’t count: these timings need a physical QWERTY keyboard, which TypeForge detects as you type.';
 const keyboardResultLine = 'This run doesn’t count toward trends or Suggested, which need a physical QWERTY keyboard. TypeForge detects one as you type.';
 
-async function savedCoachContext(signal?: AbortSignal) {
-  const [coach, latest] = await Promise.all([readCoach(signal).catch(() => null), latestSavedSource().catch(() => undefined)]);
-  return { coach, latestNonQwerty: latest?.settings.qwerty === false };
+async function savedCoachContext(signal?: AbortSignal, includeCoach = true) {
+  const [coach, latest] = await Promise.all([includeCoach ? readCoach(signal).catch(() => null) : null, latestSavedSource().catch(() => null)]);
+  return { coach, latestNonQwerty: latest?.settings.qwerty === false, firstVisit: latest === undefined };
 }
 
 type StageOptions = { home?: boolean };
@@ -225,7 +227,7 @@ async function practice(requested: URLSearchParams = new URLSearchParams(locatio
         <ui-segmented-control-item value="general">general</ui-segmented-control-item>
         ${initialWord ? '<ui-segmented-control-item value="word">word</ui-segmented-control-item>' : ''}
         <ui-segmented-control-item value="manual">pair</ui-segmented-control-item>
-        <ui-segmented-control-item value="recommended" id="suggested-item">suggested</ui-segmented-control-item>
+        <ui-segmented-control-item value="recommended" id="suggested-item"><span>suggested<span id="suggested-pair"></span></span></ui-segmented-control-item>
       </ui-segmented-control>
       <ui-select id="manual-pair" class="pair-select" default-value="${initialPair}" ${practiceChoice.kind === 'manual' ? '' : 'hidden'}>
         <ui-select-label class="sr-only">Pair</ui-select-label>
@@ -235,7 +237,7 @@ async function practice(requested: URLSearchParams = new URLSearchParams(locatio
     </div>` : ''}
   </section>
   <p id="settings-status" class="sr-only"></p>
-  <p id="today-summary" class="micro today"></p>
+  <p id="today-summary" class="micro today"><span class="first-visit">New here? Type a few General blocks and TypeForge will find the letter pairs that slow you down.</span><span id="today-count"></span></p>
   <section class="stage" id="stage" aria-label="Typing exercise" data-state="idle" data-focus="out" data-mode="${mode}">
     <div class="run-line">
       <span class="countdown" id="remaining" role="timer" aria-label="Seconds left">${durationMs / 1000}</span>
@@ -244,14 +246,14 @@ async function practice(requested: URLSearchParams = new URLSearchParams(locatio
         <ui-collapsible-trigger><button type="button" class="text-button">why?</button></ui-collapsible-trigger>
         <ui-collapsible-panel class="why-panel" keep-mounted hidden>
           <p id="focus-state"></p><div id="coach-why"></div>
-          <p id="exercise-intro">English · lowercase · ${sourceAssessmentId && mode === 'assessment' ? 'fresh assessment passages' : 'short sentences'}</p><p id="prediction-state"></p>
-          <p>The timer keeps running if you leave the text. Interrupted runs stay in history, outside headline progress.</p>
+          <p id="exercise-intro" ${mode === 'assessment' ? '' : 'hidden'}>English · lowercase · ${sourceAssessmentId && mode === 'assessment' ? 'fresh assessment passages' : 'short sentences'}</p><p id="prediction-state" ${mode === 'assessment' ? '' : 'hidden'}></p>
+          <p id="timer-note">The timer keeps running if you leave the text. Interrupted runs stay in history, outside headline progress.</p>
         </ui-collapsible-panel>
       </ui-collapsible>
     </div>
     <label class="sr-only" for="typing-input">Type the passage</label>
     <p id="target-description" class="sr-only"></p>
-    <p id="typing-help" class="sr-only">Space advances words; Backspace corrects the current passage. Enter does not advance. Tab restarts the block; Shift+Tab, or Escape then Tab, leaves the passage. Completed passages cannot be edited.</p>
+    <p id="typing-help" class="sr-only"><span id="edit-help"></span><span id="practice-target-help"></span></p>
     <div class="surface-wrap">
       <div class="stage-cover"><button class="key key-primary" id="continue-typing" type="button">start typing ↵</button></div>
       <div class="typing-surface" id="typing-viewport">
@@ -297,15 +299,9 @@ async function practice(requested: URLSearchParams = new URLSearchParams(locatio
       prepared.set(engine, {sentenceIndex: snapshot.sentenceIndex, preparation});
     }
     $('#prediction-state').textContent = engine.keyboardLayout === 'unsupported' ? keyboardTimingLine : preparation?.status === 'candidate-and-baseline' ? 'Experimental model + historical baseline · predictions frozen before each sentence.' : `${preparation?.status === 'baseline-only' ? 'Historical baseline only' : 'Predictions unavailable'}: ${preparation?.reason ?? 'No supported observations yet.'}`;
-    let focus = '';
-    if (mode === 'assessment') focus = 'Keep typing; a space after the last word brings the next passage.';
-    else if (practiceChoice.kind === 'manual') focus = `You chose the pair ${practiceChoice.pair}. Every sentence in this block contains it.`;
-    else if (practiceChoice.word) {
-      focus = prompts.length === 1
-        ? `One practice passage contains “${practiceChoice.word}”. It repeats throughout this block.`
-        : `Each of the ${prompts.length} passages in this block contains “${practiceChoice.word}”.`;
-    }
+    const focus = mode === 'assessment' ? 'Keep typing; a space after the last word brings the next passage.' : '';
     $('#focus-state').textContent = [lineageMessage, practiceChoice.reason, focus].filter(Boolean).join(' ');
+    $('#timer-note').hidden = mode === 'practice' && practiceChoice.kind !== 'general';
     // Observed facts only: the current choice, never an invented target.
     const label = `${frozen?.label ?? blockIdentity()} · ${durationMs / 1000} s`;
     const displayLabel = practiceChoice.word ? label : label.replaceAll(' · ', ' · ');
@@ -323,6 +319,19 @@ async function practice(requested: URLSearchParams = new URLSearchParams(locatio
   const manualPair = mode === 'practice' ? $<UiSelectElement>('#manual-pair') : null;
   const stage = $('#stage');
   const why = $<UiCollapsibleElement>('#why');
+  const whyPanel = $('.why-panel');
+  const surface = $('.surface-wrap');
+  // A long explanation can be taller than the reserved passage area on a narrow screen.
+  const whySize = new ResizeObserver(() => {
+    const panel = whyPanel.getBoundingClientRect();
+    if (panel.height) {
+      const height = Math.max(0, panel.bottom - surface.getBoundingClientRect().top + 16);
+      const firstGlyph = surface.querySelector('#prompt > span');
+      surface.toggleAttribute('data-covered', !!firstGlyph && panel.bottom > firstGlyph.getBoundingClientRect().top);
+      surface.style.setProperty('--why-space', `${height}px`);
+    }
+  });
+  whySize.observe(whyPanel);
   let before: PendingEdit | null = null;
   let key: PhysicalKey | null = null;
   let composing = false;
@@ -336,7 +345,8 @@ async function practice(requested: URLSearchParams = new URLSearchParams(locatio
   let lastPromptKey = '';
   let previousPromptText = '';
   let previousResponse = '';
-  let committedKey = '';
+  let renderedSentence = -1;
+  let markedLetters = new Set<number>();
   let undoUsed = false;
   let repeatRequested = false;
 
@@ -347,8 +357,14 @@ async function practice(requested: URLSearchParams = new URLSearchParams(locatio
     return suggestedPair ? `Suggested practice · ${suggestedPair}` : 'General practice';
   }
   function freezeRun() {
-    prepAbort?.abort();
+    if (wantsSuggested()) prepAbort?.abort();
+    if (slotLevel === 1) clearSlot();
     return frozen = { label: blockIdentity() };
+  }
+  function blockTarget(): PassageTarget | null {
+    if (practiceChoice.word) return { kind: 'word', text: practiceChoice.word };
+    const pair = practiceChoice.pair ?? suggestedPair;
+    return pair ? { kind: 'pair', text: pair } : null;
   }
 
   // ET-1: completed sources whose save is not confirmed stay recoverable on this page (src/unsaved.ts).
@@ -474,13 +490,20 @@ async function practice(requested: URLSearchParams = new URLSearchParams(locatio
     if (lastPromptKey !== promptKey) {
       const prompt = $('#prompt');
       prompt.replaceChildren();
-      $('#target-description').textContent = `Passage to copy: ${snapshot.prompt.text}`;
-      $('#typing-help').textContent = typingHelp(snapshot.prompt.text, snapshot.value);
-      if (committedKey !== `${previousPromptText}\u0000${previousResponse}`) {
-        renderCommitted($('#previous-prompt'), previousPromptText, previousResponse);
-        committedKey = `${previousPromptText}\u0000${previousResponse}`;
+      if (!lastPromptKey || renderedSentence !== snapshot.sentenceIndex) {
+        const target = blockTarget();
+        markedLetters = targetPositions(snapshot.prompt.text, target);
+        $('#target-description').textContent = `Passage to copy: ${snapshot.prompt.text}`;
+        const description = target ? ` Practising ${target.text}.` : '';
+        const targetHelp = $('#practice-target-help');
+        if (targetHelp.textContent !== description) targetHelp.textContent = description;
+        renderContext($('#previous-prompt'), previousPromptText, target, previousResponse);
+        renderContext($('#next-prompt'), engine.nextPrompt.text, target);
+        renderedSentence = snapshot.sentenceIndex;
       }
-      $('#next-prompt').textContent = engine.nextPrompt.text;
+      const editHelp = $('#edit-help');
+      const help = typingHelp(snapshot.prompt.text, snapshot.value);
+      if (editHelp.textContent !== help) editHelp.textContent = help;
       // Mirror the actual response, not target offsets: extra letters and native
       // selections must wrap at exactly the same positions as the textarea.
       const displayed = snapshot.value + snapshot.prompt.text.slice(snapshot.value.length);
@@ -491,6 +514,7 @@ async function practice(requested: URLSearchParams = new URLSearchParams(locatio
         span.textContent = displayed[index] ?? '​';
         const wrong = index < snapshot.value.length && snapshot.value[index] !== snapshot.prompt.text[index];
         span.className = [index < snapshot.value.length ? (wrong ? 'wrong' : 'correct') : '',
+          markedLetters.has(index) && !wrong ? 'practice-target' : '',
           index >= start && index < end ? 'selected' : '', index === caret ? 'cursor' : ''].filter(Boolean).join(' ');
         // A Space typed over a letter would draw a blank. The space stays (it is a wrap point in the
         // textarea too) and CSS draws the replaced letter over it, out of flow.
@@ -572,46 +596,53 @@ async function practice(requested: URLSearchParams = new URLSearchParams(locatio
     lastPromptKey = ''; previousPromptText = ''; previousResponse = '';
     prepare(); paint(); startTimer(); loadEvidence();
   }
-  function showCoach() {
-    if (!wantsSuggested()) { $('#coach-why').replaceChildren(); return; }
-    const focus = coach?.focus;
-    let reason = coachMessage;
-    if (!reason && coach) {
-      if (coach.fit.stopped) reason = 'The model’s expectations don’t fit your recent typing.';
-      else if (!coach.hasEvidence && latestNonQwerty) reason = keyboardSuggestedLine;
-      else if (focus) reason = `Your <strong>${focus.pair}</strong> is about ${gapPercent(focus.gap)}% slower than expected at your speed, from ${focus.count} timings.`;
-      else reason = coach.hasEvidence ? 'Your saved timings don’t show a clear pair yet.' : 'No saved timings yet, so this block is general.';
-    }
-    $('#coach-why').innerHTML = `<p>${reason}</p>${coach?.outside ? `<p>${speedNote}</p>` : ''}<p><a href="./lab.html">See your timings in the Lab</a></p>`;
-    if (!finished && engine.state === 'idle' && slotLevel <= 1) {
-      warning('', 1);
-      $('#exercise-warning').innerHTML = reason;
-    }
+  function showCoach(showSlot = true) {
+    if (mode !== 'practice') return;
+    const pairLabel = coach?.focus ? ` · ${coach.focus.pair}` : '';
+    const suffix = $('#suggested-pair');
+    if (suffix.textContent !== pairLabel) suffix.textContent = pairLabel;
+    const target = blockTarget();
+    const hint = target ? targetHint(target) : '';
+    let slot = hint;
+    let reason: string;
+    let labLink = '';
+    if (wantsSuggested()) {
+      const readiness = coach && !coachMessage ? suggestedReadiness(coach, latestNonQwerty) : null;
+      reason = readiness?.why ?? coachMessage;
+      slot = [readiness && hint, readiness?.slot ?? coachMessage].filter(Boolean).join('\n');
+      if (readiness?.state === 'ready') labLink = ' <a href="./lab.html">See your timings in the Lab →</a>';
+    } else if (target?.kind === 'pair') reason = manualReason(target.text, coach);
+    else if (target?.kind === 'word') reason = `You're practising “${target.text}”. These passages contain it, underlined.`;
+    else reason = generalReason(coach);
+    $('#coach-why').innerHTML = `<p>${esc(reason)}${labLink}</p>${coach?.outside ? `<p>${extrapolationNote}</p>` : ''}`;
+    if (showSlot && slot && !finished && engine.state === 'idle' && slotLevel <= 1) warning(slot);
   }
   async function refreshSuggestion(waitForSelection = false) {
     prepAbort?.abort();
-    if (!wantsSuggested() || fallbackForBlock || finished || restarting || engine.state !== 'idle') {
-      showCoach();
-      return;
-    }
+    const selecting = wantsSuggested() && !fallbackForBlock && !finished && !restarting && engine.state === 'idle';
     const controller = new AbortController();
     prepAbort = controller;
-    coachFresh = false;
-    coachMessage = 'Checking your saved timings…';
-    if (waitForSelection) input.disabled = true;
+    if (selecting) {
+      coachFresh = false;
+      coachMessage = 'Checking your saved timings…';
+      if (waitForSelection) input.disabled = true;
+    }
     showCoach();
-    const context = await savedCoachContext(controller.signal);
+    const context = await savedCoachContext(controller.signal, mode === 'practice');
     const next = context.coach;
-    if (controller.signal.aborted || disposed || finished || engine.state !== 'idle') return;
+    if (controller.signal.aborted || disposed) return;
+    $('#today-summary').toggleAttribute('data-first-visit', context.firstVisit);
     coach = next;
     latestNonQwerty = context.latestNonQwerty;
-    coachFresh = true;
-    coachMessage = next ? '' : 'Saved timings are unavailable, so this block is general.';
-    installPair(next?.focus?.pair ?? null);
-    const restoreFocus = input.disabled && mayFocusInput();
-    input.disabled = false;
-    if (restoreFocus) input.focus();
-    showCoach();
+    if (selecting && engine.state === 'idle') {
+      coachFresh = true;
+      coachMessage = next ? '' : 'Saved timings are unavailable, so this block is General.';
+      installPair(next?.focus?.pair ?? null);
+      const restoreFocus = input.disabled && mayFocusInput();
+      input.disabled = false;
+      if (restoreFocus) input.focus();
+    }
+    showCoach(selecting);
   }
 
   function startTimer() {
@@ -620,7 +651,7 @@ async function practice(requested: URLSearchParams = new URLSearchParams(locatio
     timer = setInterval(() => { if (!disposed && !restarting && engine === activeEngine) paint(); }, 100);
   }
   const unsubscribe = subscribeStorageInvalidation(() => {
-    if (disposed || !wantsSuggested() || engine.state !== 'idle' || restarting || finished || fallbackForBlock) return;
+    if (disposed || restarting || (engine.state !== 'idle' && engine.state !== 'completed')) return;
     void refreshSuggestion();
   });
 
@@ -652,12 +683,12 @@ async function practice(requested: URLSearchParams = new URLSearchParams(locatio
   }
 
   // Today's bounded activity line: optional, never blocks the result or the next block.
-  function refreshToday(saved?: SessionResult) {
+  function refreshToday() {
+    const generation = restartGeneration;
+    delete $('#today-summary').dataset.firstVisit;
     void todayActivity().then(activity => {
-      if (disposed) return;
-      if (saved && !activity.complete) countActivity(activity, saved);
-      // Shown above the result only (DESIGN.md); its space is reserved there, so filling it moves nothing.
-      $('#today-summary').textContent = `${todayText(activity)} · ${Intl.DateTimeFormat().resolvedOptions().timeZone || 'local time'}`;
+      if (disposed || generation !== restartGeneration) return;
+      $('#today-count').textContent = todayText(activity);
     }, () => { /* Unreadable history hides the line; typing is unaffected. */ });
   }
 
@@ -703,7 +734,7 @@ async function practice(requested: URLSearchParams = new URLSearchParams(locatio
         $('#save-state').textContent = 'Saved in this browser.';
         $('#retry-save').hidden = true;
         $('#full-result').hidden = false;
-        refreshToday(source);
+        refreshToday();
       } else {
         permanentlyRejected = settled === 'rejected';
         $('#save-state').className = 'micro save-state is-failed'; // presentation only: the notice treatment
@@ -780,7 +811,7 @@ async function practice(requested: URLSearchParams = new URLSearchParams(locatio
       prepAbort?.abort();
       fallbackForBlock = true;
       coach = null;
-      coachMessage = 'Saved timings changed, so this block is general.';
+      coachMessage = 'Saved timings changed, so this block is General.';
       before = null; key = null; input.value = '';
       installPair(null);
       showCoach();
@@ -826,9 +857,12 @@ async function practice(requested: URLSearchParams = new URLSearchParams(locatio
   input.addEventListener('blur', interrupt);
   window.addEventListener('blur', interrupt);
   document.addEventListener('visibilitychange', () => { if (document.hidden) interrupt(); });
-  window.addEventListener('pagehide', () => { disposed = true; restartGeneration++; clearInterval(timer); prepAbort?.abort(); unsubscribe(); if (!finished) engine.abort(performance.now()); });
+  window.addEventListener('pagehide', () => { disposed = true; restartGeneration++; clearInterval(timer); prepAbort?.abort(); whySize.disconnect(); unsubscribe(); if (!finished) engine.abort(performance.now()); });
   window.addEventListener('pageshow', (event) => { if (event.persisted) location.reload(); });
-  input.addEventListener('focus', () => { stage.dataset.focus = 'in'; });
+  input.addEventListener('focus', () => {
+    stage.dataset.focus = 'in';
+    if (why.open) why.api.close();
+  });
   input.addEventListener('blur', () => { stage.dataset.focus = 'out'; });
   // Focus recovery is contextual: a real button, a click on blank stage space, and Enter only
   // from neutral focus. There is no global printable-key capture.
@@ -980,7 +1014,7 @@ async function practice(requested: URLSearchParams = new URLSearchParams(locatio
     finished = false;
     $('#completion').hidden = true;
     $('#completion').innerHTML = '';
-    $('#today-summary').textContent = '';
+    $('#today-count').textContent = '';
     lastPromptKey = '';
     lastState = '';
     clearSlot();
@@ -1021,25 +1055,6 @@ async function practice(requested: URLSearchParams = new URLSearchParams(locatio
   void refreshSuggestion(true);
   if (parsedDuration.reason) warning(parsedDuration.reason);
   else if (mode === 'practice' && params.get('practice') === 'word' && practiceChoice.reason) warning(practiceChoice.reason);
-}
-
-// Committed passages keep static positional error marks; they are rendered once per commit.
-function renderCommitted(target: HTMLElement, promptText: string, response: string) {
-  target.replaceChildren();
-  let run = '';
-  let runWrong = false;
-  const flush = () => {
-    if (!run) return;
-    if (runWrong) { const mark = document.createElement('span'); mark.className = 'missed'; mark.textContent = run; target.append(mark); }
-    else target.append(run);
-    run = '';
-  };
-  for (let index = 0; index < promptText.length; index++) {
-    const wrong = response[index] !== promptText[index];
-    if (wrong !== runWrong) { flush(); runWrong = wrong; }
-    run += promptText[index];
-  }
-  flush();
 }
 
 function integrityCopy(flags: readonly string[], undoUsed: boolean) {

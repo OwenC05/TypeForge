@@ -30,7 +30,7 @@ const receipts = { phase: PHASE, port: PORT, node: process.execPath, started: ne
 
 // ---------- Owned helper: one hidden Vite server on the strict port ----------
 const portOpen = () => new Promise(resolve => { const socket = net.connect(PORT, '127.0.0.1'); socket.once('connect', () => { socket.destroy(); resolve(true); }); socket.once('error', () => resolve(false)); });
-assert.ok(['real', 'typing-flow'].includes(PHASE), 'Use COACH_PHASE=real or typing-flow');
+assert.ok(['real', 'typing-flow', 'stage'].includes(PHASE), 'Use COACH_PHASE=real, typing-flow or stage');
 assert.equal(await portOpen(), false, `port ${PORT} must be free before the run`);
 const args = ['node_modules/vite/bin/vite.js', 'preview', '--host', '127.0.0.1', '--port', String(PORT), '--strictPort'];
 const server = spawn(process.execPath, args, { cwd: process.cwd(), windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
@@ -131,11 +131,38 @@ async function capture(page, name, source, widths = WIDTHS) {
     await page.setViewportSize({ width, height });
     if ((name === 'lab' || name === 'keyboard-lab') && width <= 390) await page.locator('#coach-heading').evaluate(el => el.scrollIntoView({ block: 'start' }));
     await page.waitForTimeout(80);
+    if (source === 'stage' && name.startsWith('why-')) {
+      const unobscured = await page.evaluate(() => {
+        const bottom = document.querySelector('.why-panel').getBoundingClientRect().bottom;
+        return getComputedStyle(document.querySelector('.typing-surface')).opacity === '0' ||
+          document.querySelector('#prompt > span').getBoundingClientRect().top >= bottom;
+      });
+      assert.ok(unobscured, 'the explanation never leaves a partly covered passage visible');
+    }
     const layout = await page.evaluate(() => ({ overflow: document.documentElement.scrollWidth - window.innerWidth, text: document.querySelector('#app')?.innerText ?? '',
       // Check both the explanation and any recovery keys against the slot bounds.
       clipped: [...document.querySelectorAll('.slot .key-small, #exercise-warning')].filter(k => k.offsetParent !== null).filter(k => { const r = k.getBoundingClientRect(), box = k.closest('.slot').getBoundingClientRect(); return r.bottom > box.bottom + 1 || r.right > box.right + 1; }).map(k => k.textContent) }));
+    if (source === 'stage' && width <= 390) {
+      const controls = await page.evaluate(() => {
+        const visible = selector => [...document.querySelectorAll(selector)].filter(el => el.checkVisibility({visibilityProperty: true}));
+        const keys = visible('#rail ui-segmented-control-item, #manual-pair button');
+        const small = [...keys, ...visible('#why button, #coach-why a, #restart, .nav-menu button')].filter(el => {
+          const rect = el.getBoundingClientRect(); return rect.width < 44 || rect.height < 44;
+        });
+        const rail = document.querySelector('#rail').getBoundingClientRect();
+        const outside = keys.filter(el => el.getBoundingClientRect().right > rail.right + 1);
+        const panel = visible('.why-panel')[0];
+        const gap = panel ? document.querySelector('#restart').getBoundingClientRect().top - panel.getBoundingClientRect().bottom : null;
+        return { rows: new Set(keys.map(el => Math.round(el.getBoundingClientRect().top))).size,
+          practiceRail: visible('#practice-kind').length > 0, small: small.map(el => el.textContent), gap, outside: outside.map(el => el.textContent) };
+      });
+      assert.deepEqual(controls.small, [], 'stage touch targets are at least 44px');
+      assert.deepEqual(controls.outside, [], 'rail keys remain inside the content column');
+      assert.ok(controls.gap === null || controls.gap >= 8, 'long explanations leave Restart clear');
+      if (width === 320 && controls.practiceRail) assert.equal(controls.rows, 2, 'the 320px practice rail occupies two rows');
+    }
     const file = `${name}-${width}.png`;
-    await page.screenshot({ path: path.join(SHOTS, file) });
+    await page.screenshot({ path: path.join(SHOTS, file), fullPage: PHASE === 'stage' });
     shots.push({ file, source, width });
     check(`layout ${name} @${width}: no horizontal overflow, clipped coach text or invalid copy`, source, layout.overflow <= 0 && !BAD.test(layout.text) && !layout.clipped.length, { overflow: layout.overflow, bad: layout.text.match(BAD)?.[0], clipped: layout.clipped });
   }
@@ -145,7 +172,7 @@ async function capture(page, name, source, widths = WIDTHS) {
 async function keyboardFlows() {
   const widths = [[1280, 900], [390, 844]];
   const resultLine = 'This run doesn’t count toward trends or Suggested, which need a physical QWERTY keyboard. TypeForge detects one as you type.';
-  const suggestedLine = 'Your last run didn’t count: Suggested needs a physical QWERTY keyboard, which TypeForge detects as you type. This block is general.';
+  const suggestedLine = 'Suggested needs clean General typing first, so this block is General.';
   const labLine = 'Your last run didn’t count: these timings need a physical QWERTY keyboard, which TypeForge detects as you type.';
   for (const kind of ['mismatch', 'insertText']) {
     const w = await world(kind);
@@ -190,8 +217,10 @@ async function keyboardFlows() {
     await page.goto(BASE + '/index.html?practice=recommended');
     const warning = page.locator('#exercise-warning');
     await warning.filter({hasText: suggestedLine}).waitFor();
-    check(kind + ' starts General with the keyboard reason', 'keyboard',
-      await warning.innerText() === suggestedLine && (await page.locator('#block-identity').textContent()).includes('General practice'));
+    await page.locator('#why button').click();
+    check(kind + ' starts General and explains the missing keyboard evidence in why', 'keyboard',
+      await warning.innerText() === suggestedLine && (await page.locator('#block-identity').textContent()).includes('General practice') &&
+      (await page.locator('#coach-why').innerText()).includes('Suggested needs a physical QWERTY keyboard'));
     if (kind === 'mismatch') await capture(page, 'keyboard-suggested', 'keyboard', widths);
     await page.goto(BASE + '/lab.html');
     await page.getByText(labLine, {exact: true}).waitFor();
@@ -274,7 +303,7 @@ async function realFlows() {
   const warning = page.locator('#exercise-warning');
   const label = page.locator('#block-identity');
   check('practice starts without a keyboard declaration control', 'real', await page.locator('#qwerty').count() === 0);
-  await warning.filter({ hasText: 'No saved timings yet' }).waitFor();
+  await warning.filter({ hasText: 'Suggested needs clean General typing first' }).waitFor();
   check('empty Suggested starts an ordinary timed General block', 'real', /General practice/.test(await label.textContent()));
   await page.locator('#typing-input').focus();
   await capture(page, 'no-pair', 'real');
@@ -295,18 +324,18 @@ async function realFlows() {
   await page.locator('#again').click();
   await label.filter({ hasText: /Suggested practice\s*·\s*th/ }).waitFor();
   check('Suggested issues th at the selected 15 seconds from General alone', 'real',
-    (await label.textContent()).includes('15') && await warning.locator('strong').textContent() === 'th' && /timings/.test(await warning.textContent()));
+    (await label.textContent()).includes('15') && /Underlined: th[\s\S]*Your th takes/.test(await warning.textContent()));
   const suggestedIds = await page.locator('#stage').getAttribute('data-prompt-ids');
   await capture(page, 'pair', 'real');
   await page.locator('#why button').click();
   await page.locator('#coach-why').waitFor();
-  check('Why explains the measured gap and extrapolated speed', 'real', /timings[\s\S]*32 to 150 WPM[\s\S]*fit check/i.test(await page.locator('#coach-why').textContent()));
+  check('Why explains the measured gap and extrapolated speed', 'real', /timings[\s\S]*32–150 WPM[\s\S]*extrapolated/i.test(await page.locator('#coach-why').textContent()));
   await capture(page, 'pair-why', 'real');
   await page.locator('#why button').click();
   await suggestedDoubleTab(page);
   await page.reload();
   await label.filter({ hasText: /Suggested practice\s*·\s*th/ }).waitFor();
-  check('reload retains the selected duration, suggestion and saved reason', 'real', /15/.test(await label.textContent()) && /timings/.test(await warning.textContent()));
+  check('reload retains the selected duration, suggestion and saved reason', 'real', /15/.test(await label.textContent()) && /Your th takes/.test(await warning.textContent()));
 
   const lab = await w.open('/lab.html');
   const readout = lab.locator('.coach-readout');
@@ -349,11 +378,11 @@ async function realFlows() {
   await typeSentences(page, 16, (_pair, i) => i % 2 ? 225 : 12);
   await finishBlock(page, 120000);
   await goto('recommended', 60);
-  await warning.filter({ hasText: 'don’t fit your recent typing' }).waitFor();
+  await warning.filter({ hasText: 'Suggested is paused' }).waitFor();
   check('poor fit returns to General even with an earlier issued pair', 'real', /General practice/.test(await label.textContent()) && /60/.test(await label.textContent()));
   await capture(page, 'fit-failed', 'real');
   await page.reload();
-  await warning.filter({ hasText: 'don’t fit' }).waitFor();
+  await warning.filter({ hasText: 'Suggested is paused' }).waitFor();
   check('reload reproduces the fit fallback', 'real', /General practice/.test(await label.textContent()));
   await verifyIsolation(w, page);
   await w.context.close();
@@ -376,6 +405,10 @@ try {
   receipts.browser = { engine: launched.engine, executable: launched.executable, version: browser.version(), headless: true, launchedBy: 'playwright-core launch (temporary profile)' };
   if (PHASE === 'real') { await realFlows(); await keyboardFlows(); }
   else if (PHASE === 'typing-flow') await typingFlow();
+  else {
+    const { stageFlows } = await import('./practice-stage.mjs');
+    await stageFlows({ world, capture, verifyIsolation, check, base: BASE, screens: SHOTS, widths: WIDTHS });
+  }
 } catch (error) {
   check(`execution (${PHASE})`, PHASE, false, { error: String(error?.stack ?? error).slice(0, 1500) });
 } finally {
