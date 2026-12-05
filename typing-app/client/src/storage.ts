@@ -416,7 +416,11 @@ export function subscribeStorageInvalidation(listener: () => void) {
 function storageChanged(event: StorageEvent) { if (event.key === changes) notify(); }
 export function committed() {
   try { globalThis.localStorage?.setItem(changes, crypto.randomUUID()); } catch { /* Another tab also checks on focus. */ }
-  try { channel?.postMessage(null); } catch { /* Storage events still work. */ }
+  // A tab that saves without listening itself must still tell the others; storage events alone are not always delivered.
+  try {
+    if (channel) channel.postMessage(null);
+    else { const once = new BroadcastChannel(changes); once.postMessage(null); once.close(); }
+  } catch { /* Storage events still work. */ }
   notify();
 }
 
