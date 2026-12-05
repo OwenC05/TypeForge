@@ -167,6 +167,30 @@ function relativeRound(r: Round, now: string, exposures: ReturnType<typeof expos
 }
 
 export type ExportedRound = ReturnType<typeof relativeRound>;
+
+/** Session labels need only the local round number; no statistical replay is required. */
+export async function roundNumbers() {
+  return transact('readonly', false, async tx => new Map((await rounds(tx)).map(r => [r.id, r.number])));
+}
+
+export async function practiceReceipt(id: string, resultId: string, now = iso()) {
+  return transact('readonly', false, async tx => {
+    const r = await load(tx, id);
+    const block = r.blocks.find(b => b.id === resultId);
+    if (!block) return null;
+    const day = r.blocks.filter(b => b.day === block.day);
+    return { ordinal: day.indexOf(block) + 1,
+      activeToday: !r.endedAt && localDay(block.at) === localDay(now) && !r.checks['follow-up']?.startedAt };
+  });
+}
+
+export async function wasScheduledPair(result: SessionResult) {
+  if (!result.manualDrill || result.settings.durationMs === 30_000) return false;
+  return transact('readonly', false, async tx => (await rounds(tx)).some(r =>
+    r.allocation?.practised === result.manualDrill!.pair && r.revealedAt && r.revealedAt <= result.completedAt &&
+    (!r.endedAt || result.completedAt <= r.endedAt) && r.deadline && result.completedAt < r.deadline &&
+    timing(r, result.completedAt).stage === 'practice'));
+}
 /** Recomputes both levels from the exported evidence. Saved verdicts are never inputs. */
 export function replayExperiment(file: { version: string; rounds: readonly (RoundEvidence & { protocol: string; algorithm: string })[] }) {
   if (file.version !== 'typeforge-experiment-export-v1' ||

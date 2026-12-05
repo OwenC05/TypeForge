@@ -69,13 +69,17 @@ function resample(rows: readonly PairCounts[], random: () => number) {
 }
 
 /** Linear interpolation at (n-1)p, after 10,000 independent within-cell sentence bootstraps. */
-function bootstrap(cells: ReturnType<typeof cell>[], seed: string): [number, number] {
+function bootstrapDraws(cells: ReturnType<typeof cell>[], seed: string) {
   const random = stream(seed, 'bootstrap');
   const values = new Float64Array(10_000);
   for (let i = 0; i < values.length; i++) {
     const [preP, postP, preH, postH] = cells.map(c => resample(c.rows, random));
     values[i] = (postP - preP) - (postH - preH);
   }
+  return values;
+}
+
+function intervalOf(values: Float64Array): [number, number] {
   values.sort();
   const percentile = (p: number) => {
     const at = (values.length - 1) * p, lo = Math.floor(at);
@@ -92,7 +96,7 @@ export function roundOutcome(round: RoundEvidence) {
   const [preP, postP, preH, postH] = cells;
   const estimable = allocation && !round.cancelled && cells.every(c => c.count > 0);
   const d = estimable ? (postP.mean! - preP.mean!) - (postH.mean! - preH.mean!) : null;
-  const interval = d !== null && round.seed ? bootstrap(cells, round.seed) : null;
+  const interval = d !== null && round.seed ? intervalOf(bootstrapDraws(cells, round.seed)) : null;
   const verdict: RoundVerdict = !interval || cells.some(c => c.count < TARGET) ? 'incomplete'
     : interval[1] < 0 ? 'helped' : interval[0] > 0 ? 'slower' : 'unclear';
   const wpm = (visit: VisitEvidence) => visit.correctCharacters * 12_000 / visit.activeMs;
@@ -105,6 +109,26 @@ export function roundOutcome(round: RoundEvidence) {
     // Earlier v1 exports replay with their original outcome fields.
     ...(exposures?.incidentalHeldBackTimings !== undefined && { exposures: { timings: exposures.timings,
       drills: exposures.drills, incidentalHeldBackTimings: exposures.incidentalHeldBackTimings } }) };
+}
+
+/** The same whole-sentence resampling for the equally weighted mean of these
+ * completed rounds. Each round keeps its own assignment, seed and four samples. */
+export function pooledSentenceRange(rounds: readonly RoundEvidence[]): [number, number] | null {
+  const sums = new Float64Array(10_000);
+  let count = 0;
+  for (const r of rounds) {
+    if (!r.seed || !r.allocation || r.cancelled || !counted(r.baseline) || !counted(r.followUp)) continue;
+    const { practised, heldBack } = r.allocation;
+    const cells = [cell(r.baseline.sentences, practised), cell(r.followUp.sentences, practised),
+      cell(r.baseline.sentences, heldBack), cell(r.followUp.sentences, heldBack)];
+    if (cells.some(c => c.count < TARGET)) continue;
+    const draws = bootstrapDraws(cells, r.seed);
+    for (let i = 0; i < sums.length; i++) sums[i] += draws[i];
+    count++;
+  }
+  if (count < 2) return null;
+  const [low, high] = intervalOf(sums);
+  return [shortening(high / count), shortening(low / count)];
 }
 
 /** Count both tails exactly. Scale the input doubles to a common binary unit so tied
