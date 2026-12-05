@@ -17,7 +17,7 @@ export function mountCheck(shell: Shell, id: string, role: Visit, ready: CheckRe
     <div class="slot-row"><div class="slot" role="status"><p id="check-message" class="slot-text"></p></div>
     <button type="button" class="key" id="pause-check">pause</button></div>
     <p class="foot-hints"><kbd>space</kbd> next passage · <kbd>esc</kbd> pause</p>
-    <div id="check-recovery" hidden><button class="key key-primary" id="retry-check">retry saving</button> <a class="go" href="./experiment.html">Reopen experiment</a></div>
+    <div id="check-recovery" hidden><button class="key key-primary" id="retry-check">retry saving</button><a class="key key-primary" id="reopen-check" href="./experiment.html" hidden>Reopen experiment</a></div>
     </section></div>`, { stage: true });
   const el = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
   const input = el<HTMLTextAreaElement>('typing-input'), stage = el('stage'), pause = el<HTMLButtonElement>('pause-check');
@@ -102,6 +102,7 @@ export function mountCheck(shell: Shell, id: string, role: Visit, ready: CheckRe
         return;
       }
       say('This check could not be saved. Your typing is still here.');
+      message.classList.add('is-notice');
       el('check-recovery').hidden = false; el('retry-check').focus();
     } finally { writing = false; }
   }
@@ -109,7 +110,7 @@ export function mountCheck(shell: Shell, id: string, role: Visit, ready: CheckRe
     failed = true; input.readOnly = true; clearTimeout(deadlineTimer);
     say('This check changed in another tab. Reopen the experiment for your saved next step.');
     el('check-recovery').hidden = false; el('retry-check').hidden = true;
-    el('check-recovery').querySelector('a')?.focus();
+    el('reopen-check').hidden = false; el('reopen-check').focus();
   }
   function stop(next: 'pause' | 'finish') {
     if (closed || failed) return;
@@ -133,7 +134,7 @@ export function mountCheck(shell: Shell, id: string, role: Visit, ready: CheckRe
   el('edit-help').textContent = 'Space after the last word advances. Backspace corrects the passage. Escape pauses and saves.';
   el('continue-typing').onclick = () => input.focus();
   el('retry-check').onclick = () => {
-    failed = false; el('check-recovery').hidden = true; say('');
+    failed = false; el('check-recovery').hidden = true; message.classList.remove('is-notice'); say('');
     input.readOnly = !!action; input.focus(); void drain();
   };
   pause.onclick = () => stop(invalid && startedAt ? 'finish' : 'pause');

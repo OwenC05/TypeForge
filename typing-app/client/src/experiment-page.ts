@@ -31,7 +31,8 @@ export function unavailableReason(s: Unavailable) {
 function remaining(qualifying: number, needed: number) {
   const possible = Math.floor(qualifying / 2);
   if (!needed || possible >= needed) return '';
-  return `<p class="exp-note">Your remaining pairs could cover at most ${possible} more round${possible === 1 ? '' : 's'}. A firm answer needs ${needed} more. More pairs may qualify as you keep typing.</p>`;
+  const capacity = possible ? `Your current slow pairs could cover at most ${possible} more round${possible === 1 ? '' : 's'}.` : 'You have too few unused slow pairs for another round.';
+  return `<p class="exp-note">${capacity} A firm answer needs ${needed} more. More pairs may qualify as you keep typing.</p>`;
 }
 function optIn(s: Available, speed: number) {
   const names = s.pairs.map(p => p.pair);
@@ -70,12 +71,15 @@ function incomplete(s: ResultState) {
   if (s.outcome.deviations.includes(role + '-flagged')) return 'The ' + name + ' check included unsupported input, so its timings could not count.';
   return 'The ' + name + ' check ended before both pairs had enough clean timings.';
 }
-const comparison = (p: string, h: string, estimate: number) => estimate === 0 ? p + ' and ' + h + ' changed by the same amount.' :
-  p + (estimate > 0 ? ' gained about ' : ' lost about ') + percent(estimate) + ' relative to ' + h + ' between checks.';
+const comparison = (p: string, h: string, estimate: number) => {
+  if (estimate === 0) return p + ' and ' + h + ' changed by the same amount.';
+  const amount = Math.abs(estimate) < .5 ? 'less than 1%' : 'about ' + percent(estimate);
+  return p + (estimate > 0 ? ' gained ' : ' lost ') + amount + ' relative to ' + h + ' between checks.';
+};
 function roundResult(s: ResultState, file: Awaited<ReturnType<typeof experiment.exportExperiment>>) {
   const r = file.rounds.find(row => row.id === s.roundId)!;
   const { verdict, shortening, interval, exposures } = s.outcome, { practised: p, heldBack: h } = s.allocation ?? { practised: s.pairs[0], heldBack: s.pairs[1] };
-  const lead = verdict === 'incomplete' ? 'This round is incomplete.' : comparison(p,h,shortening!);
+  const lead = verdict === 'incomplete' ? 'This round is incomplete.' : comparison('“' + p + '”','“' + h + '”',shortening!);
   const words = { helped: `Practice helped ${p} this round.`, slower: 'Practice didn’t help this time.',
     unclear: 'No clear difference this round. The range includes no change. More rounds can narrow the estimate.', incomplete: incomplete(s) };
   const usable = file.rounds.filter((_, i) => file.outcomes.rounds[i]?.verdict !== 'incomplete');

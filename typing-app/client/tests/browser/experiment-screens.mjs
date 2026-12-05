@@ -10,13 +10,13 @@ const port = Number(process.env.BROWSER_PORT ?? 5491), base = 'http://127.0.0.1:
 const shots = process.env.U9_SCREENS;
 const widths = [[320,640],[390,844],[1280,900],[1440,900]];
 const saved = new Map();
-let browser, server;
+let browser, server, executable;
 before(async () => {
   server = await createServer({logLevel:'error',server:{host:'127.0.0.1',port,strictPort:true,hmr:false},
     plugins:[{name:'experiment-fixtures',configureServer(s) { s.middlewares.use('/u9-fixture',(_,res) => {
       res.setHeader('Content-Type','text/html');res.end('<!doctype html><title>Synthetic experiment fixture</title>');
     }); }}]});
-  await server.listen(); ({browser} = await launchBrowser());
+  await server.listen(); ({browser,executable} = await launchBrowser());
   if (shots) mkdirSync(shots,{recursive:true});
 });
 after(async () => {
@@ -26,9 +26,10 @@ after(async () => {
 });
 async function capture(page,name) {
   if (!shots || saved.has(name)) return;
-  const initial = page.viewportSize(), files = [];
+  const initial = page.viewportSize(), initialScroll = await page.evaluate(()=>scrollY), files = [];
   for (const [width,height] of widths) {
-    await page.setViewportSize({width,height}); await page.evaluate(() => new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+    await page.setViewportSize({width,height});
+    await page.evaluate(() => { window.scrollTo(0,0);return new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))); });
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth), 'overflow: '+name+' '+width);
     const filename=name+'-'+width+'.png';
     await page.screenshot({path:path.join(shots,filename),fullPage:true,animations:'disabled'}); files.push(filename);
@@ -36,7 +37,7 @@ async function capture(page,name) {
   // A 1440px window at 200% provides 720 CSS pixels for layout.
   await page.setViewportSize({width:720,height:450});
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth),'200% reflow: '+name);
-  saved.set(name,files);await page.setViewportSize(initial);
+  saved.set(name,files);await page.setViewportSize(initial);await page.evaluate(y=>scrollTo(0,y),initialScroll);
 }
 async function saveReaderExample(page,selector,file) {
   if(!shots)return;
@@ -257,7 +258,9 @@ test('failed checkpoint retains typing, unsupported input speaks immediately, in
     });
     const letter=(await page.locator('#target-description').textContent()).slice('Passage to copy: '.length)[0];
     await page.keyboard.type(letter,{delay:5});await page.locator('#retry-check').waitFor();
-    assert.equal(await page.locator('#typing-input').inputValue(),letter);await capture(page,'check-retry');await activate(page,page.locator('#retry-check'));
+    assert.equal(await page.locator('#typing-input').inputValue(),letter);
+    assert.equal(await page.locator('#continue-typing').isVisible(),false);assert.equal(await page.locator('#pause-check').isVisible(),false);
+    await capture(page,'check-retry');await activate(page,page.locator('#retry-check'));
     await page.keyboard.insertText('x');await page.getByText(/These timings cannot count/).waitFor();await capture(page,'check-cannot-count');
     await activate(page,page.getByRole('button',{name:'finish check'}));
     await page.getByRole('heading',{name:'This round is incomplete.'}).waitFor();await capture(page,'result-incomplete');
@@ -331,5 +334,45 @@ test('a check reaches the active cap on its unfinished passage and never reveals
     await page.getByRole('heading',{name:'This round is incomplete.'}).waitFor();
     const file=await page.evaluate(async()=>(await import('/src/experiment-context.ts')).experiment.exportExperiment());
     assert.equal(file.rounds[0].baseline.activeMs,900000);assert.equal(file.rounds[0].baseline.stopReason,'time');assert.equal(file.rounds[0].seed,null);
+  }finally{await ctx.close();}
+});
+
+test('the experiment fits a 1440px Chrome window at actual 200% browser zoom',{skip:(process.env.BROWSER_ENGINE ?? 'chromium')!=='chromium'},async()=>{
+  const ctx=await browser.browserType().launchPersistentContext('',{headless:true,executablePath:executable,viewport:null,
+    args:['--window-size=1440,900'],timezoneId:'Europe/London'});
+  try{
+    await ctx.pages()[0].goto('chrome://settings/appearance');
+    await ctx.pages()[0].evaluate(()=>chrome.settingsPrivate.setDefaultZoom(2));
+    await ctx.addInitScript(installSyntheticDatabase,'typeforge-u9-zoom-'+randomUUID());
+    const page=await ctx.newPage();await page.clock.install({time:new Date('2026-12-01T12:00:00Z')});
+    await page.goto(base+'/u9-fixture');await seedCoach(page);await go(page);await page.locator('#exp-primary').waitFor();
+    const geometry=()=>page.evaluate(()=>[outerWidth,innerWidth,devicePixelRatio,document.documentElement.scrollWidth]);
+    const ready=await geometry();assert.equal(ready[0],1440);assert.equal(ready[2],2);assert.ok(ready[1]<=720 && ready[3]<=ready[1]);
+    await fixtureRound(page,0,'unclear');await go(page);await page.locator('.exp-verdict').waitFor();
+    await activate(page,page.getByText('Round details',{exact:true}));
+    const result=await geometry();assert.ok(result[3]<=result[1]);
+  }finally{await ctx.close();}
+});
+
+test('the due notice leaves the mobile rail in place and adds at most one line to the stage',async()=>{
+  const {ctx,page}=await setup();
+  try{
+    const round=await fixtureRound(page,0,'unclear','start-practice');
+    await page.clock.setSystemTime(new Date(round.at));await go(page,'index.html?practice=general');
+    const notice=page.locator('#experiment-notice');await notice.waitFor();
+    for(const [width,height] of widths.slice(0,2)){
+      await page.setViewportSize({width,height});
+      const layout=await notice.evaluate(n=>{
+        const rail=document.querySelector('#rail'),stage=document.querySelector('#stage');
+        const top=stage.getBoundingClientRect().top,railBottom=rail.getBoundingClientRect().bottom;
+        const line=parseFloat(getComputedStyle(n).lineHeight), block=n.getBoundingClientRect().height;
+        const hit=parseFloat(getComputedStyle(n.querySelector('a'),'::after').height);
+        n.hidden=true;
+        const offset=top-stage.getBoundingClientRect().top,railOffset=railBottom-rail.getBoundingClientRect().bottom;
+        n.hidden=false;return {line,block,hit,offset,railOffset};
+      });
+      assert.equal(layout.railOffset,0);assert.ok(layout.hit>=44);
+      assert.ok(layout.block<=layout.line+1 && layout.offset<=layout.line+1,JSON.stringify(layout));
+    }
   }finally{await ctx.close();}
 });

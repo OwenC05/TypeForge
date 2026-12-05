@@ -47,6 +47,9 @@
 .exp-check .exp-meter { white-space: nowrap; }
 .exp-check .surface-wrap { margin-top: 8px; }
 .exp-check .slot { min-height: 2.8rem; }
+.exp-check #pause-check { position: absolute; right: 0; top: 0; transform: translateY(-50%); }
+.exp-check:has(#check-recovery:not([hidden])) :is(.stage-cover, #pause-check, .foot-hints),
+.column:has(#experiment-warning:not([hidden])) .stage .stage-cover { display: none; }
 .exp-check #check-recovery { margin-top: 8px; }
 .exp-notice { font: .82rem/1.3 var(--mono); margin: 0 0 4px; }
 .exp-notice a { color: var(--muted); text-underline-offset: 3px; }
@@ -58,7 +61,8 @@ body[data-run="running"] .exp-notice, body[data-run="completed"] .exp-notice { v
 .exp-result-note { margin: 8px 0; }
 @media (max-width: 760px) {
   .exp-page summary, .exp-page .key, .exp-check .key, .exp-warning .key { min-height: 44px; }
-  #experiment-progress .go, #check-recovery .go, .exp-result-note .go { display: inline-flex; align-items: center; min-height: 44px; }
+  #experiment-progress .go, .exp-result-note .go { display: inline-flex; align-items: center; min-height: 44px; }
+  .exp-notice { margin-block-end: 0; }
   .exp-notice a { display: inline-block; position: relative; }
   .exp-notice a::after { content: ''; position: absolute; inset: 0 0 auto; height: 44px; }
   .exp-notice .full { display: none; }
