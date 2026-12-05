@@ -114,13 +114,12 @@ class NearDuplicates:
         return True
 
 
-def filtered_pool(rows, originals):
+def filtered_pool(rows, originals, *, reviewed_ids=None, maximum_length=70):
     terms = Counter(re.findall("[a-z]+", "\n".join(rows.values()).lower()))
     vocabulary = set(sorted(terms, key=lambda w: (-terms[w], w))[:20_000])
     blocked = word_pattern((HERE / "blocklist.txt").read_text(encoding="utf-8"))
     american = word_pattern(US_SPELLINGS)
-    reviewed = {int(word) for line in (HERE / "everyday-ids.txt").read_text().splitlines()
-                for word in line.partition("#")[0].split()}
+    reviewed = reviewed_ids if reviewed_ids is not None else everyday_ids(HERE / "everyday-ids.txt")
     rejected = Counter()
     kept = {}
     originals = set(originals)
@@ -138,8 +137,8 @@ def filtered_pool(rows, originals):
         surface = match[1]
         text = surface.lower()
         words = tuple(text.split())
-        if not 30 <= len(text) <= 70:
-            rejected["length outside 30–70"] += 1
+        if not 30 <= len(text) <= maximum_length:
+            rejected[f"length outside 30–{maximum_length}"] += 1
         elif not all(w.islower() for w in surface.split()[1:]):
             rejected["non-initial capital"] += 1
         elif blocked.search(text):
@@ -160,6 +159,11 @@ def filtered_pool(rows, originals):
             kept[key] = text
             seen.add(text)
     return kept, rejected
+
+
+def everyday_ids(path):
+    return {int(word) for line in path.read_text(encoding="utf-8").splitlines()
+            for word in line.partition("#")[0].split()}
 
 
 def pair_counts(texts):

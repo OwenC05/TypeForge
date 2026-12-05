@@ -13,6 +13,7 @@ import unittest
 from unittest.mock import patch
 
 import build_banks as b
+import build_pair_banks as v3
 
 
 def read(path):
@@ -73,6 +74,109 @@ class CommittedBankTests(unittest.TestCase):
 
 
 SOURCE_EXPORT = b.CACHE / b.SOURCE_URL.rsplit("/", 1)[1]
+
+
+class PairBankTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.drill = read(b.OUTPUT / "pair-bank-v3.json")
+        cls.measure = read(b.OUTPUT / "measurement-bank-v3.json")
+
+    def test_targets_source_ids_and_global_separation(self):
+        suggested = {chr(97 + i // 26) + chr(97 + i % 26)
+                     for i, f in enumerate(read(b.OUTPUT / "coach-model.json")["frequency"]) if f > 0}
+        manual = set(read(b.OUTPUT / "manual-pairs-v2.json"))
+        self.assertEqual(set(self.drill["pairs"]), suggested | manual)
+        self.assertEqual(set(self.measure["pairs"]), suggested)
+        legacy = [p for kind in ("practice", "assessment") for p in read(b.OUTPUT / f"{kind}-bank-v2.json")["sentences"]]
+        used_text = {p["text"] for p in legacy} | set(re.findall(r"text: '([a-z ]+)'", (b.CLIENT / "corpus.ts").read_text(encoding="utf-8")))
+        used_ids = {p["id"] for p in legacy}
+        for bank in (self.drill, self.measure):
+            self.assertEqual((bank["version"], bank["sha256"], bank["source"], bank["licence"]),
+                             ("3", b.SOURCE_SHA256, b.SOURCE_URL, "CC0-1.0"))
+            texts = {}
+            for prompt in bank["sentences"]:
+                key, text = prompt["id"], prompt["text"]
+                self.assertRegex(key, r"^tatoeba-[1-9][0-9]*$")
+                self.assertRegex(text, r"^[a-z]+(?: [a-z]+)+$")
+                self.assertTrue(30 <= len(text) <= 49)
+                self.assertNotIn(key, used_ids)
+                self.assertNotIn(text, used_text)
+                used_ids.add(key)
+                used_text.add(text)
+                texts[int(key[8:])] = text
+            self.assertEqual(set(texts), {k for keys in bank["pairs"].values() for k in keys})
+            for pair, keys in bank["pairs"].items():
+                self.assertEqual(len(keys), len(set(keys)), pair)
+                self.assertTrue(all(pair in texts[k] for k in keys))
+        measured = [k for keys in self.measure["pairs"].values() for k in keys]
+        self.assertEqual(len(measured), len(set(measured)))
+
+    def test_coverage_counts_whole_fresh_passages_per_visit(self):
+        texts = {int(p["id"][8:]): p["text"] for p in self.measure["sentences"]}
+        for pair, keys in self.measure["pairs"].items():
+            counts = [independent_counts([texts[k]])[pair] for k in keys]
+            visits = subtotal = 0
+            for hits in counts:
+                subtotal += hits
+                if subtotal >= 25:
+                    visits += 1
+                    subtotal = 0
+            self.assertEqual(self.measure["coverage"][pair], {"available": visits >= 3, "occurrences": sum(counts)})
+        self.assertGreaterEqual(sum(c["available"] for c in self.measure["coverage"].values()), 2)
+        self.assertEqual(v3.measurement_visits(["ou" * 26, "ou" * 26, "ou" * 23], "ou"), 2)
+
+    def test_common_targets_gain_opportunities_per_character_and_share_them_across_words(self):
+        previous = read(b.OUTPUT / "practice-bank-v2.json")
+        assessment = read(b.OUTPUT / "assessment-bank-v2.json")["sentences"]
+        assessed, size = b.pair_counts([p["text"] for p in assessment])
+        texts = {int(p["id"][8:]): p["text"] for p in self.drill["sentences"]}
+        for pair in ("th", "he", "ou", "re", "in", "ed"):
+            old = [p["text"] for p in previous["sentences"] if previous["pairOnly"].get(p["id"], pair) == pair
+                   and pair in p["text"] and independent_counts([p["text"]])[pair] * size >= 2 * assessed[pair] * len(p["text"])]
+            new = [texts[k] for k in self.drill["pairs"][pair]]
+            self.assertGreater(independent_counts(new)[pair] * sum(map(len, old)),
+                               independent_counts(old)[pair] * sum(map(len, new)), pair)
+        words = Counter(w for k in self.drill["pairs"]["ou"] for w in texts[k].split()
+                        for _ in re.finditer(r"(?=ou)", w))
+        self.assertLessEqual(words.most_common(1)[0][1] * 4, words.total())
+
+    @unittest.skipUnless(SOURCE_EXPORT.is_file(), "pinned CC0 source export is not cached")
+    def test_v3_exact_rebuild_editorial_sources_and_warmup_frequencies(self):
+        rows = b.source_rows()
+        additions = b.everyday_ids(b.HERE / "everyday-ids-v3.txt")
+        self.assertTrue(additions.isdisjoint(b.everyday_ids(b.HERE / "everyday-ids.txt")))
+        rebuilt = v3.build(rows, additions)
+        for name, bank in zip(("pair", "measurement"), rebuilt):
+            self.assertEqual(b.json_bytes(bank), (b.OUTPUT / f"{name}-bank-v3.json").read_bytes())
+            for prompt in bank["sentences"]:
+                self.assertEqual(prompt["text"], rows[int(prompt["id"][8:])].rstrip(".?!").lower())
+        used = {int(p["id"][8:]) for bank in rebuilt for p in bank["sentences"]}
+        self.assertLessEqual(additions, used)
+        frequency = Counter(re.findall(r"[a-z]+", "\n".join(rows.values()).lower()))
+        words = {w for p in self.drill["sentences"] + read(b.OUTPUT / "practice-bank-v2.json")["sentences"]
+                 for w in p["text"].split()}
+        blocked = b.word_pattern((b.HERE / "blocklist.txt").read_text(encoding="utf-8"))
+        for pair, vocabulary in self.drill["warmupWords"].items():
+            ranked = sorted((w for w in words if pair in w and len(w) <= 9 and not blocked.search(w)),
+                            key=lambda w: (-frequency[w], w))
+            self.assertGreaterEqual(len(vocabulary), 5)
+            self.assertEqual(vocabulary, ranked[:16])
+
+    @unittest.skipUnless(SOURCE_EXPORT.is_file(), "pinned CC0 source export is not cached")
+    def test_drill_depth_and_lexical_separation(self):
+        pool = v3.sources(b.source_rows(), b.everyday_ids(b.HERE / "everyday-ids-v3.txt"))
+        for pair, keys in self.drill["pairs"].items():
+            self.assertEqual(len(keys), min(40, sum(pair in text for text in pool.values())), pair)
+        legacy = re.findall(r"text: '([a-z ]+)'", (b.CLIENT / "corpus.ts").read_text(encoding="utf-8"))
+        legacy.extend(p["text"] for kind in ("practice", "assessment")
+                      for p in read(b.OUTPUT / f"{kind}-bank-v2.json")["sentences"])
+        near = b.NearDuplicates()
+        for text in legacy:
+            near.add(text, original=True)
+        for bank in (self.drill, self.measure):
+            for prompt in bank["sentences"]:
+                self.assertTrue(near.add(prompt["text"]), prompt)
 
 
 @unittest.skipUnless(SOURCE_EXPORT.is_file(), "pinned CC0 source export is not cached")
