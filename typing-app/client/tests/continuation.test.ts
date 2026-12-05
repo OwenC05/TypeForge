@@ -36,6 +36,7 @@ function continuationHost() {
       refuse: () => resolve(failedOutcome(source, false)), throws: reject });
   });
   const context: any = {
+    realText: false, useCustom: false, readCustomText: () => null,
     finished: false, timer: 1, before: null, key: null, input: { value: 't', disabled: false, readOnly: false, focus: () => {} },
     clearInterval: () => {}, setInterval: () => 1, performance: { now: () => 30000 }, queueMicrotask,
     engine: null, resultPanel: () => '<result>', mountResultInsights: () => () => {}, mayFocusInput: () => false, esc: (text: string) => text,
@@ -212,6 +213,7 @@ function preparationHost(prompts = [{ id: 'one', text: 'the short path' }, { id:
   const nodes = new Map<string, any>();
   const node = (key: string) => { if (!nodes.has(key)) nodes.set(key, { textContent: '' }); return nodes.get(key); };
   const context: any = { engine, restartGeneration: 0, disposed: false, restarting: false,
+    textKind: () => undefined, repeated: () => false,
     performance: { now: () => 10 }, runHistory: [], history: [], keyboardTimingLine: 'Timing predictions need a physical QWERTY keyboard.', buildHistory, appendHistory, artifact, predictSentence, WeakMap,
     lineageMessage: '', practiceChoice: { kind: 'general', reason: '' }, mode: 'practice', sourceAssessmentId: undefined,
     durationMs: 30000, settings: () => ({}), stage: { dataset: {} }, prompts, frozen: null, blockIdentity: () => 'General practice',
