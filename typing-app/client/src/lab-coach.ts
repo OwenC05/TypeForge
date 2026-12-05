@@ -44,7 +44,7 @@ export function coachEvidence() {
     <div class="insight-body">
       <figure class="lab-headline">
         <p><strong>${percent(1 - fresh.l5Mae / fresh.l1Mae)}</strong> less error</p>
-        <figcaption>predicting your later pair timings, compared with using your own earlier average. Tested once on typists the model had never seen.</figcaption>
+        <figcaption>predicting a typist’s later pair timings, compared with using their own earlier average. Tested once on typists the model had never seen.</figcaption>
       </figure>
       <p class="insight-note">Suggested uses L5. It estimates how long each letter pair usually takes typists at your speed, then how far your own timings differ, leaning on the population pattern when your evidence is thin.</p>
       <dl class="lab-metrics">
