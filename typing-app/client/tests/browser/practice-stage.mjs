@@ -301,7 +301,13 @@ async function focusedCases(page, base, widths, shot, why, check) {
   check('late Suggested label leaves the passage, caret and key geometry unchanged at all three widths', 'stage', true);
   let resume;
   const pending = new Promise(resolve => { resume = resolve; });
-  await page.route('**/coach-table-*.js', async route => { await pending; await route.continue(); });
+  // Finish the download so WebKit can paint the loading state. Hold the real
+  // module's evaluation until every viewport has been captured.
+  await page.exposeFunction('waitForStageCoach', () => pending);
+  await page.route('**/coach-table-*.js', async route => {
+    const response = await route.fetch();
+    await route.fulfill({response, body: 'await window.waitForStageCoach();\n' + await response.text()});
+  });
   try {
     await page.goto(base + '/index.html?practice=recommended', {waitUntil: 'commit'});
     await page.locator('#exercise-warning').filter({hasText:'Checking your saved timings…'}).waitFor();
