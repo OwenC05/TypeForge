@@ -1,5 +1,6 @@
 import './style.css';
 import './insights.css';
+import './lab.css';
 import './practice-stage.css';
 import './drill-focus.css';
 import { renderContext, targetHint, targetPositions, type PassageTarget } from './passage-target.ts';
@@ -9,7 +10,6 @@ import './real-text.css';
 import { keysMethod, mountResultKeys, summarizeResultKeys } from './result-keys.ts';
 import { renderFindings, runFindings } from './findings.ts';
 import { drawLineChart } from './chart.ts';
-import { gapAmount } from './gap-wording.ts';
 import { mountPairProgress, mountResultPairInsights } from './pair-insights.ts';
 import { practiceHref } from './pair-insights-data.ts';
 import { mountPatternHistory, mountPatternResult } from './pattern-insights.ts';
@@ -25,7 +25,7 @@ import { TypingEngine, type SessionResult, type SentenceSummary, SUPPORTED_DURAT
 import { getResult, getSavedSource, latestSavedSource, listSavedSources, deleteResult, listResultsPage, getStorageDiagnostics,
   saveSource, subscribeStorageInvalidation, type Persistence } from './storage.ts';
 import { isFiniteSource, type SavedSource, type FinitePracticeResult } from './finite-practice-result.ts';
-import { FIT_MIN_SENTENCES, readCoach, type CoachReadout } from './coach.ts';
+import { readCoach, type CoachReadout } from './coach.ts';
 import { loadPreferences, savePreferences, withRemembered } from './preferences.ts';
 import { UnsavedResults, unsavedLine, newSaveRecord, applyOutcome, type SaveRecord } from './unsaved.ts';
 
@@ -166,9 +166,7 @@ function reconstructEdit(before: PendingEdit, value: string) {
 const esc = (text: string) => text.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
 const ended = (state: string) => state === 'completed' || state === 'aborted' || state === 'stopped';
 
-const speedWpm = (speed: number) => Math.round(12000 / Math.exp(speed));
 const gapPercent = (gap: number) => Math.round(100 * Math.expm1(gap)) || 'less than 1';
-const speedNote = 'The model learned from typing at about 32 to 150 WPM. At this speed it extrapolates. The fit check decides whether those expectations hold.';
 
 const keyboardTimingLine = 'Timing predictions need a physical QWERTY keyboard.';
 const keyboardLabLine = 'Your last run didn’t count: these timings need a physical QWERTY keyboard, which TypeForge detects as you type.';
@@ -1518,40 +1516,27 @@ async function progress() {
   };
 }
 
-async function renderCoachReadout() {
-  const target = $('#coach-readout');
-  try {
-    const { coach, latestNonQwerty } = await savedCoachContext();
-    $('#last-keyboard').hidden = !latestNonQwerty;
-    if (!coach) { target.textContent = 'Saved typings or the coach model could not be read.'; return; }
-    const { speed, outside, fit, gaps } = coach;
-    const speedText = speed === null ? 'No saved letter-pair timings yet.' :
-      `<strong>${speedWpm(speed)} WPM</strong> · ${outside ? 'outside the training range. ' + speedNote : 'inside the training range of about 32 to 150 WPM.'}`;
-    let fitText = fit.coverage === null ? 'No pair checks yet' :
-      `<strong>${Math.round(100 * fit.coverage)}%</strong> inside the model’s 80% ranges · ${fit.inside} of ${fit.checks} pair checks across ${fit.sentences} ${fit.sentences === 1 ? 'sentence' : 'sentences'}`;
-    if (fit.sentences < FIT_MIN_SENTENCES) fitText += ` · the check starts at ${FIT_MIN_SENTENCES} sentences`;
-    let gapsText = 'No saved timings yet.';
-    if (gaps.length) {
-      const amounts = gaps.map(g => `<strong>${g.pair}</strong> ${gapAmount(g.gap)}`).join(' · ');
-      gapsText = `${amounts} ${amounts.endsWith('as long') ? 'as' : 'than'} expected at your speed.`;
-    } else if (coach.hasEvidence) {
-      gapsText = 'No pair is slower than expected at your speed.';
-    }
-    target.innerHTML = `<dl class="coach-readout"><div><dt>Letter-pair speed</dt><dd>${speedText}</dd></div>
-      <div><dt>Recent fit</dt><dd>${fitText}.</dd></div><div><dt>Largest pair gaps</dt><dd>${gapsText}</dd></div></dl>`;
-  } catch { target.textContent = 'Saved typings or the coach model could not be read.'; }
-}
-
-function lab() {
-  shell(`<div class="page-heading"><div><p class="eyebrow">Under the surface</p><h1>Machine learning. Open to inspection.</h1><p class="lead">How TypeForge estimates letter-pair timings on physical QWERTY keyboards.</p></div><span class="tag">EXPERIMENTAL · LOCAL INFERENCE</span></div>
-    <section class="panel" aria-labelledby="coach-heading"><h2 id="coach-heading">Your typing</h2>
-      <p class="small">What Suggested reads from your saved assessments and General practice.</p>
+async function lab() {
+  const { coachEvidence, personalLabReadout } = await import('./lab-coach.ts');
+  shell(`<div class="page-heading lab-heading"><div><p class="eyebrow">Under the surface</p><h1>Machine learning. Open to inspection.</h1><p class="lead">How TypeForge chooses your practice, and how well its models were tested.</p></div></div>
+    <section class="insight lab-personal" aria-labelledby="coach-heading"><h2 class="insight-label" id="coach-heading">Your typing</h2>
+      <div class="insight-body"><p class="insight-note">What Suggested reads from your saved assessments and General practice.</p>
       <p id="last-keyboard" class="small" hidden>${keyboardLabLine}</p>
-      <div id="coach-readout" aria-live="polite">Reading saved timings…</div></section>
-    <div id="lab-report"></div>
-    <section class="panel evidence"><h2>A small, inspectable architecture</h2><ol class="architecture"><li>Public data → bounded acquisition, checksums and exclusion audit</li><li>Python → participant/text holdouts, chronological history and baseline comparison</li><li>Versioned JSON → linear model evaluated locally in TypeScript</li><li>Native typing → frozen predictions, later observations, local IndexedDB results</li></ol><p class="small">No inference service. No guest keystrokes uploaded. No accounts or cloud synchronization in this local release.</p></section>
+      <div id="coach-readout" aria-live="polite">Reading saved timings…</div></div></section>
+    ${coachEvidence()}
+    <details class="lab-ridge"><summary><h2>Assessment model check (Ridge)</h2></summary>
+      <p class="insight-note">Assessment results compare TypeForge's experimental Ridge model and a historical baseline with your actual timings. Ridge doesn't choose your practice.</p>
+      <div id="lab-report"></div></details>
+    <section class="insight lab-architecture" aria-labelledby="lab-architecture-title"><h2 class="insight-label" id="lab-architecture-title">Architecture</h2>
+      <div class="insight-body"><ol class="architecture"><li>Public typing data is checked and split by typist before training.</li><li>Python fits the models and compares their predictions with later timings.</li><li>The L5 table runs in your browser and picks letter pairs for Suggested practice.</li><li>Ridge makes frozen predictions before each assessment sentence. Results compare them with the timings you actually typed.</li></ol>
+      <p class="insight-note">Your typing history stays in this browser.</p></div></section>
     <div class="actions"><a class="button" href="./practice.html">Try an assessment</a><a class="button secondary" href="./index.html">Back to TypeForge</a></div>`);
-  void renderCoachReadout();
+  void savedCoachContext().then(({ coach, latestNonQwerty }) => {
+    const readout = personalLabReadout(coach);
+    $('#coach-readout').innerHTML = readout.html;
+    $('#lab-coverage').textContent = readout.coverage;
+    $('#last-keyboard').hidden = !latestNonQwerty;
+  });
   const report = generated['./generated/benchmark.json'] as Record<string, unknown> | undefined;
   const target = $('#lab-report');
   if (!artifact || !report || report.modelVersion !== artifact.modelVersion || report.reportVersion !== artifact.provenance.reportVersion) {
@@ -1566,7 +1551,7 @@ function lab() {
   const interval = (value: unknown) => Array.isArray(value) && value.length === 2 && value.every(finite) && value[0] <= value[1] ? `[${format(value[0])}, ${format(value[1])}] ms` : 'Unavailable';
   function section(title: string, description?: string) {
     const panel = document.createElement('section'); panel.className = 'panel evidence';
-    const heading = document.createElement('h2'); heading.textContent = title; panel.append(heading);
+    const heading = document.createElement('h3'); heading.textContent = title; panel.append(heading);
     if (description) { const p = document.createElement('p'); p.className = 'small'; p.textContent = description; panel.append(p); }
     target.append(panel); return panel;
   }
@@ -1651,7 +1636,7 @@ try {
   if (page === 'practice') await practice();
   else if (page === 'results') await results();
   else if (page === 'progress') await progress();
-  else if (page === 'lab') lab();
+  else if (page === 'lab') await lab();
   else await home();
 } catch (error) {
   showError(error instanceof Error ? error.message : 'Browser storage is unavailable. Try again in a browser with local storage enabled.');
