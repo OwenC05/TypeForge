@@ -3,6 +3,7 @@ import { drawLineChart } from './chart.ts';
 import { isFiniteSource, type SavedSource } from './finite-practice-result.ts';
 import { exampleWords, exerciseWords, intervalLabel, observedPairTimes, ordinaryPairHistory, pairTrend } from './pair-insights-data.ts';
 import { insightSection } from './pattern-insights.ts';
+import { gapPhrase } from './gap-wording.ts';
 import { scanHistory, type HistoryRead } from './storage.ts';
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, text?: string, className?: string) {
@@ -24,7 +25,7 @@ const date = (value: string) => new Date(value).toLocaleString(undefined, { date
 const shortDate = (value: string) => new Date(value).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
 const timings = (count: number) => `${count} clean timing${count === 1 ? '' : 's'}`;
 const resultHref = (id: string) => `./results.html?id=${encodeURIComponent(id)}`;
-const progressHref = (pair: string, after?: string) =>
+export const progressHref = (pair: string, after?: string) =>
   `./progress.html?pair=${encodeURIComponent(pair)}${after ? `&after=${encodeURIComponent(after)}` : ''}#pair-progress`;
 const meanMs = (stats: { count: number; logSum: number }) => Math.exp(stats.logSum / stats.count);
 
@@ -58,9 +59,8 @@ function showFocus(host: HTMLElement, coach: CoachReadout | null) {
   const { fit, focus } = coach;
   const words = focus && !fit.stopped ? exerciseWords(focus.pair) : [];
   if (focus && words.length) {
-    const percent = Math.round(100 * Math.expm1(focus.gap)) || 'less than 1';
     const line = el('p');
-    line.append(el('strong', focus.pair), ` is estimated to take ${percent}% longer than expected at your typing speed, from ${timings(focus.count)}. Its passages include ${words.join(', ')}. `,
+    line.append(el('strong', focus.pair), ` ${gapPhrase(focus.gap)} at your speed, from ${timings(focus.count)}. Its passages include ${words.join(', ')}. `,
       link('Start Suggested practice →', suggested));
     host.append(line);
   } else {

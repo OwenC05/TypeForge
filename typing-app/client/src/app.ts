@@ -3,6 +3,7 @@ import './insights.css';
 import { keysMethod, mountResultKeys, summarizeResultKeys } from './result-keys.ts';
 import { renderFindings, runFindings } from './findings.ts';
 import { drawLineChart } from './chart.ts';
+import { gapAmount } from './gap-wording.ts';
 import { mountPairProgress, mountResultPairInsights } from './pair-insights.ts';
 import { practiceHref } from './pair-insights-data.ts';
 import { mountPatternHistory, mountPatternResult } from './pattern-insights.ts';
@@ -1447,9 +1448,11 @@ async function renderCoachReadout() {
       `<strong>${Math.round(100 * fit.coverage)}%</strong> inside the model’s 80% ranges · ${fit.inside} of ${fit.checks} pair checks across ${fit.sentences} ${fit.sentences === 1 ? 'sentence' : 'sentences'}`;
     if (fit.sentences < FIT_MIN_SENTENCES) fitText += ` · the check starts at ${FIT_MIN_SENTENCES} sentences`;
     let gapsText = 'No saved timings yet.';
-    if (coach.hasEvidence) {
-      gapsText = gaps.length ? gaps.map(g => `<strong>${g.pair}</strong> ${gapPercent(g.gap)}% slower`).join(' · ') + ' than expected at your speed.' :
-        'No pair is slower than expected at your speed.';
+    if (gaps.length) {
+      const amounts = gaps.map(g => `<strong>${g.pair}</strong> ${gapAmount(g.gap)}`).join(' · ');
+      gapsText = `${amounts} ${amounts.endsWith('as long') ? 'as' : 'than'} expected at your speed.`;
+    } else if (coach.hasEvidence) {
+      gapsText = 'No pair is slower than expected at your speed.';
     }
     target.innerHTML = `<dl class="coach-readout"><div><dt>Letter-pair speed</dt><dd>${speedText}</dd></div>
       <div><dt>Recent fit</dt><dd>${fitText}.</dd></div><div><dt>Largest pair gaps</dt><dd>${gapsText}</dd></div></dl>`;
