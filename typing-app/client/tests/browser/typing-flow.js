@@ -381,8 +381,8 @@ async (page, base = 'http://127.0.0.1:5324', screenshot = async () => {}) => {
     await p.keyboard.press('Enter');
     const observed = await p.locator('#key-observation').innerText();
     const count = [...first].filter(ch => ch === expected).length + 1;
-    check('repaired first entry is one miss on the expected letter',
-      new RegExp(`${expected.toUpperCase()}\\s+missed 1 of ${count} first tr`).test(observed), observed);
+    check('a single repaired miss stays in the key inspector',
+      !/missed 1 of \d+ first tr/.test(observed) && (await p.locator('.letter-reading').innerText()).includes(`1 of ${count} first tr`), observed);
     await p.keyboard.press('Tab');
     const chosen = p.locator('.letter-cap input:checked');
     check('Tab enters the keyboard on the observed letter', await chosen.evaluate(focused) && await chosen.inputValue() === expected);

@@ -16,10 +16,10 @@ const href = (intent: PracticeIntent) => intent.kind === 'word' ? `./index.html?
 
 test('one run lists the observed reversal, the most-missed key and the repaired word, in that order', () => {
   const [recent] = patternRuns();
-  const findings = runFindings(keys({ e: [20, 2], b: [6, 0] }), summarizePatterns([recent!]), href);
+  const findings = runFindings(keys({ e: [20, 3], b: [6, 0] }), summarizePatterns([recent!]), href);
   assert.deepEqual(findings, [
     { subject: 'be', detail: 'typed “eb” instead, in “because”' },
-    { subject: 'E', detail: 'missed 2 of 20 first tries (10%)' },
+    { subject: 'E', detail: 'missed 3 of 20 first tries (15%)' },
     { subject: '1 word', count: true, detail: 'repaired after a slip: “because”' },
   ]);
 });
@@ -43,16 +43,31 @@ test('an unfinished repair is not reported as repaired, and a repaired word stil
   assert.deepEqual(runFindings(keys({}), summarizePatterns([words])), [{ subject: '1 word', count: true, detail: 'left with a mistake: “dog”' }]);
 });
 
-test('a key with few observations is marked and ranks after words left wrong, and a clean or untracked run has no findings', () => {
+test('a key with few observations stays in the inspector, and a clean or untracked run has no findings', () => {
   const wrong = run('w', [passage('cat dog', [word(0, { firstPass: 'missed', outcome: 'incorrect', pairAttempts: [0], pairMisses: [0] }), word(1)])]);
   assert.deepEqual(runFindings(keys({ c: [2, 1] }), summarizePatterns([wrong])), [
     { subject: '1 word', count: true, detail: 'left with a mistake: “cat”' },
-    { subject: 'C', detail: 'missed 1 of 2 first tries (50%) · few tries' },
   ]);
   const clean = run('c', [passage('cat', [word(0, { pairAttempts: [0, 1], cleanMs: 200 })])]);
   assert.deepEqual(runFindings(keys({ c: [1, 0], a: [1, 0], t: [1, 0] }), summarizePatterns([clean])), []);
   assert.deepEqual(runFindings(keys({ c: [4, 2] }, false), null), []);
-  assert.deepEqual(runFindings(keys({ c: [4, 2] }), null).map(f => f.subject), ['C']);
+  assert.deepEqual(runFindings(keys({ c: [4, 2] }), null), []);
+});
+
+test('a key finding needs both three misses and ten first tries, even when a sparse key ranks higher', () => {
+  assert.deepEqual(runFindings(keys({ n: [9, 3], e: [10, 2] }), null), []);
+  assert.deepEqual(runFindings(keys({ n: [9, 9], e: [10, 3], s: [13, 4] }), null),
+    [{ subject: 'S', detail: 'missed 4 of 13 first tries (31%)' }]);
+  assert.deepEqual(runFindings(keys({ n: [9, 9], e: [10, 3] }), null),
+    [{ subject: 'E', detail: 'missed 3 of 10 first tries (30%)' }]);
+});
+
+test('a practised word or pair is omitted from findings without suppressing other observations', () => {
+  const patterns = summarizePatterns(patternRuns());
+  const words = runFindings(keys({}), patterns, href, 3, { kind: 'word', word: 'because' });
+  assert.deepEqual(words, [{ subject: 'be', detail: 'typed “eb” instead' }]);
+  const pairs = runFindings(keys({}), patterns, href, 3, { kind: 'pair', pair: 'be' });
+  assert.deepEqual(pairs.map(f => f.subject), ['because']);
 });
 
 test('long word lists are shortened with a remainder count', () => {
