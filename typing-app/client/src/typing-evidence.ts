@@ -79,9 +79,12 @@ export class SentenceEvidenceCapture {
   private confusions = new Map<string, number>();
   private uncertainFrom = Infinity;
 
-  constructor(prompt: string) {
+  private realText: boolean;
+
+  constructor(prompt: string, realText = false) {
     this.prompt = prompt;
-    this.words = Array.from(prompt.matchAll(/[a-z]+/g), (match, index) => {
+    this.realText = realText;
+    this.words = Array.from(prompt.matchAll(realText ? /\S+/g : /[a-z]+/g), (match, index) => {
       const word = { index, start: match.index, text: match[0] };
       for (let p = word.start; p < word.start + word.text.length; p++) this.at[p] = word;
       return word;
@@ -109,7 +112,7 @@ export class SentenceEvidenceCapture {
   edit(edit: Edit, response: string, now: number) {
     const { start, end, text } = edit;
     if (edit.tracked === false || edit.composing || edit.repeat || (edit.inputData != null && edit.inputData !== text) ||
-      (text !== '' && !/^[a-z ]$/.test(text))) {
+      (text !== '' && !(this.realText ? /^[\x20-\x7e]$/ : /^[a-z ]$/).test(text))) {
       this.uncertain(start);
       return;
     }

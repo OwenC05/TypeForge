@@ -4,6 +4,7 @@ import {
   type DurationMs,
   MAX_ATTEMPTS,
   MAX_PROMPT_LENGTH,
+  REAL_PASSAGE_LIMIT,
   MAX_RESPONSE_LENGTH,
   MAX_SENTENCES,
   MAX_RESULT_BYTES,
@@ -11,12 +12,14 @@ import {
 } from './engine.ts';
 import { validateFinitePracticeResult, type SavedSource } from './finite-practice-result.ts';
 import { isWordDrill } from './word-drill.ts';
+import { CHECK_LIMIT_MS, isExperimentCheck } from './experiment-tag.ts';
 
 const DATABASE = 'typeforge';
 export const STORE = 'results';
 export const CURRENT_STORE = 'currentResults';
 export const MEMBERSHIP_STORE = 'coachMembership';
 export const METADATA_STORE = 'coachMetadata';
+export const EXPERIMENT_STORE = 'experiments';
 export const ORDER_INDEX = 'completedAt-id';
 const MAX_CHARACTERS = MAX_SENTENCES * MAX_PROMPT_LENGTH;
 const RUN_FLAGS = ['interrupted', 'invalid-input'];
@@ -92,7 +95,7 @@ function pairOffsets(value: unknown, field: string, length: number, allowed?: Se
 }
 
 function validateTypingEvidence(value: unknown, path: string, prompt: string, response: string,
-  keys: Record<string, unknown>, durationMs: number) {
+  keys: Record<string, unknown>, durationMs: number, realText: boolean) {
   const evidence = record(value, path, ['version', 'confusions', 'words']);
   check(evidence.version === 1, path);
   const confusions = new Set<string>();
@@ -101,7 +104,8 @@ function validateTypingEvidence(value: unknown, path: string, prompt: string, re
     const entry = record(item, path, ['expected', 'actual', 'count']);
     const expected = string(entry.expected, path, 1), actual = string(entry.actual, path, 1);
     const amount = count(entry.count, path, prompt.length);
-    check(amount > 0 && /^[a-z ]$/.test(expected) && /^[a-z ]$/.test(actual) &&
+    const glyph = realText ? /^[\x20-\x7e]$/ : /^[a-z ]$/;
+    check(amount > 0 && glyph.test(expected) && glyph.test(actual) &&
       expected !== actual && !confusions.has(expected + actual), path);
     confusions.add(expected + actual);
     const total = (errors.get(expected) ?? 0) + amount;
@@ -109,7 +113,7 @@ function validateTypingEvidence(value: unknown, path: string, prompt: string, re
     check(observed && total <= observed.firstErrors && total <= prompt.split(expected).length - 1, path);
     errors.set(expected, total);
   }
-  const words = Array.from(prompt.matchAll(/[a-z]+/g));
+  const words = Array.from(prompt.matchAll(realText ? /\S+/g : /[a-z]+/g));
   const indices = new Set<number>();
   let removed = 0, recoveryMs = 0;
   for (const item of evidenceArray(evidence.words, path, words.length)) {
@@ -154,7 +158,7 @@ export function validateResultShape(value: unknown): asserts value is SessionRes
   const result = record(value, 'record', [
     'id', 'owner', 'schemaVersion', 'metricVersion', 'completedAt', 'mode',
     'settings', 'qualityFlags', 'eligibleForProgress', 'metrics', 'sentences', 'chartSamples',
-    ...['practiceFocus', 'manualDrill', 'wordDrill', 'sourceAssessmentId'].filter(key => Object.hasOwn(root, key)),
+    ...['practiceFocus', 'manualDrill', 'wordDrill', 'sourceAssessmentId', 'experiment'].filter(key => Object.hasOwn(root, key)),
   ]);
   resultId(result.id);
   if (Object.hasOwn(result, 'sourceAssessmentId')) {
@@ -192,9 +196,25 @@ export function validateResultShape(value: unknown): asserts value is SessionRes
   check(result.eligibleForProgress === ((result.qualityFlags as unknown[]).length === 0), 'eligibleForProgress');
 
   const rawSettings = record(result.settings, 'settings');
+  const checkRun = isExperimentCheck(result);
+  if (Object.hasOwn(result, 'experiment')) {
+    const tag = record(result.experiment, 'experiment', checkRun ? ['roundId', 'role'] : ['roundId', 'role', 'day']);
+    resultId(tag.roundId);
+    check(!rawSettings.text && rawSettings.inputMode === 'flow-v1', 'experiment settings');
+    if (checkRun) {
+      check(result.mode === 'assessment' && !result.sourceAssessmentId && !result.manualDrill && !result.practiceFocus && !result.wordDrill, 'experiment check');
+    } else {
+      check(tag.role === 'practice' && result.manualDrill && rawSettings.durationMs === 30_000 &&
+        count(tag.day, 'experiment day', 8) >= 1, 'experiment practice');
+    }
+  }
   const hasInputMode = Object.hasOwn(rawSettings, 'inputMode');
-  const settings = record(rawSettings, 'settings', ['durationMs', 'language', 'qwerty', 'corpusVersion', ...(hasInputMode ? ['inputMode'] : [])]);
-  check((hasInputMode ? settings.inputMode === 'flow-v1' && SUPPORTED_DURATIONS.includes(settings.durationMs as DurationMs)
+  const realText = Object.hasOwn(rawSettings, 'text');
+  const settings = record(rawSettings, 'settings', ['durationMs', 'language', 'qwerty', 'corpusVersion', ...(hasInputMode ? ['inputMode'] : []), ...(realText ? ['text'] : [])]);
+  if (realText) check(hasInputMode && (settings.text === 'real' || settings.text === 'custom') &&
+    !result.manualDrill && !result.wordDrill && !result.practiceFocus, 'settings.text');
+  check((hasInputMode ? settings.inputMode === 'flow-v1' && (SUPPORTED_DURATIONS.includes(settings.durationMs as DurationMs) ||
+      checkRun && settings.durationMs === CHECK_LIMIT_MS)
     : settings.durationMs === DURATION_MS) && settings.language === 'en', 'settings');
   const durationMs = settings.durationMs as DurationMs;
   check(typeof settings.qwerty === 'boolean', 'settings.qwerty');
@@ -203,15 +223,16 @@ export function validateResultShape(value: unknown): asserts value is SessionRes
   const metrics = record(result.metrics, 'metrics', [
     'elapsedMs', 'correctCharacters', 'attemptedCharacters', 'correctAttempts', 'accuracy', 'deletedCharacters', 'wpm',
   ]);
-  check(metrics.elapsedMs === durationMs, 'metrics.elapsedMs');
+  const elapsedMs = checkRun ? number(metrics.elapsedMs, 'metrics.elapsedMs', durationMs) : durationMs;
+  check(metrics.elapsedMs === elapsedMs, 'metrics.elapsedMs');
   count(metrics.correctCharacters, 'metrics.correctCharacters', MAX_CHARACTERS);
   const attempted = count(metrics.attemptedCharacters, 'metrics.attemptedCharacters');
   const correct = count(metrics.correctAttempts, 'metrics.correctAttempts', attempted);
   accuracy(metrics.accuracy, 'metrics.accuracy');
   check(metrics.accuracy === null || (attempted > 0 && metrics.accuracy === correct / attempted * 100), 'metrics.accuracy');
   count(metrics.deletedCharacters, 'metrics.deletedCharacters');
-  number(metrics.wpm, 'metrics.wpm', MAX_CHARACTERS * 12000 / durationMs);
-  check(metrics.wpm === (metrics.correctCharacters as number) * 12000 / durationMs, 'metrics.wpm');
+  number(metrics.wpm, 'metrics.wpm', elapsedMs ? MAX_CHARACTERS * 12000 / elapsedMs : 0);
+  check(metrics.wpm === (elapsedMs ? (metrics.correctCharacters as number) * 12000 / elapsedMs : 0), 'metrics.wpm');
 
   check(Array.isArray(result.sentences) && result.sentences.length <= MAX_SENTENCES, 'sentences');
   let evidenceRemoved = 0, evidenceRecoveryMs = 0;
@@ -225,7 +246,8 @@ export function validateResultShape(value: unknown): asserts value is SessionRes
       ...(Object.hasOwn(rawSentence, 'typingEvidence') ? ['typingEvidence'] : []),
     ]);
     string(sentence.promptId, `${path}.promptId`, 128);
-    check(/^[a-z ]+$/.test(string(sentence.promptText, `${path}.promptText`, MAX_PROMPT_LENGTH)), `${path}.promptText`);
+    const alphabet = realText ? /^[!-~]+(?: [!-~]+)*$/ : /^[a-z ]+$/;
+    check(alphabet.test(string(sentence.promptText, `${path}.promptText`, realText ? REAL_PASSAGE_LIMIT : MAX_PROMPT_LENGTH)), `${path}.promptText`);
     if (drillPassages && wordDrill) {
       const text = sentence.promptText as string;
       drillPassages.add(text);
@@ -239,9 +261,9 @@ export function validateResultShape(value: unknown): asserts value is SessionRes
       && sentence.response === sentence.promptText && (sentence.qualityFlags as unknown[]).length === 0), `${path}.eligible`);
 
     const keys = record(sentence.keys, `${path}.keys`);
-    check(Object.keys(keys).length <= 27, `${path}.keys`);
+    check(Object.keys(keys).length <= (realText ? 95 : 27), `${path}.keys`);
     for (const [key, value] of Object.entries(keys)) {
-      check(/^[a-z ]$/.test(key), `${path}.keys`);
+      check((realText ? /^[\x20-\x7e]$/ : /^[a-z ]$/).test(key), `${path}.keys`);
       const stats = record(value, `${path}.keys.${key}`, ['attempts', 'correct', 'firstAttempts', 'firstErrors']);
       const attempts = count(stats.attempts, `${path}.keys.${key}.attempts`);
       count(stats.correct, `${path}.keys.${key}.correct`, attempts);
@@ -250,7 +272,7 @@ export function validateResultShape(value: unknown): asserts value is SessionRes
     }
     if (Object.hasOwn(sentence, 'typingEvidence')) {
       const totals = validateTypingEvidence(sentence.typingEvidence, `${path}.typingEvidence`,
-        sentence.promptText as string, sentence.response as string, keys, durationMs);
+        sentence.promptText as string, sentence.response as string, keys, durationMs, realText);
       evidenceRemoved += totals.removed;
       evidenceRecoveryMs += totals.recoveryMs;
       check(evidenceRemoved <= (metrics.deletedCharacters as number) && evidenceRecoveryMs <= durationMs + 1e-6, `${path}.typingEvidence totals`);
@@ -270,7 +292,7 @@ export function validateResultShape(value: unknown): asserts value is SessionRes
       const raw = record(sentence.prediction, `${path}.prediction`);
       const hasCandidate = Object.hasOwn(raw, 'candidate');
       const prediction = record(raw, `${path}.prediction`, ['featureVersion', 'baseline', 'pairs', ...(hasCandidate ? ['candidate'] : [])]);
-      check(sentence.eligible && settings.qwerty && prediction.featureVersion === 1, `${path}.prediction eligibility`);
+      check(!realText && sentence.eligible && settings.qwerty && prediction.featureVersion === 1, `${path}.prediction eligibility`);
       const baseline = record(prediction.baseline, 'prediction.baseline', ['kind', 'version']);
       check(['population', 'user', 'smoothed-pair'].includes(baseline.kind as string), 'prediction.baseline.kind');
       string(baseline.version, 'prediction.baseline.version', 80);
@@ -295,19 +317,19 @@ export function validateResultShape(value: unknown): asserts value is SessionRes
     }
   }
 
-  check(Array.isArray(result.chartSamples) && result.chartSamples.length > 0
-    && result.chartSamples.length <= durationMs / 1000, 'chartSamples');
+  check(Array.isArray(result.chartSamples) && (elapsedMs === 0 ? result.chartSamples.length === 0 : result.chartSamples.length > 0)
+    && result.chartSamples.length <= Math.ceil(durationMs / 1000), 'chartSamples');
   let previousTime = 0;
   for (const [index, value] of result.chartSamples.entries()) {
     const path = `chartSamples[${index}]`;
     const sample = record(value, path, ['elapsedMs', 'wpm', 'accuracy']);
-    const elapsed = number(sample.elapsedMs, `${path}.elapsedMs`, durationMs, 1000);
+    const elapsed = number(sample.elapsedMs, `${path}.elapsedMs`, elapsedMs, checkRun ? Number.MIN_VALUE : 1000);
     check(elapsed > previousTime, `${path}.elapsedMs`);
     previousTime = elapsed;
     number(sample.wpm, `${path}.wpm`, MAX_CHARACTERS / 5 / (elapsed / 60000));
     accuracy(sample.accuracy, `${path}.accuracy`);
   }
-  check(previousTime === durationMs, 'chartSamples final time');
+  check(previousTime === elapsedMs, 'chartSamples final time');
 }
 
 /** Reject unsupported or corrupt records before they reach a view or profile. */
@@ -324,7 +346,7 @@ export function openDatabase(signal?: AbortSignal): Promise<IDBDatabase> {
       reject(new Error('Local storage is unavailable in this browser.'));
       return;
     }
-    const request = indexedDB.open(DATABASE, 3);
+    const request = indexedDB.open(DATABASE, 4);
     let blocked = false;
     const cleanup = () => signal?.removeEventListener('abort', abort);
     const abort = () => { blocked = true; cleanup(); reject(signal?.reason); };
@@ -336,10 +358,14 @@ export function openDatabase(signal?: AbortSignal): Promise<IDBDatabase> {
           ? request.transaction!.objectStore(STORE)
           : request.result.createObjectStore(STORE, { keyPath: 'id' });
         if (!store.indexNames.contains(ORDER_INDEX)) store.createIndex(ORDER_INDEX, ['completedAt', 'id']);
-        const current = request.result.createObjectStore(CURRENT_STORE, { keyPath: 'id' });
-        current.createIndex(ORDER_INDEX, ['completedAt', 'id']);
-        request.result.createObjectStore(MEMBERSHIP_STORE, { keyPath: 'resultId' });
-        request.result.createObjectStore(METADATA_STORE);
+        const db = request.result;
+        if (!db.objectStoreNames.contains(CURRENT_STORE)) {
+          const current = db.createObjectStore(CURRENT_STORE, { keyPath: 'id' });
+          current.createIndex(ORDER_INDEX, ['completedAt', 'id']);
+        }
+        if (!db.objectStoreNames.contains(MEMBERSHIP_STORE)) db.createObjectStore(MEMBERSHIP_STORE, { keyPath: 'resultId' });
+        if (!db.objectStoreNames.contains(METADATA_STORE)) db.createObjectStore(METADATA_STORE);
+        db.createObjectStore(EXPERIMENT_STORE, { keyPath: 'id' }).createIndex('open', 'open', { unique: true });
       } catch (error) {
         blocked = true; cleanup();
         try { request.transaction?.abort(); } catch { /* Already aborted/inactive. */ }
@@ -388,9 +414,13 @@ export function subscribeStorageInvalidation(listener: () => void) {
   };
 }
 function storageChanged(event: StorageEvent) { if (event.key === changes) notify(); }
-function committed() {
+export function committed() {
   try { globalThis.localStorage?.setItem(changes, crypto.randomUUID()); } catch { /* Another tab also checks on focus. */ }
-  try { channel?.postMessage(null); } catch { /* Storage events still work. */ }
+  // A tab that saves without listening itself must still tell the others; storage events alone are not always delivered.
+  try {
+    if (channel) channel.postMessage(null);
+    else { const once = new BroadcastChannel(changes); once.postMessage(null); once.close(); }
+  } catch { /* Storage events still work. */ }
   notify();
 }
 
@@ -401,9 +431,29 @@ function validateSource(value: unknown): SavedSource {
 }
 
 // Only used on a same-ID retry. Object key order has no meaning in saved JSON.
-function sortedJson(value: unknown): string {
+export function sortedJson(value: unknown): string {
   return JSON.stringify(value, (_, item) => item && typeof item === 'object' && !Array.isArray(item)
     ? Object.fromEntries(Object.keys(item).sort().map(key => [key, item[key]])) : item);
+}
+
+/** The lightweight lookup used at Suggested issuance, including before the coin is revealed. */
+export async function suggestedExclusions(now = new Date().toISOString()): Promise<string[]> {
+  const db = await openDatabase();
+  try {
+    return await new Promise<string[]>((resolve, reject) => {
+      const req = db.transaction(EXPERIMENT_STORE).objectStore(EXPERIMENT_STORE).index('open').get('current');
+      req.onsuccess = () => {
+        const row = req.result;
+        if (!row) { resolve([]); return; }
+        if (typeof row.enteredAt !== 'string' || !Array.isArray(row.pairs) || row.pairs.length !== 2 ||
+            !row.pairs.every((p: { pair?: string } | null) => typeof p?.pair === 'string' && /^[a-z]{2}$/.test(p.pair))) {
+          reject(new Error('The open experiment has unreadable pair assignments.')); return;
+        }
+        resolve(row.enteredAt <= now ? row.pairs.map((p: { pair: string }) => p.pair) : []);
+      };
+      req.onerror = () => reject(req.error);
+    });
+  } finally { db.close(); }
 }
 
 export async function saveSource(source: SessionResult): Promise<Persistence> {
@@ -492,8 +542,11 @@ export async function listResults(): Promise<SessionResult[]> {
   return (await listSavedSources()).filter((source): source is SessionResult => !('schemaId' in source));
 }
 
-export async function latestSavedSource(): Promise<SavedSource | undefined> {
-  const [latest] = await readSourcePage(null, 1, validateSource);
+export async function latestSavedSource(accept?: (source: SavedSource) => boolean): Promise<SavedSource | undefined> {
+  const [latest] = await readSourcePage(null, 1, value => {
+    const source = validateSource(value);
+    return !accept || accept(source) ? source : undefined;
+  });
   return latest;
 }
 

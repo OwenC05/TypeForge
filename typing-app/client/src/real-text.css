@@ -1,0 +1,64 @@
+#real-text[aria-pressed="true"] {
+  background: var(--ink);
+  color: var(--paper);
+  border-color: var(--ink);
+  box-shadow: none;
+}
+#real-text:disabled { color: var(--muted); border-style: dashed; box-shadow: none; }
+#real-text-why { border-top: 1px solid var(--rule); margin-top: 12px; padding-top: 12px; }
+.real-text-actions, .custom-buttons { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
+.stage[data-text] #exercise-intro, .stage[data-text] #prediction-state { display: none; }
+.stage[data-text] .block-label { overflow-wrap: anywhere; text-wrap: balance; }
+.custom-text-dialog {
+  width: min(36rem, calc(100% - 32px));
+  max-height: calc(100dvh - 32px);
+  padding: 24px;
+  background: var(--paper);
+  color: var(--ink);
+  border: 1px solid var(--edge);
+  border-radius: 6px;
+}
+.custom-text-dialog::backdrop { background: var(--ink); opacity: .36; }
+.custom-text-dialog form { display: grid; gap: 16px; }
+.custom-text-dialog h2 { font-size: 24px; margin: 0; }
+.custom-text-dialog p { margin: 0; }
+.custom-text-dialog label { font-weight: 600; }
+.custom-text-dialog textarea {
+  width: 100%; min-height: 96px; resize: vertical; padding: 12px;
+  font: 16px/1.5 var(--mono);
+  background: var(--paper); border: 1px solid var(--edge); border-radius: 6px;
+}
+.custom-summary { color: var(--muted); font-size: 14px; }
+.custom-count { color: var(--ink); font-variant-numeric: tabular-nums; }
+.custom-changes:not(:empty) { margin-top: 4px; }
+#remove-custom { margin-left: auto; }
+.custom-buttons .key-primary:disabled {
+  color: var(--muted); background: var(--paper-raised); border: 1px dashed var(--edge); box-shadow: none;
+}
+@media (max-width: 760px) {
+  .rail:has(#real-text) .key, .rail:has(#real-text) ui-segmented-control-item,
+  .custom-buttons button, .real-text-actions button { min-height: 44px; min-width: 44px; }
+  .custom-text-dialog { padding: 16px; }
+}
+@media (max-width: 520px) {
+  .rail:has(#practice-kind) { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
+  .rail:has(#practice-kind) .rail-group { display: contents; }
+  .rail:has(#practice-kind) .rail-group:first-child { display: inline-flex; grid-area: 1 / 1 / 2 / -1; justify-self: start; }
+  .rail:has(#practice-kind) #practice-kind { grid-area: 2 / 1 / 3 / -1; justify-self: start; }
+  /* One slot at the top right: the real-text key with General, the pair picker with Pair.
+     Drills cannot use real text, so phones hide the disabled key rather than crowd the practice kinds. */
+  .rail:has(#practice-kind) :is(#real-text, #manual-pair) { grid-area: 1 / 2; justify-self: end; }
+  .rail:has(#practice-kind) #real-text:disabled { display: none; }
+  #practice-kind:has([value="word"]) ui-segmented-control-item { padding-inline: 6px; }
+}
+@media (max-width: 360px) {
+  .rail:has(#real-text) { gap: 8px 4px; }
+  .rail:has(#real-text) .key, .rail:has(#real-text) ui-segmented-control-item { padding-inline: 6px; }
+  #practice-kind:has([value="word"]) { gap: 2px; }
+  #practice-kind:has([value="word"]) ui-segmented-control-item { padding-inline: 3px; }
+  .custom-buttons { gap: 8px; }
+  #remove-custom { margin-left: 0; }
+}
+@media (forced-colors: active) {
+  #real-text[aria-pressed="true"] { border-style: double; border-width: 3px; }
+}

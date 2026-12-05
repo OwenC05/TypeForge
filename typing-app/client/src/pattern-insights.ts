@@ -163,7 +163,7 @@ function wordsBlock(body: HTMLElement, summary: PatternSummary, scope: Scope, op
   if (scope === 'history') problems.sort((a, b) => recurrence(b) - recurrence(a) || b.occurrences - a.occurrences || a.word.localeCompare(b.word));
   const clean = summary.words.length - problems.length;
   if (problems.length) {
-    const shown = scope === 'history' ? problems.slice(0, 8) : problems;
+    const shown = scope === 'history' ? problems.slice(0, 5) : problems;
     body.append(wordTable(shown, scope, options));
     if (shown.length < problems.length) body.append(node('p', `${problems.length - shown.length} more ${problems.length - shown.length === 1 ? 'word' : 'words'} with a single slip are in the full list.`, 'insight-note'));
   }
@@ -182,7 +182,7 @@ function pairsBlock(body: HTMLElement, summary: PatternSummary, scope: Scope, op
   const problems = summary.pairs.filter(p => p.misses > 0);
   if (scope === 'history') problems.sort((a, b) => Number(Boolean(pairPracticeIntent(b))) - Number(Boolean(pairPracticeIntent(a)))
     || b.missSessions.size - a.missSessions.size || b.misses - a.misses || b.swaps - a.swaps || a.pair.localeCompare(b.pair));
-  const shown = scope === 'history' ? problems.slice(0, 8) : problems;
+  const shown = scope === 'history' ? problems.slice(0, 5) : problems;
   if (shown.length) body.append(pairTable(shown, scope, options));
   const clean = summary.pairs.length - problems.length;
   const rest = shown.length < problems.length ? `${problems.length - shown.length} more with a miss are in the full list.` : '';

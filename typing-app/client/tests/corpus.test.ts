@@ -1,6 +1,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { manualPairs, selectAssessmentPrompts, selectPairPrompts } from '../src/corpus-v2.ts';
+import { manualPairs, measurementCoverage, measurementPassages, pairPassages, selectAssessmentPrompts, selectPairPrompts } from '../src/corpus-v2.ts';
+import { measurementBankVersion, measurementForms } from '../src/pair-corpus.ts';
+import measurements from '../src/generated/measurement-bank-v4.json' with { type: 'json' };
+import realText from '../src/generated/real-text-v1.json' with { type: 'json' };
+import coach from '../src/generated/coach-model.json' with { type: 'json' };
+import drills from '../src/generated/pair-bank-v3.json' with { type: 'json' };
 import assessmentV2 from '../src/generated/assessment-bank-v2.json' with { type: 'json' };
 import practiceV2 from '../src/generated/practice-bank-v2.json' with { type: 'json' };
 import { resolveRetest } from '../src/profile.ts';
@@ -92,22 +97,86 @@ test('retests keep a v1 or v2 origin, exclude its partial passage and use fresh 
   assert.deepEqual(selectAssessmentPrompts(allIds.slice(1)), [assessmentV2.sentences[0]]);
 });
 
-test('all 100 picker choices shuffle exactly the v2 passages at twice their assessment density', () => {
+const suggested = coach.frequency.flatMap((frequency, index) => frequency > 0
+  ? [String.fromCharCode(97 + Math.floor(index / 26), 97 + index % 26)] : []);
+const targets = new Set([...suggested, ...manualPairs]);
+
+test('each supported pair opens with one varied warm-up then shuffled whole sentences without replacement each cycle', () => {
   assert.equal(new Set(manualPairs).size, 100);
   assert.deepEqual(manualPairs, manualPairs.toSorted());
-  const pairOnly: Readonly<Record<string, string>> = practiceV2.pairOnly;
-  const characters = assessmentV2.sentences.reduce((sum, p) => sum + p.text.length, 0);
-  for (const pair of manualPairs) {
-    const pattern = new RegExp(`(?=${pair})`, 'g'); // count overlapping within-word pairs
-    const hits = (text: string) => [...text.matchAll(pattern)].length;
-    const assessed = assessmentV2.sentences.reduce((sum, p) => sum + hits(p.text), 0);
-    const expected = practiceV2.sentences.filter(p => (!pairOnly[p.id] || pairOnly[p.id] === pair)
-      && hits(p.text) > 0 && hits(p.text) * characters >= 2 * assessed * p.text.length);
-    const selected = selectPairPrompts(pair, () => 0);
-    assert.ok(expected.length >= 16, pair);
-    assert.equal(selected.length, expected.length);
-    assert.deepEqual(new Set(selected.map(p => p.id)), new Set(expected.map(p => p.id)));
-    assert.notDeepEqual(selected, expected);
+  assert.deepEqual(new Set(Object.keys(drills.pairs)), targets);
+  for (const pair of targets) {
+    const expected = pairPassages(pair);
+    const plan = selectPairPrompts(pair, () => 0);
+    assert.deepEqual(plan, selectPairPrompts(pair, () => 0), pair);
+    const other = selectPairPrompts(pair, () => 0.999);
+    assert.notEqual(plan[0]!.text, other[0]!.text, pair);
+    for (const block of [plan, other]) {
+      const first = block[0]!;
+      assert.equal(first.id, `warmup-v3-${pair}-${first.text.replaceAll(' ', '-')}`);
+      const words = first.text.split(' ');
+      assert.ok(first.text.length <= 49 && words.length >= 5 && words.length <= 7);
+      assert.equal(new Set(words).size, words.length);
+      assert.ok(words.every(w => /^[a-z]+$/.test(w) && w.includes(pair)));
+      assert.deepEqual(new Set(block.slice(1, 1 + expected.length).map(p => p.id)), new Set(expected.map(p => p.id)));
+      assert.ok(block.slice(1).every(p => /^tatoeba-\d+$/.test(p.id) && p.text.includes(pair) && p.text.length <= 49));
+    }
+    assert.notDeepEqual(plan.slice(1), other.slice(1));
   }
-  assert.deepEqual(selectPairPrompts('zz'), []);
+  for (const pair of ['zz', 'TH', '', '__proto__', 'constructor']) assert.deepEqual(selectPairPrompts(pair), []);
+});
+
+test('measurement texts are unique across targets, stable, and fresh relative to all practice and assessment banks', () => {
+  assert.equal(measurementBankVersion, '4');
+  const measured = 'th he in ou re er an to at on ng ar or ha ed yo st es te is ve en ea nd ne'.split(' ');
+  assert.deepEqual(Object.keys(measurements.pairs), measured);
+  const ordinary = [...practicePrompts, ...assessmentPrompts, ...practiceV2.sentences, ...assessmentV2.sentences];
+  const usedIds = new Set(ordinary.map(p => p.id)), usedTexts = new Set(ordinary.map(p => p.text));
+  for (const p of drills.sentences) {
+    assert.ok(!usedIds.has(p.id) && !usedTexts.has(p.text));
+    usedIds.add(p.id); usedTexts.add(p.text);
+  }
+  for (const p of [...realText.practice, ...realText.assessment]) {
+    usedIds.add(p.id);
+    usedTexts.add(p.text.toLowerCase().replace(/[^a-z0-9 ]/g, '').trim().replace(/ +/g, ' '));
+  }
+  for (const pair of measured) {
+    const forms = measurementForms(pair)!;
+    const stored = measurements.pairs[pair as keyof typeof measurements.pairs].forms;
+    assert.deepEqual(forms, [stored.A, stored.B]);
+    const bank = measurementPassages(pair);
+    assert.deepEqual(bank, forms.flat());
+    const counts = forms.map(form => form.reduce((sum, p) => sum + p.text.split(' ').reduce(
+      (n, word) => n + [...word.matchAll(new RegExp(`(?=${pair})`, 'g'))].length, 0), 0));
+    assert.ok(counts.every(n => n >= 30), pair);
+    for (const p of bank) {
+      assert.ok(!usedIds.has(p.id) && !usedTexts.has(p.text), p.id);
+      usedIds.add(p.id); usedTexts.add(p.text);
+      assert.ok(p.text.includes(pair) && p.text.length <= 49);
+    }
+    assert.deepEqual(measurementCoverage(pair), { available: true, occurrences: counts[0]! + counts[1]!, forms: counts });
+    forms[0].reverse();
+    forms[1][0]!.text = 'altered';
+    bank[0]!.text = 'altered';
+    measurementCoverage(pair).forms[0] = 0;
+    assert.deepEqual(measurementForms(pair), [stored.A, stored.B]);
+    assert.deepEqual(measurementPassages(pair), [...stored.A, ...stored.B]);
+    assert.notEqual(stored.B[0]!.text, 'altered');
+    assert.notEqual(measurementPassages(pair)[0]!.text, 'altered');
+    assert.deepEqual(measurementCoverage(pair).forms, counts);
+  }
+  for (const invalid of [...suggested.filter(p => !measured.includes(p)), 'zz', 'toString', '__proto__', 'TH', '']) {
+    assert.deepEqual(measurementPassages(invalid), []);
+    assert.equal(measurementForms(invalid), null);
+    assert.deepEqual(measurementCoverage(invalid), {available: false, occurrences: 0, forms: [0, 0]});
+  }
+  // All permutations of each warm-up vocabulary are covered by this structural check.
+  for (const words of Object.values(drills.warmupWords)) {
+    const allowed = new Set(words);
+    for (const text of usedTexts) {
+      const tokens = text.split(' ');
+      assert.ok(tokens.length < 5 || tokens.length > 7 || new Set(tokens).size < tokens.length
+        || tokens.some(token => !allowed.has(token)), text);
+    }
+  }
 });

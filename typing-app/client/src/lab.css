@@ -1,0 +1,63 @@
+.lab-heading { margin-bottom: 24px; }
+.lab-heading .lead { max-width: 68ch; }
+.lab-personal, .lab-coach, .lab-architecture { padding-block: 24px; }
+.lab-personal .insight-body { gap: 8px; }
+.lab-personal .coach-readout { margin: 0; }
+.lab-personal .coach-readout > div, .lab-metrics > div {
+  display: grid;
+  grid-template-columns: minmax(160px, 26%) minmax(0, 1fr);
+  gap: 16px;
+  padding-block: 8px;
+  border-top: 1px solid var(--rule);
+  font-size: 15px;
+  line-height: 1.5;
+}
+.lab-metrics dt { color: var(--muted); }
+.lab-metrics dd { margin: 0; font-variant-numeric: tabular-nums; }
+.lab-coach { border-top: 2px solid var(--ink); }
+.lab-coach .insight-body { gap: 24px; }
+.lab-coach p, .lab-headline { margin: 0; }
+.lab-headline p { font: 400 24px/1.2 var(--sans); color: var(--ink); }
+.lab-headline strong { font: 800 var(--figure)/1 var(--display); letter-spacing: -.045em; font-variant-numeric: tabular-nums; }
+.lab-headline figcaption { max-width: 62ch; margin-top: 8px; font-size: 16px; line-height: 1.5; }
+.lab-coach h3 { margin: 0 0 4px; }
+.lab-coach .insight-note, .lab-method p { max-width: 74ch; }
+.lab-method p { font-size: 14px; line-height: 1.55; color: var(--muted); }
+.lab-speed-bands .table-scroll { margin-top: 16px; }
+.lab-speed-bands { container-type: inline-size; }
+.lab-bands { min-width: 22rem; }
+.lab-scroll-hint { display: none; }
+.lab-report-link { display: inline-flex; align-items: center; min-height: 44px; align-self: flex-start; }
+.lab-ridge { margin: 0; border-top: 1px solid var(--rule); }
+.lab-ridge > summary { padding: 16px 0; scroll-margin-block: 8px; }
+.lab-ridge > summary h2 { display: inline; font-size: 20px; }
+.lab-ridge > p { margin: 8px 0 16px; max-width: 76ch; }
+.lab-ridge .panel h3 { font-size: 18px; }
+.lab-ridge .text-link { display: inline-flex; align-items: center; min-height: 44px; }
+.lab-architecture .architecture { padding-left: 20px; font-size: 15px; line-height: 1.6; }
+.lab-architecture li + li { margin-top: 8px; }
+
+@media (max-width: 760px) {
+  body[data-page="lab"] .main-page { padding-top: 24px; }
+  body[data-page="lab"] .topbar :is(.brand, .nav-menu button, .nav-menu-panel a) { min-height: 44px; }
+  .lab-heading { margin-bottom: 16px; }
+  .lab-personal, .lab-coach, .lab-architecture { gap: 8px; }
+  .lab-headline p { font-size: 20px; }
+  .lab-ridge summary { min-height: 44px; }
+  .lab-ridge .list li { flex-direction: column; gap: 2px; }
+}
+@media (max-width: 511px) {
+  .lab-bands :is(th, td):not(:first-child) { padding-left: 8px; }
+  .lab-bands th:first-child {
+    position: sticky;
+    left: 0;
+    padding-right: 8px;
+    background: var(--paper);
+    box-shadow: 1px 0 var(--rule);
+  }
+  .lab-personal .coach-readout > div { grid-template-columns: min(36%, 8.5rem) minmax(0, 1fr); gap: 8px; }
+  .lab-metrics > div { grid-template-columns: 1fr; gap: 2px; }
+}
+@container (width < 22rem) {
+  .lab-scroll-hint { display: inline; }
+}

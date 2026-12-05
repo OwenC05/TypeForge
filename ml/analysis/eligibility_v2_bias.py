@@ -114,8 +114,8 @@ class Typist:
     diagnostics: dict = field(default_factory=lambda: defaultdict(list))
 
 
-def score_person(person, pid, trials):
-    # Independently balance clean and other sentences across two seeded folds.
+def opposite_folds(pid, trials):
+    """Independently balance clean and other measurable sentences across seeded folds."""
     folds = [[], []]
     clean_trials = 0
     for clean in (True, False):
@@ -123,18 +123,26 @@ def score_person(person, pid, trials):
         group.sort(key=lambda item: sha(f"{SEED}:fold:{pid}:{item[0]}".encode()))
         if clean:
             clean_trials = len(group)
-        for i, (_, trial) in enumerate(group):
+        for i, entry in enumerate(group):
             # When there is just one clean sentence, it can still score disjoint edited trials.
             fold = 1 if not clean and clean_trials == 1 else i % 2
-            folds[fold].append(trial)
-    for fit, score in ((folds[0], folds[1]), (folds[1], folds[0])):
-        logs = defaultdict(list)
-        for trial in fit:
-            if trial.clean_copy:
-                for m in trial.measurements:
-                    logs[m.pair].append(math.log(m.ms))
-        means = {pair: statistics.mean(values) for pair, values in logs.items()}
-        for trial in score:
+            folds[fold].append(entry)
+    return ((folds[0], folds[1]), (folds[1], folds[0]))
+
+
+def clean_pair_means(fit):
+    logs = defaultdict(list)
+    for _, trial in fit:
+        if trial.clean_copy:
+            for m in trial.measurements:
+                logs[m.pair].append(math.log(m.ms))
+    return {pair: statistics.mean(values) for pair, values in logs.items()}
+
+
+def score_person(person, pid, trials):
+    for fit, score in opposite_folds(pid, trials):
+        means = clean_pair_means(fit)
+        for _, trial in score:
             for m in trial.measurements:
                 coord = bucket(m.post), bucket(m.pre)
                 extra = not trial.clean_copy and m.first and not m.error

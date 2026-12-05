@@ -1,8 +1,24 @@
 import './style.css';
+import { drawPassage, reconstructEdit, typingSurface, type PendingEdit, type PhysicalKey } from './typing-surface.ts';
+import { isExperimentCheck } from './experiment-tag.ts';
 import './insights.css';
+import './experiment.css';
+import { connectExperimentPractice, scheduleBeforeDrill } from './experiment-practice.ts';
+import './lab.css';
+import './practice-stage.css';
+import './drill-focus.css';
+import './journey.css';
+import { readJourneys } from './journey-history.ts';
+import { journeyBlock, type Journey } from './journey.ts';
+import { graduationLine, journeyWhy } from './journey-copy.ts';
+import { renderContext, targetHint, targetPositions, type PassageTarget } from './passage-target.ts';
+import { bindSeparators, extrapolationNote, generalReason, manualReason, suggestedReadiness } from './practice-copy.ts';
+import { completedLabel, drillTarget, mountDrillFocus } from './drill-focus.ts';
+import './real-text.css';
 import { keysMethod, mountResultKeys, summarizeResultKeys } from './result-keys.ts';
 import { renderFindings, runFindings } from './findings.ts';
 import { drawLineChart } from './chart.ts';
+import { sessionDate as date, shortDate } from './display-date.ts';
 import { mountPairProgress, mountResultPairInsights } from './pair-insights.ts';
 import { practiceHref } from './pair-insights-data.ts';
 import { mountPatternHistory, mountPatternResult } from './pattern-insights.ts';
@@ -12,22 +28,25 @@ import type { UiChangeEvent, UiCollapsibleElement, UiSegmentedControlElement, Ui
 import { CORPUS_VERSION, selectPrompts } from './corpus.ts';
 import { assessmentPrompts, manualPairs, selectAssessmentPrompts, selectPairPrompts, selectWordPrompts, wordPassages } from './corpus-v2.ts';
 import { wordDrillLabel } from './word-drill.ts';
+import { advanceCustomText, customPrompts, readCustomText, realAssessmentPrompts, selectRealPrompts, type TextKind } from './real-text.ts';
+import { mountRealTextControls, realTextWhy } from './real-text-controls.ts';
 import { TypingEngine, type SessionResult, type SentenceSummary, SUPPORTED_DURATIONS, type DurationMs } from './engine.ts';
 import { getResult, getSavedSource, latestSavedSource, listSavedSources, deleteResult, listResultsPage, getStorageDiagnostics,
-  saveSource, subscribeStorageInvalidation, type Persistence } from './storage.ts';
+  saveSource as persistSource, subscribeStorageInvalidation, type Persistence } from './storage.ts';
 import { isFiniteSource, type SavedSource, type FinitePracticeResult } from './finite-practice-result.ts';
-import { FIT_MIN_SENTENCES, readCoach, type CoachReadout } from './coach.ts';
+import { readCoach, readSuggestedCoach, type CoachReadout } from './coach.ts';
 import { loadPreferences, savePreferences, withRemembered } from './preferences.ts';
 import { UnsavedResults, unsavedLine, newSaveRecord, applyOutcome, type SaveRecord } from './unsaved.ts';
 
 import { parseModelArtifact, predictSentence, type ModelArtifact } from './model.ts';
-import { selectHistory, buildHistory, appendHistory, resolveRetest, compatible, compatibleSettings } from './profile.ts';
+import { selectHistory, buildHistory, appendHistory, resolveRetest, compatible } from './profile.ts';
 
 // Optional bundled evidence: a missing artifact must not disable ordinary typing.
 const generated = import.meta.glob(['./generated/model.json', './generated/benchmark.json'], { eager: true, import: 'default' });
 let artifact: ModelArtifact | null = null;
 try { artifact = parseModelArtifact(generated['./generated/model.json']); } catch { /* honest no-model state */ }
-const settings = (durationMs: DurationMs): SessionResult['settings'] => ({durationMs, inputMode: 'flow-v1', language: 'en', qwerty: true, corpusVersion: CORPUS_VERSION});
+const settings = (durationMs: SessionResult['settings']['durationMs'], text?: TextKind): SessionResult['settings'] => ({durationMs, inputMode: 'flow-v1', language: 'en', qwerty: true, corpusVersion: CORPUS_VERSION, ...(text ? {text} : {})});
+const assessmentBank = (text?: TextKind) => text === 'real' ? realAssessmentPrompts : assessmentPrompts;
 function typingHelp(prompt: string, value: string): string {
   const instructions = 'Space advances words; Backspace corrects the current passage. Enter does not advance. Tab restarts the block; Shift+Tab, or Escape then Tab, leaves the passage. Completed passages cannot be edited.';
   for (let index = 0; index < value.length; index++) {
@@ -37,8 +56,8 @@ function typingHelp(prompt: string, value: string): string {
   }
   return instructions;
 }
-function parseDuration(value: string | null, inherited: DurationMs = 60000): {durationMs: DurationMs; reason: string} {
-  if (value === null) return {durationMs: inherited, reason: ''};
+function parseDuration(value: string | null, inherited: number = 60000): {durationMs: DurationMs; reason: string} {
+  if (value === null) return {durationMs: SUPPORTED_DURATIONS.find(ms => ms === inherited) ?? 60000, reason: ''};
   const supported = SUPPORTED_DURATIONS.find(duration => String(duration / 1000) === value);
   return supported ? {durationMs: supported, reason: ''} : {durationMs: 60000, reason: 'Unsupported duration. Using 60 seconds.'};
 }
@@ -90,7 +109,6 @@ const page = document.body.dataset.page;
 const params = new URLSearchParams(location.search);
 const format = (value: number) => value.toLocaleString(undefined, { maximumFractionDigits: 1 });
 const accuracy = (value: number | null) => value === null ? '—' : `${format(value)}%`;
-const date = (value: string) => new Date(value).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 const $ = <T extends HTMLElement = HTMLElement>(selector: string) => document.querySelector<T>(selector)!;
 
 function shell(content: string, layout: {stage?: boolean} = {}) {
@@ -124,58 +142,33 @@ async function home() {
 let preparationFocusMoved = false;
 document.addEventListener('focusin', () => { preparationFocusMoved = true; });
 
-type PendingEdit = { value: string; start: number; end: number; type: string; data: string | null };
-type PhysicalKey = { key: string; time: number; repeat: boolean; start: number; end: number };
-
-// Native selection ranges disambiguate repeated letters and replacing equal text.
-function reconstructEdit(before: PendingEdit, value: string) {
-  const { value: old, start, end, type, data } = before;
-  if (type.startsWith('insert') && data !== null && old.slice(0, start) + data + old.slice(end) === value) {
-    return { start, end, text: data, tracked: type === 'insertText' && data.length === 1 };
-  }
-  if (type.startsWith('delete')) {
-    let from = start;
-    let to = end;
-    if (start === end) {
-      const count = old.length - value.length;
-      if (type.endsWith('Backward')) from -= count;
-      else if (type.endsWith('Forward')) to += count;
-    }
-    if (from >= 0 && to >= from && old.slice(0, from) + old.slice(to) === value) {
-      return { start: from, end: to, text: '', tracked: true };
-    }
-  }
-  let from = 0;
-  while (from < old.length && from < value.length && old[from] === value[from]) from++;
-  let tail = 0;
-  while (tail < old.length - from && tail < value.length - from && old[old.length - 1 - tail] === value[value.length - 1 - tail]) tail++;
-  return { start: from, end: old.length - tail, text: value.slice(from, value.length - tail), tracked: false,
-    inputData: type.startsWith('insert') ? data : null };
-}
-
 const esc = (text: string) => text.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
 const ended = (state: string) => state === 'completed' || state === 'aborted' || state === 'stopped';
 
-const speedWpm = (speed: number) => Math.round(12000 / Math.exp(speed));
 const gapPercent = (gap: number) => Math.round(100 * Math.expm1(gap)) || 'less than 1';
-const speedNote = 'The model learned from typing at about 32 to 150 WPM. At this speed it extrapolates. The fit check decides whether those expectations hold.';
 
 const keyboardTimingLine = 'Timing predictions need a physical QWERTY keyboard.';
-const keyboardSuggestedLine = 'Your last run didn’t count: Suggested needs a physical QWERTY keyboard, which TypeForge detects as you type. This block is general.';
 const keyboardLabLine = 'Your last run didn’t count: these timings need a physical QWERTY keyboard, which TypeForge detects as you type.';
 const keyboardResultLine = 'This run doesn’t count toward trends or Suggested, which need a physical QWERTY keyboard. TypeForge detects one as you type.';
 
-async function savedCoachContext(signal?: AbortSignal) {
-  const [coach, latest] = await Promise.all([readCoach(signal).catch(() => null), latestSavedSource().catch(() => undefined)]);
-  return { coach, latestNonQwerty: latest?.settings.qwerty === false };
+async function savedCoachContext(signal?: AbortSignal, includeCoach = true, issuing = false) {
+  const [coach, latest, latestStandard] = await Promise.all([
+    includeCoach ? (issuing ? readSuggestedCoach(signal) : readCoach(signal)).catch(() => null) : null,
+    latestSavedSource().catch(() => null),
+    latestSavedSource(source => !source.settings.text && !isExperimentCheck(source)).catch(() => null),
+  ]);
+  return { coach, latestNonQwerty: latestStandard?.settings.qwerty === false, firstVisit: latest === undefined };
 }
 
 type StageOptions = { home?: boolean };
 
 async function practice(requested: URLSearchParams = new URLSearchParams(location.search), options: StageOptions = {}) {
+  let experimentControls: ReturnType<typeof connectExperimentPractice> | undefined;
+  const saveSource = (source: SessionResult) => experimentControls ? experimentControls.save(source) : persistSource(source);
   const mode = requested.get('mode') === 'practice' ? 'practice' : 'assessment';
   // Remembered values only fill settings the URL leaves absent; layout never feeds prompt choice.
-  const params = withRemembered(requested, mode, loadPreferences());
+  const preferences = loadPreferences();
+  const params = withRemembered(requested, mode, preferences);
   let excluded: string[] = [];
   let sourceAssessmentId: string | undefined;
   let origin: SessionResult | null = null;
@@ -187,22 +180,35 @@ async function practice(requested: URLSearchParams = new URLSearchParams(locatio
   }
   const parsedDuration = parseDuration(params.get('duration'), origin?.settings.durationMs);
   let durationMs = parsedDuration.durationMs;
+  let practiceChoice = parsePracticeChoice(mode === 'practice' ? params.get('practice') : null, params.get('pair'), manualPairs, params.get('word'));
+  const retesting = params.has('retest') && origin?.mode === 'assessment';
+  const requestedText = params.get('text');
+  const format = requestedText === 'real' || requestedText === 'custom' || requestedText === 'standard' ? requestedText
+    : retesting ? origin?.settings.text ?? 'standard' : undefined;
+  let realText = format ? format !== 'standard' : Boolean(preferences[mode].realText);
+  let useCustom = format ? format === 'custom' : Boolean(preferences[mode].customText);
+  let savedText = realText && useCustom ? readCustomText() : null;
+  const textAvailable = () => mode === 'assessment' || practiceChoice.kind === 'general';
+  const textKind = (): TextKind | undefined => realText && textAvailable() ? (useCustom && savedText ? 'custom' : 'real') : undefined;
   if (params.has('retest')) {
-    const resolved = resolveRetest(origin, settings(durationMs), assessmentPrompts);
+    const resolved = resolveRetest(origin, settings(durationMs, textKind()), assessmentBank(textKind()));
     if (resolved.kind === 'retest') { excluded = resolved.excludedPromptIds; sourceAssessmentId = resolved.sourceAssessmentId; }
     else lineageMessage = `New assessment: ${resolved.reason}`;
-  } else if (mode === 'practice' && origin?.mode === 'assessment' && origin.eligibleForProgress && compatible(origin, settings(durationMs))) sourceAssessmentId = origin.id;
+  } else if (mode === 'practice' && origin?.mode === 'assessment' && origin.eligibleForProgress && compatible(origin, settings(durationMs, textKind()))) sourceAssessmentId = origin.id;
   // Optional saved evidence loads after the stage is ready; General practice never waits for it.
   let history: SentenceSummary[] = [];
   let historyKey = durationMs;
   let runHistory: SentenceSummary[] = [];
-  let practiceChoice = parsePracticeChoice(mode === 'practice' ? params.get('practice') : null, params.get('pair'), manualPairs, params.get('word'));
   const initialWord = practiceChoice.word;
   let coach: CoachReadout | null = null;
+  let whyCoach: CoachReadout | null = null;
+  let whyJourney: Journey | undefined;
   let latestNonQwerty = false;
   let suggestedPair: string | null = null;
   const wantsSuggested = () => mode === 'practice' && practiceChoice.kind === 'recommended';
   const choosePrompts = () => {
+    if (textKind() === 'custom' && savedText) return customPrompts(savedText);
+    if (textKind() === 'real') return selectRealPrompts(mode, excluded);
     if (suggestedPair) return selectPairPrompts(suggestedPair);
     if (mode === 'assessment') return selectAssessmentPrompts(excluded);
     if (practiceChoice.kind === 'word') return selectWordPrompts(practiceChoice.word!);
@@ -211,6 +217,7 @@ async function practice(requested: URLSearchParams = new URLSearchParams(locatio
   };
   let prompts = choosePrompts();
   const initialPair = practiceChoice.pair ?? 'th';
+  const initialSchedule = ['manual','word'].includes(practiceChoice.kind) ? await scheduleBeforeDrill() : undefined;
   shell(`<h1 class="sr-only">${mode === 'practice' ? 'Practice' : 'Assessment'}</h1>
   <div class="column">
   <section class="rail" id="rail" aria-label="${mode === 'practice' ? 'Practice' : 'Assessment'} settings">
@@ -225,7 +232,7 @@ async function practice(requested: URLSearchParams = new URLSearchParams(locatio
         <ui-segmented-control-item value="general">general</ui-segmented-control-item>
         ${initialWord ? '<ui-segmented-control-item value="word">word</ui-segmented-control-item>' : ''}
         <ui-segmented-control-item value="manual">pair</ui-segmented-control-item>
-        <ui-segmented-control-item value="recommended" id="suggested-item">suggested</ui-segmented-control-item>
+        <ui-segmented-control-item value="recommended" id="suggested-item"><span>suggested<span id="suggested-pair"></span></span></ui-segmented-control-item>
       </ui-segmented-control>
       <ui-select id="manual-pair" class="pair-select" default-value="${initialPair}" ${practiceChoice.kind === 'manual' ? '' : 'hidden'}>
         <ui-select-label class="sr-only">Pair</ui-select-label>
@@ -233,9 +240,13 @@ async function practice(requested: URLSearchParams = new URLSearchParams(locatio
         <ui-select-content class="pair-list"></ui-select-content>
       </ui-select>
     </div>` : ''}
+    <span class="rail-rule" aria-hidden="true"></span>
+    <button type="button" class="key" id="real-text" aria-pressed="false">real text</button>
   </section>
+  <p id="experiment-notice" class="exp-notice" hidden></p>
+  <div id="experiment-warning" class="exp-warning" hidden><p></p><div class="actions"><button type="button" class="key key-primary" data-choose>Choose another pair</button><button type="button" class="key" data-anyway>Practise anyway</button></div></div>
   <p id="settings-status" class="sr-only"></p>
-  <p id="today-summary" class="micro today"></p>
+  <p id="today-summary" class="micro today"><span class="first-visit">New here? Type a few General blocks and TypeForge will find the letter pairs that slow you down.</span><span id="today-count"></span></p>
   <section class="stage" id="stage" aria-label="Typing exercise" data-state="idle" data-focus="out" data-mode="${mode}">
     <div class="run-line">
       <span class="countdown" id="remaining" role="timer" aria-label="Seconds left">${durationMs / 1000}</span>
@@ -243,24 +254,14 @@ async function practice(requested: URLSearchParams = new URLSearchParams(locatio
       <ui-collapsible class="why" id="why">
         <ui-collapsible-trigger><button type="button" class="text-button">why?</button></ui-collapsible-trigger>
         <ui-collapsible-panel class="why-panel" keep-mounted hidden>
-          <p id="focus-state"></p><div id="coach-why"></div>
-          <p id="exercise-intro">English · lowercase · ${sourceAssessmentId && mode === 'assessment' ? 'fresh assessment passages' : 'short sentences'}</p><p id="prediction-state"></p>
-          <p>The timer keeps running if you leave the text. Interrupted runs stay in history, outside headline progress.</p>
+          <p id="focus-state"></p><div id="coach-why"></div><p id="experiment-why" hidden></p>
+          <p id="exercise-intro" ${mode === 'assessment' ? '' : 'hidden'}>English · lowercase · ${sourceAssessmentId && mode === 'assessment' ? 'fresh assessment passages' : 'short sentences'}</p><p id="prediction-state" ${mode === 'assessment' ? '' : 'hidden'}></p>
+          <p id="timer-note">The timer keeps running if you leave the text. Interrupted runs stay in history, outside headline progress.</p>
+          ${realTextWhy}
         </ui-collapsible-panel>
       </ui-collapsible>
     </div>
-    <label class="sr-only" for="typing-input">Type the passage</label>
-    <p id="target-description" class="sr-only"></p>
-    <p id="typing-help" class="sr-only">Space advances words; Backspace corrects the current passage. Enter does not advance. Tab restarts the block; Shift+Tab, or Escape then Tab, leaves the passage. Completed passages cannot be edited.</p>
-    <div class="surface-wrap">
-      <div class="stage-cover"><button class="key key-primary" id="continue-typing" type="button">start typing ↵</button></div>
-      <div class="typing-surface" id="typing-viewport">
-        <p id="previous-prompt" class="passage-context" aria-hidden="true"></p>
-        <div class="active-passage"><div class="prompt" id="prompt" aria-hidden="true"></div>
-          <textarea class="typing-input" id="typing-input" rows="1" autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="target-description typing-help"></textarea>
-        </div><p id="next-prompt" class="passage-context" aria-hidden="true"></p>
-      </div>
-    </div>
+    ${typingSurface}
     <div class="slot-row">
       <div class="slot" id="slot" role="status" aria-live="polite"><div class="carried" id="carried" hidden></div><p id="layout-status" class="slot-text" hidden>${keyboardTimingLine}</p><p id="exercise-warning" class="slot-text"></p></div>
       <button class="key" id="restart" type="button">restart</button>
@@ -272,6 +273,7 @@ async function practice(requested: URLSearchParams = new URLSearchParams(locatio
   </div>`, {stage: true});
   const makeEngine = () => new TypingEngine({
     id: crypto.randomUUID(), prompts, mode, durationMs, inputMode: 'flow-v1', corpusVersion: CORPUS_VERSION,
+    text: textKind(),
     ...(mode === 'practice' && practiceChoice.kind === 'manual' ? { manualDrill: { pair: practiceChoice.pair!, source: 'manual' as const } } : {}),
     ...(mode === 'practice' && practiceChoice.word ? { wordDrill: { word: practiceChoice.word, passageCount: prompts.length } } : {}),
     ...(suggestedPair ? { practiceFocus: { source: 'model' as const, pair: suggestedPair } } : {}),
@@ -291,29 +293,23 @@ async function practice(requested: URLSearchParams = new URLSearchParams(locatio
     const snapshot = engine.snapshot(now);
     const earlier = prepared.get(engine);
     const preparation = earlier?.sentenceIndex === snapshot.sentenceIndex ? earlier.preparation
-      : engine.keyboardLayout !== 'unsupported' ? predictSentence(snapshot.prompt.text, buildHistory([...history, ...runHistory]), artifact) : null;
+      : !textKind() && engine.keyboardLayout !== 'unsupported' ? predictSentence(snapshot.prompt.text, buildHistory([...history, ...runHistory]), artifact) : null;
     if (earlier?.sentenceIndex !== snapshot.sentenceIndex) {
       if (preparation?.predictions) engine.setSentencePredictions(snapshot.sentenceIndex, preparation.predictions);
       prepared.set(engine, {sentenceIndex: snapshot.sentenceIndex, preparation});
     }
     $('#prediction-state').textContent = engine.keyboardLayout === 'unsupported' ? keyboardTimingLine : preparation?.status === 'candidate-and-baseline' ? 'Experimental model + historical baseline · predictions frozen before each sentence.' : `${preparation?.status === 'baseline-only' ? 'Historical baseline only' : 'Predictions unavailable'}: ${preparation?.reason ?? 'No supported observations yet.'}`;
-    let focus = '';
-    if (mode === 'assessment') focus = 'Keep typing; a space after the last word brings the next passage.';
-    else if (practiceChoice.kind === 'manual') focus = `You chose the pair ${practiceChoice.pair}. Every sentence in this block contains it.`;
-    else if (practiceChoice.word) {
-      focus = prompts.length === 1
-        ? `One practice passage contains “${practiceChoice.word}”. It repeats throughout this block.`
-        : `Each of the ${prompts.length} passages in this block contains “${practiceChoice.word}”.`;
-    }
+    const focus = mode === 'assessment' ? 'Keep typing; a space after the last word brings the next passage.' : '';
     $('#focus-state').textContent = [lineageMessage, practiceChoice.reason, focus].filter(Boolean).join(' ');
+    $('#timer-note').hidden = mode === 'practice' && practiceChoice.kind !== 'general';
     // Observed facts only: the current choice, never an invented target.
-    const label = `${frozen?.label ?? blockIdentity()} · ${durationMs / 1000} s`;
-    const displayLabel = practiceChoice.word ? label : label.replaceAll(' · ', ' · ');
+    const label = `${frozen?.label ?? blockIdentity()} · ${durationMs / 1000} s${repeated(snapshot.sentenceIndex) ? ' · repeated passage' : ''}`;
+    const displayLabel = bindSeparators(textKind() ? label.replace('real text', 'real text').replace('repeated passage', 'repeated passage') : label);
     if ($('#block-identity').textContent !== displayLabel) $('#block-identity').textContent = displayLabel;
     if ($('#remaining').textContent !== String(Math.ceil(snapshot.remainingMs / 1000))) $('#remaining').textContent = String(Math.ceil(snapshot.remainingMs / 1000));
     const v2Passage = mode === 'assessment' || practiceChoice.kind === 'manual' || suggestedPair ||
       (practiceChoice.word && !snapshot.prompt.id.startsWith('practice-'));
-    stage.dataset.bankVersion = v2Passage ? '2' : '1';
+    stage.dataset.bankVersion = v2Passage || textKind() ? '2' : '1';
     stage.dataset.longPair = String((practiceChoice.kind === 'manual' || !!practiceChoice.word || !!suggestedPair) && prompts.some(prompt => prompt.text.length > 49));
     stage.dataset.promptIds = prompts.map(prompt => prompt.id).join(' ');
   }
@@ -323,6 +319,22 @@ async function practice(requested: URLSearchParams = new URLSearchParams(locatio
   const manualPair = mode === 'practice' ? $<UiSelectElement>('#manual-pair') : null;
   const stage = $('#stage');
   const why = $<UiCollapsibleElement>('#why');
+  const whyPanel = $('.why-panel');
+  const surface = $('.surface-wrap');
+  why.addEventListener('openchange', () => queueMicrotask(loadJourneyWhy));
+  // The panel floats over the passage. Reserve space after resize delivery, including
+  // when the optional journey sentence wraps onto more lines.
+  const whySize = new ResizeObserver(() => requestAnimationFrame(() => {
+    if (disposed || whyPanel.hidden) return;
+    const panel = whyPanel.getBoundingClientRect();
+    if (panel.height) {
+      const height = Math.max(0, panel.bottom - surface.getBoundingClientRect().top + 16);
+      const firstGlyph = surface.querySelector('#prompt > span');
+      surface.toggleAttribute('data-covered', !!firstGlyph && panel.bottom > firstGlyph.getBoundingClientRect().top);
+      surface.style.setProperty('--why-space', `${height}px`);
+    }
+  }));
+  whySize.observe(whyPanel);
   let before: PendingEdit | null = null;
   let key: PhysicalKey | null = null;
   let composing = false;
@@ -332,23 +344,37 @@ async function practice(requested: URLSearchParams = new URLSearchParams(locatio
   let disposed = false;
   let restartGeneration = 0;
   let timer: ReturnType<typeof setInterval>;
-  let lastState = 'idle';
+  let lastState = '';
   let lastPromptKey = '';
   let previousPromptText = '';
   let previousResponse = '';
-  let committedKey = '';
+  let renderedSentence = -1;
+  let markedLetters = new Set<number>();
   let undoUsed = false;
   let repeatRequested = false;
 
+  function repeated(submitted: number) {
+    return textKind() === 'custom' && savedText !== null && savedText.position + submitted >= prompts.length;
+  }
   function blockIdentity() {
+    const experimentLabel = experimentControls?.label();
+    if (experimentLabel) return experimentLabel;
+    if (textKind() === 'custom') return 'Your text';
+    if (textKind() === 'real') return `${mode === 'assessment' ? 'Assessment' : 'General practice'} · real text`;
     if (mode === 'assessment') return sourceAssessmentId ? 'Fresh retest' : 'Assessment';
     if (practiceChoice.word) return wordDrillLabel({ word: practiceChoice.word, passageCount: prompts.length });
     if (practiceChoice.kind === 'manual') return `Pair practice · ${practiceChoice.pair}`;
     return suggestedPair ? `Suggested practice · ${suggestedPair}` : 'General practice';
   }
   function freezeRun() {
-    prepAbort?.abort();
+    if (wantsSuggested()) prepAbort?.abort();
+    if (slotLevel === 1) clearSlot();
     return frozen = { label: blockIdentity() };
+  }
+  function blockTarget(): PassageTarget | null {
+    if (practiceChoice.word) return { kind: 'word', text: practiceChoice.word };
+    const pair = practiceChoice.pair ?? suggestedPair;
+    return pair ? { kind: 'pair', text: pair } : null;
   }
 
   // ET-1: completed sources whose save is not confirmed stay recoverable on this page (src/unsaved.ts).
@@ -445,6 +471,9 @@ async function practice(requested: URLSearchParams = new URLSearchParams(locatio
     stage.dataset.state = state;
     document.body.dataset.run = stage.dataset.state;
     const running = state === 'running';
+    updateTextControls(textKind(), textAvailable() && !running);
+    if (textKind()) stage.dataset.text = textKind();
+    else delete stage.dataset.text;
     // Why? is visibly unavailable while typing: not focusable, never an inert-looking active link.
     why.toggleAttribute('disabled', running);
     why.inert = running;
@@ -473,38 +502,21 @@ async function practice(requested: URLSearchParams = new URLSearchParams(locatio
     const promptKey = `${snapshot.sentenceIndex}:${snapshot.value}:${start}:${end}:${caret}`;
     if (lastPromptKey !== promptKey) {
       const prompt = $('#prompt');
-      prompt.replaceChildren();
-      $('#target-description').textContent = `Passage to copy: ${snapshot.prompt.text}`;
-      $('#typing-help').textContent = typingHelp(snapshot.prompt.text, snapshot.value);
-      if (committedKey !== `${previousPromptText}\u0000${previousResponse}`) {
-        renderCommitted($('#previous-prompt'), previousPromptText, previousResponse);
-        committedKey = `${previousPromptText}\u0000${previousResponse}`;
+      if (!lastPromptKey || renderedSentence !== snapshot.sentenceIndex) {
+        const target = blockTarget();
+        markedLetters = targetPositions(snapshot.prompt.text, target);
+        $('#target-description').textContent = `Passage to copy: ${snapshot.prompt.text}`;
+        const description = target ? ` Practising ${target.text}.` : '';
+        const targetHelp = $('#practice-target-help');
+        if (targetHelp.textContent !== description) targetHelp.textContent = description;
+        renderContext($('#previous-prompt'), previousPromptText, target, previousResponse);
+        renderContext($('#next-prompt'), engine.nextPrompt.text, target);
+        renderedSentence = snapshot.sentenceIndex;
       }
-      $('#next-prompt').textContent = engine.nextPrompt.text;
-      // Mirror the actual response, not target offsets: extra letters and native
-      // selections must wrap at exactly the same positions as the textarea.
-      const displayed = snapshot.value + snapshot.prompt.text.slice(snapshot.value.length);
-      let mismatch: HTMLElement | null = null;
-      let expected = '';
-      for (let index = 0; index <= displayed.length; index++) {
-        const span = document.createElement('span');
-        span.textContent = displayed[index] ?? '​';
-        const wrong = index < snapshot.value.length && snapshot.value[index] !== snapshot.prompt.text[index];
-        span.className = [index < snapshot.value.length ? (wrong ? 'wrong' : 'correct') : '',
-          index >= start && index < end ? 'selected' : '', index === caret ? 'cursor' : ''].filter(Boolean).join(' ');
-        // A Space typed over a letter would draw a blank. The space stays (it is a wrap point in the
-        // textarea too) and CSS draws the replaced letter over it, out of flow.
-        const replaced = snapshot.prompt.text[index];
-        if (wrong && displayed[index] === ' ' && replaced && replaced !== ' ') { span.classList.add('typed-space'); span.dataset.letter = replaced; }
-        if (wrong && !mismatch) {
-          // Lowest positional mismatch only; no edit-distance alignment is inferred.
-          mismatch = span;
-          expected = index >= snapshot.prompt.text.length ? 'extra' : snapshot.prompt.text[index] === ' ' ? '␣' : snapshot.prompt.text[index]!;
-          span.classList.add('first-mismatch');
-          span.dataset.expected = expected;
-        }
-        prompt.append(span);
-      }
+      const editHelp = $('#edit-help');
+      const help = typingHelp(snapshot.prompt.text, snapshot.value);
+      if (editHelp.textContent !== help) editHelp.textContent = help;
+      drawPassage(prompt, $('#typing-viewport'), input, snapshot, start, end, caret, markedLetters);
       lastPromptKey = promptKey;
       // A transient hint clears at the next accepted insertion or passage commit, not on caret moves.
       const mark = `${snapshot.sentenceIndex}:${snapshot.value.length}`;
@@ -515,30 +527,6 @@ async function practice(requested: URLSearchParams = new URLSearchParams(locatio
           if (snapshot.sentenceIndex !== markSentence || snapshot.value.length > markLength!) clearSlot();
         }
       }
-      const marker = prompt.querySelector<HTMLElement>('.cursor');
-      const viewport = $('#typing-viewport');
-      if (marker) {
-        // One read batch inside the existing forced layout: caret, viewport and mismatch
-        // rectangles are read before any write, so the cue adds no extra layout pass.
-        const markerRect = marker.getBoundingClientRect();
-        const viewRect = viewport.getBoundingClientRect();
-        const mismatchRect = mismatch?.getBoundingClientRect();
-        const scrolled = viewport.scrollTop;
-        const viewHeight = viewport.clientHeight;
-        const top = markerRect.top - viewRect.top + scrolled;
-        const nextScroll = Math.max(0, top - viewHeight / 2);
-        viewport.scrollTop = nextScroll;
-        if (mismatch && mismatchRect && mismatch !== marker) {
-          const mismatchTop = mismatchRect.top - viewRect.top + scrolled;
-          const sameLine = Math.abs(mismatchRect.top - markerRect.top) < markerRect.height / 2;
-          const visible = mismatchTop >= nextScroll && mismatchTop + mismatchRect.height <= nextScroll + viewHeight;
-          if (!sameLine || !visible) {
-            marker.dataset.pointer = `↶ earlier error · expected ${expected}`;
-            marker.classList.add(markerRect.left - viewRect.left > viewRect.width / 2 ? 'pointer-left' : 'pointer-right');
-          }
-        }
-      }
-      input.scrollTop = 0;
     }
     if (snapshot.state !== lastState) {
       $('#exercise-state').textContent = snapshot.state === 'running' ? 'Timer running. Keep typing; Space advances the passage.' : snapshot.state === 'completed' ? 'Time is up. Your result is ready.' : 'Ready when you are.';
@@ -572,46 +560,72 @@ async function practice(requested: URLSearchParams = new URLSearchParams(locatio
     lastPromptKey = ''; previousPromptText = ''; previousResponse = '';
     prepare(); paint(); startTimer(); loadEvidence();
   }
-  function showCoach() {
-    if (!wantsSuggested()) { $('#coach-why').replaceChildren(); return; }
-    const focus = coach?.focus;
-    let reason = coachMessage;
-    if (!reason && coach) {
-      if (coach.fit.stopped) reason = 'The model’s expectations don’t fit your recent typing.';
-      else if (!coach.hasEvidence && latestNonQwerty) reason = keyboardSuggestedLine;
-      else if (focus) reason = `Your <strong>${focus.pair}</strong> is about ${gapPercent(focus.gap)}% slower than expected at your speed, from ${focus.count} timings.`;
-      else reason = coach.hasEvidence ? 'Your saved timings don’t show a clear pair yet.' : 'No saved timings yet, so this block is general.';
-    }
-    $('#coach-why').innerHTML = `<p>${reason}</p>${coach?.outside ? `<p>${speedNote}</p>` : ''}<p><a href="./lab.html">See your timings in the Lab</a></p>`;
-    if (!finished && engine.state === 'idle' && slotLevel <= 1) {
-      warning('', 1);
-      $('#exercise-warning').innerHTML = reason;
-    }
+  function loadJourneyWhy() {
+    if (!wantsSuggested() || !coach?.focus || whyCoach === coach || whyPanel.hidden || !whyPanel.clientHeight) return;
+    const reading = coach;
+    whyCoach = reading;
+    whyJourney = undefined;
+    void readJourneys().then(journeys => {
+      if (disposed || coach !== reading) return;
+      whyJourney = journeys.find(j => !j.end && j.pair === reading.focus!.pair);
+      showCoach(false);
+    }, () => { /* Optional explanation; the coach reading and exercise are already available. */ });
+  }
+  function showCoach(showSlot = true) {
+    if (mode !== 'practice') return;
+    const pairLabel = coach?.focus ? ` · ${coach.focus.pair}` : '';
+    const suffix = $('#suggested-pair');
+    if (suffix.textContent !== pairLabel) suffix.textContent = pairLabel;
+    const target = blockTarget();
+    const hint = target ? targetHint(target) : '';
+    let slot = hint;
+    let reason: string;
+    let labLink = '';
+    let journeyDetail = '';
+    if (wantsSuggested()) {
+      loadJourneyWhy();
+      const readiness = coach && !coachMessage ? suggestedReadiness(coach, latestNonQwerty) : null;
+      reason = readiness?.why ?? coachMessage;
+      slot = [readiness && hint, readiness?.slot ?? coachMessage].filter(Boolean).join('\n');
+      if (readiness?.state === 'ready') {
+        labLink = ' <a href="./lab.html">See your timings in the Lab →</a>';
+        if (whyJourney && whyCoach === coach && whyJourney.pair === coach?.focus?.pair) {
+          const detail = journeyWhy(whyJourney);
+          if (detail) journeyDetail = `<p>${esc(detail)} <a href="./progress.html?pair=${encodeURIComponent(whyJourney.pair)}#pair-progress">View the journey in Progress →</a></p>`;
+        }
+      }
+    } else if (target?.kind === 'pair') reason = manualReason(target.text, coach);
+    else if (target?.kind === 'word') reason = `You're practising “${target.text}”. These passages contain it, underlined.`;
+    else reason = textKind() ? '' : generalReason(coach);
+    $('#coach-why').innerHTML = reason ? `<p>${esc(reason)}${labLink}</p>${journeyDetail}${coach?.outside ? `<p>${extrapolationNote}</p>` : ''}` : '';
+    if (showSlot && slot && !finished && engine.state === 'idle' && slotLevel <= 1) warning(slot);
   }
   async function refreshSuggestion(waitForSelection = false) {
     prepAbort?.abort();
-    if (!wantsSuggested() || fallbackForBlock || finished || restarting || engine.state !== 'idle') {
-      showCoach();
-      return;
-    }
+    const selecting = wantsSuggested() && !fallbackForBlock && !finished && !restarting && engine.state === 'idle';
     const controller = new AbortController();
     prepAbort = controller;
-    coachFresh = false;
-    coachMessage = 'Checking your saved timings…';
-    if (waitForSelection) input.disabled = true;
+    if (selecting) {
+      coachFresh = false;
+      coachMessage = 'Checking your saved timings…';
+      if (waitForSelection) input.disabled = true;
+    }
     showCoach();
-    const context = await savedCoachContext(controller.signal);
+    const context = await savedCoachContext(controller.signal, mode === 'practice', true);
     const next = context.coach;
-    if (controller.signal.aborted || disposed || finished || engine.state !== 'idle') return;
+    if (controller.signal.aborted || disposed) return;
+    $('#today-summary').toggleAttribute('data-first-visit', context.firstVisit);
     coach = next;
     latestNonQwerty = context.latestNonQwerty;
-    coachFresh = true;
-    coachMessage = next ? '' : 'Saved timings are unavailable, so this block is general.';
-    installPair(next?.focus?.pair ?? null);
-    const restoreFocus = input.disabled && mayFocusInput();
-    input.disabled = false;
-    if (restoreFocus) input.focus();
-    showCoach();
+    if (selecting && engine.state === 'idle') {
+      coachFresh = true;
+      coachMessage = next ? '' : 'Saved timings are unavailable, so this block is General.';
+      installPair(next?.focus?.pair ?? null);
+      const restoreFocus = input.disabled && mayFocusInput();
+      input.disabled = false;
+      if (restoreFocus) input.focus();
+    }
+    showCoach(selecting);
   }
 
   function startTimer() {
@@ -620,7 +634,7 @@ async function practice(requested: URLSearchParams = new URLSearchParams(locatio
     timer = setInterval(() => { if (!disposed && !restarting && engine === activeEngine) paint(); }, 100);
   }
   const unsubscribe = subscribeStorageInvalidation(() => {
-    if (disposed || !wantsSuggested() || engine.state !== 'idle' || restarting || finished || fallbackForBlock) return;
+    if (disposed || restarting || (engine.state !== 'idle' && engine.state !== 'completed')) return;
     void refreshSuggestion();
   });
 
@@ -630,7 +644,14 @@ async function practice(requested: URLSearchParams = new URLSearchParams(locatio
     const again = document.getElementById('again');
     if (again) again.onclick = () => { repeatRequested = true; void $('#restart').onclick?.(new PointerEvent('click')); };
     // The primary action takes focus only from neutral focus (the disabled input hands focus to body).
-    if (mayFocusInput()) document.querySelector<HTMLElement>('#result-actions .key-primary')?.focus();
+    if (mayFocusInput()) {
+      const action = document.querySelector<HTMLElement>('#result-actions .key-primary');
+      const focus = document.getElementById('drill-focus');
+      action?.focus({ preventScroll: !!focus });
+      if (focus && action && (focus.getBoundingClientRect().top < 0 || action.getBoundingClientRect().bottom > innerHeight)) {
+        $('#completion .result-label').scrollIntoView({ block: 'start' });
+      }
+    }
   }
   function actionKeys(primary: { id: string; label: string; href?: string }, secondary: { id: string; label: string; href?: string } | null, note = '') {
     const key = (action: { id: string; label: string; href?: string }, className: string, enter: boolean) => action.href
@@ -641,23 +662,24 @@ async function practice(requested: URLSearchParams = new URLSearchParams(locatio
   function paintResultActions(source: SessionResult) {
     const query = `duration=${durationMs / 1000}`;
     if (mode === 'assessment') {
-      const retest = resolveRetest(source, settings(source.settings.durationMs), assessmentPrompts);
+      const retest = resolveRetest(source, source.settings, assessmentBank(source.settings.text));
       const fresh = retest.kind === 'retest';
       $('#result-actions').innerHTML = actionKeys({ id: 'practice-next', label: 'practise', href: `./index.html?mode=practice&${query}${source.eligibleForProgress && source.settings.qwerty ? `&from=${source.id}` : ''}` },
-        { id: 'retest-next', label: fresh ? 'fresh retest' : 'new assessment', href: `./practice.html?${fresh ? `retest=${source.id}&` : ''}${query}` });
+        { id: 'retest-next', label: fresh ? 'fresh retest' : 'new assessment', href: `./practice.html?${fresh ? `retest=${source.id}&` : ''}${query}${source.settings.text ? `&text=${source.settings.text}` : ''}` });
     } else {
-      const note = source.wordDrill ? source.wordDrill.passageCount === 1 ? 'repeat this passage' : 'same word, matching passages' : 'same settings, new sentences';
+      const target = drillTarget(source);
+      const note = source.settings.text === 'custom' ? 'from your saved place' : target ? `keep practising ${target.kind === 'word' ? `“${target.word}”` : target.pair}` : 'same settings, new sentences';
       $('#result-actions').innerHTML = actionKeys({ id: 'again', label: 'again' }, null, note);
     }
   }
 
   // Today's bounded activity line: optional, never blocks the result or the next block.
-  function refreshToday(saved?: SessionResult) {
+  function refreshToday() {
+    const generation = restartGeneration;
+    delete $('#today-summary').dataset.firstVisit;
     void todayActivity().then(activity => {
-      if (disposed) return;
-      if (saved && !activity.complete) countActivity(activity, saved);
-      // Shown above the result only (DESIGN.md); its space is reserved there, so filling it moves nothing.
-      $('#today-summary').textContent = `${todayText(activity)} · ${Intl.DateTimeFormat().resolvedOptions().timeZone || 'local time'}`;
+      if (disposed || generation !== restartGeneration) return;
+      $('#today-count').textContent = todayText(activity);
     }, () => { /* Unreadable history hides the line; typing is unaffected. */ });
   }
 
@@ -675,7 +697,10 @@ async function practice(requested: URLSearchParams = new URLSearchParams(locatio
     // The result replaces the passage in place and stays readable even if IndexedDB is unavailable.
     const completion = $('#completion');
     completion.hidden = false;
-    completion.innerHTML = resultPanel(source, identity);
+    const bookmark = source.settings.text === 'custom' && savedText;
+    const submitted = bookmark ? source.sentences.filter(sentence => sentence.submitted).length : 0;
+    completion.innerHTML = resultPanel(source, identity, Boolean(bookmark && repeated(submitted)));
+    if (bookmark) advanceCustomText(bookmark, submitted);
     const refreshSavedContext = mountResultInsights(source, false);
     const generation = restartGeneration;
     const record = newSaveRecord(source);
@@ -703,7 +728,7 @@ async function practice(requested: URLSearchParams = new URLSearchParams(locatio
         $('#save-state').textContent = 'Saved in this browser.';
         $('#retry-save').hidden = true;
         $('#full-result').hidden = false;
-        refreshToday(source);
+        refreshToday();
       } else {
         permanentlyRejected = settled === 'rejected';
         $('#save-state').className = 'micro save-state is-failed'; // presentation only: the notice treatment
@@ -780,7 +805,7 @@ async function practice(requested: URLSearchParams = new URLSearchParams(locatio
       prepAbort?.abort();
       fallbackForBlock = true;
       coach = null;
-      coachMessage = 'Saved timings changed, so this block is general.';
+      coachMessage = 'Saved timings changed, so this block is General.';
       before = null; key = null; input.value = '';
       installPair(null);
       showCoach();
@@ -799,7 +824,7 @@ async function practice(requested: URLSearchParams = new URLSearchParams(locatio
       const submitted = engine.submittedSummaries.at(-1);
       previousPromptText = submitted?.promptText ?? snapshot.prompt.text;
       previousResponse = submitted?.response ?? snapshot.value;
-      if (mode === 'assessment' && submitted?.eligible) runHistory = appendHistory(runHistory, submitted);
+      if (mode === 'assessment' && !textKind() && submitted?.eligible) runHistory = appendHistory(runHistory, submitted);
       prepare(now);
     }
     if (input.value !== acceptedValue) input.value = acceptedValue;
@@ -826,9 +851,12 @@ async function practice(requested: URLSearchParams = new URLSearchParams(locatio
   input.addEventListener('blur', interrupt);
   window.addEventListener('blur', interrupt);
   document.addEventListener('visibilitychange', () => { if (document.hidden) interrupt(); });
-  window.addEventListener('pagehide', () => { disposed = true; restartGeneration++; clearInterval(timer); prepAbort?.abort(); unsubscribe(); if (!finished) engine.abort(performance.now()); });
+  window.addEventListener('pagehide', () => { disposed = true; restartGeneration++; clearInterval(timer); prepAbort?.abort(); whySize.disconnect(); unsubscribe(); if (!finished) engine.abort(performance.now()); });
   window.addEventListener('pageshow', (event) => { if (event.persisted) location.reload(); });
-  input.addEventListener('focus', () => { stage.dataset.focus = 'in'; });
+  input.addEventListener('focus', () => {
+    stage.dataset.focus = 'in';
+    if (why.open) why.api.close();
+  });
   input.addEventListener('blur', () => { stage.dataset.focus = 'out'; });
   // Focus recovery is contextual: a real button, a click on blank stage space, and Enter only
   // from neutral focus. There is no global printable-key capture.
@@ -902,14 +930,27 @@ async function practice(requested: URLSearchParams = new URLSearchParams(locatio
   }
   duration.addEventListener('valuechange', guard('duration', value => SUPPORTED_DURATIONS.some(supported => String(supported / 1000) === value)));
   practiceKind?.addEventListener('valuechange', guard('practice', value => value === 'general' || value === 'manual' || value === 'recommended' || (value === 'word' && !!initialWord)));
+  const updateTextControls = mountRealTextControls(mode === 'assessment', readCustomText, custom => {
+    useCustom = custom;
+    changeSettings();
+  });
+  $('#real-text').onclick = () => {
+    if (!textAvailable() || engine.state === 'running' || restarting || disposed) return;
+    realText = !realText;
+    changeSettings();
+  };
   const changeSettings = () => {
     if (disposed || engine.state === 'running') return;
     if (restarting) { settingsPending = true; return; }
+    savedText = realText && useCustom ? readCustomText() : null;
     durationMs = parseDuration(String(duration.value)).durationMs;
-    if (sourceAssessmentId && origin && !compatibleSettings(origin.settings, settings(durationMs))) {
+    if (sourceAssessmentId && origin && origin.settings.durationMs !== durationMs) {
       sourceAssessmentId = undefined; excluded = []; lineageMessage = 'The duration differs from the original assessment.';
     }
     const url = new URL(location.href);
+    if (url.searchParams.has('text') || url.searchParams.has('retest')) {
+      url.searchParams.set('text', realText ? useCustom ? 'custom' : 'real' : 'standard');
+    }
     url.searchParams.set('duration', String(durationMs / 1000));
     url.searchParams.delete('qwerty');
     params.set('duration', String(durationMs / 1000));
@@ -925,7 +966,7 @@ async function practice(requested: URLSearchParams = new URLSearchParams(locatio
     // A deliberate choice is remembered locally; `/` keeps its clean URL.
     // A word target belongs to its exercise link. Keep the user's usual practice choice on returning home.
     const choice = kind === 'word' ? loadPreferences().practice : { ...(practiceKind ? {kind} : {}), ...(kind === 'manual' && manualPair ? {pair: pairValue()} : {}) };
-    savePreferences(mode, {...choice, durationSeconds: durationMs / 1000});
+    savePreferences(mode, {...choice, durationSeconds: durationMs / 1000, realText, customText: useCustom});
     if (!options.home) window.history.replaceState(null, '', url);
     repeatRequested = finished;
     void $('#restart').onclick?.call(stage, new PointerEvent('click'));
@@ -945,6 +986,9 @@ async function practice(requested: URLSearchParams = new URLSearchParams(locatio
     before = null; key = null; composing = false;
     allowTabExit = false;
     frozen = null; coach = null; suggestedPair = null; coachMessage = ''; fallbackForBlock = false;
+    // An unfinished block reuses its own starting bookmark, even if another tab has moved on.
+    if (finished && realText && useCustom) savedText = readCustomText();
+    practiceChoice = parsePracticeChoice(mode === 'practice' ? params.get('practice') : null, params.get('pair'), manualPairs, params.get('word'));
     if (originId) {
       let refreshedOrigin: SessionResult | null = null;
       try { refreshedOrigin = await getResult(originId) ?? null; }
@@ -952,17 +996,16 @@ async function practice(requested: URLSearchParams = new URLSearchParams(locatio
       if (disposed || generation !== restartGeneration) return;
       origin = refreshedOrigin;
       if (params.has('retest')) {
-        const resolved = resolveRetest(origin, settings(durationMs), assessmentPrompts);
+        const resolved = resolveRetest(origin, settings(durationMs, textKind()), assessmentBank(textKind()));
         sourceAssessmentId = resolved.kind === 'retest' ? resolved.sourceAssessmentId : undefined;
         excluded = resolved.kind === 'retest' ? resolved.excludedPromptIds : [];
         lineageMessage = resolved.kind === 'retest' ? '' : `New assessment: ${resolved.reason}`;
         $('#exercise-intro').textContent = `English · lowercase · ${resolved.kind === 'retest' ? 'fresh assessment passages' : 'short sentences'}`;
       } else if (mode === 'practice') {
-        sourceAssessmentId = origin?.mode === 'assessment' && origin.eligibleForProgress && compatible(origin, settings(durationMs)) ? origin.id : undefined;
+        sourceAssessmentId = origin?.mode === 'assessment' && origin.eligibleForProgress && compatible(origin, settings(durationMs, textKind())) ? origin.id : undefined;
         lineageMessage = sourceAssessmentId ? '' : 'Practice origin is unavailable or incompatible; a later assessment will start fresh.';
       }
     }
-    practiceChoice = parsePracticeChoice(mode === 'practice' ? params.get('practice') : null, params.get('pair'), manualPairs, params.get('word'));
     if (practiceKind && manualPair) {
       practiceKind.value = practiceChoice.kind;
       showPair(practiceChoice.kind === 'manual', practiceChoice.pair);
@@ -980,12 +1023,13 @@ async function practice(requested: URLSearchParams = new URLSearchParams(locatio
     finished = false;
     $('#completion').hidden = true;
     $('#completion').innerHTML = '';
-    $('#today-summary').textContent = '';
+    $('#today-count').textContent = '';
     lastPromptKey = '';
     lastState = '';
     clearSlot();
     prepare();
     restarting = false;
+    experimentControls?.update();
     paint();
     input.disabled = false;
     $<HTMLButtonElement>('#restart').disabled = false;
@@ -997,7 +1041,14 @@ async function practice(requested: URLSearchParams = new URLSearchParams(locatio
   };
   // Saved timing history arrives after the stage is ready. It may refine predictions, never the
   // prompts or predictions the person has already seen; a failure leaves practice untouched.
+  if (mode === 'practice') experimentControls = connectExperimentPractice(input, () => practiceChoice, () => durationMs,
+    requested.get('experiment'), initialSchedule, () => !disposed && !finished && !restarting && engine.state === 'idle', () => prepare(), () => {
+      if (!practiceKind || !manualPair) return;
+      practiceKind.value = 'manual'; showPair(true);
+      void loadPairs().then(() => { manualPair.open = true; manualPair.querySelector('button')?.focus(); });
+    });
   function loadEvidence() {
+    if (textKind()) return;
     const evidenceGeneration = restartGeneration;
     const evidenceEngine = engine;
     void calibration(settings(durationMs)).then(loaded => {
@@ -1023,25 +1074,6 @@ async function practice(requested: URLSearchParams = new URLSearchParams(locatio
   else if (mode === 'practice' && params.get('practice') === 'word' && practiceChoice.reason) warning(practiceChoice.reason);
 }
 
-// Committed passages keep static positional error marks; they are rendered once per commit.
-function renderCommitted(target: HTMLElement, promptText: string, response: string) {
-  target.replaceChildren();
-  let run = '';
-  let runWrong = false;
-  const flush = () => {
-    if (!run) return;
-    if (runWrong) { const mark = document.createElement('span'); mark.className = 'missed'; mark.textContent = run; target.append(mark); }
-    else target.append(run);
-    run = '';
-  };
-  for (let index = 0; index < promptText.length; index++) {
-    const wrong = response[index] !== promptText[index];
-    if (wrong !== runWrong) { flush(); runWrong = wrong; }
-    run += promptText[index];
-  }
-  flush();
-}
-
 function integrityCopy(flags: readonly string[], undoUsed: boolean) {
   // Newest flag wins (engine flags keep insertion order). Copy states today's behaviour exactly.
   const newest = flags.at(-1);
@@ -1065,19 +1097,37 @@ function resultSections(source: SavedSource, level: 2 | 3) {
 }
 
 function mountResultInsights(source: SavedSource, saved = true, level: 2 | 3 = 3) {
+  const target = drillTarget(source);
+  if (target) mountDrillFocus($('#drill-focus'), source, target, level);
+  else if (journeyBlock(source).sentences.length) {
+    const findings = $('#key-observation');
+    void readJourneys(source).then(journeys => {
+      const completed = journeys.filter(j => j.end?.id === source.id);
+      if (completed.length && findings.isConnected) {
+        const line = document.createElement('div');
+        line.className = 'graduation-line';
+        for (const j of completed) {
+          const text = document.createElement('p');
+          text.textContent = graduationLine(j);
+          line.append(text);
+        }
+        findings.before(line);
+      }
+    }, () => { /* A graduation needs its saved evidence. */ });
+  }
   const keys = summarizeResultKeys(source);
   const patterns = mountPatternResult($('#result-patterns'), source, { practiceHref, level });
   mountResultKeys($('#letter-inspector'), source, { confusions: patterns.trackedPassages ? patterns.confusions : [] });
-  renderFindings($('#key-observation'), keys, runFindings(keys, patterns, practiceHref));
+  renderFindings($('#key-observation'), keys, runFindings(keys, patterns, practiceHref, 3, target));
   return mountResultPairInsights($('#result-pairs'), source, saved, level);
 }
 
-const figuresHtml = (source: SavedSource) => `<dl class="result-figures"><div><dt>wpm</dt><dd>${format(source.metrics.wpm)}</dd></div><div><dt>accuracy</dt><dd>${accuracy(source.metrics.accuracy)}</dd></div></dl>`;
+const focusHost = '<section class="drill-focus" id="drill-focus" aria-labelledby="focus-glyph"></section>';
+const figuresHtml = (source: SavedSource) => `${drillTarget(source) ? focusHost : ''}<dl class="result-figures"><div><dt>wpm</dt><dd>${format(source.metrics.wpm)}</dd></div><div><dt>accuracy</dt><dd>${accuracy(source.metrics.accuracy)}</dd></div></dl>`;
 
-function resultPanel(source: SessionResult, identity: { label: string }) {
-  const seconds = source.settings.durationMs / 1000;
+function resultPanel(source: SessionResult, identity: { label: string }, repeated = false) {
   const flagged = !source.eligibleForProgress;
-  const label = `${identity.label} · ${seconds} s · complete`;
+  const label = bindSeparators(completedLabel(source, identity.label, repeated));
   const timedFlag = flagged ? `<p class="result-flag">${source.metrics.accuracy === null ? 'Excluded from progress: Undo or an unsupported edit was used, so accuracy is unavailable.' : flaggedLine}</p>` : '';
   const body = `${figuresHtml(source)}<div class="findings" id="key-observation"></div>${source.settings.qwerty ? '' : `<p class="result-flag">${keyboardResultLine}</p>`}${timedFlag}`;
   return `<h2 class="micro result-label">${esc(label)}</h2>
@@ -1108,6 +1158,7 @@ async function todayActivity(): Promise<Activity> {
   return activity;
 }
 function countActivity(activity: Activity, result: SessionResult) {
+  if (isExperimentCheck(result)) return;
   if (result.mode === 'assessment') { activity.assessments++; return; }
   if (result.eligibleForProgress) { activity.practice++; activity.practiceMs += result.metrics.elapsedMs; }
   else { activity.flagged++; activity.flaggedMs += result.metrics.elapsedMs; }
@@ -1128,20 +1179,19 @@ function renderActivity(history: readonly SessionResult[]) {
   const zone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'this device’s time zone';
   const today = new Date(); today.setHours(0, 0, 0, 0);
   const weekStart = new Date(today); weekStart.setDate(weekStart.getDate() - 6);
+  const tomorrow = new Date(today); tomorrow.setDate(tomorrow.getDate() + 1);
   const day: Activity = {practice: 0, practiceMs: 0, flagged: 0, flaggedMs: 0, assessments: 0, complete: true};
   const week: Activity = {...day};
   const days = new Set<string>();
   for (const result of history) {
     const completed = new Date(result.completedAt);
-    if (completed >= weekStart) { countActivity(week, result); if (result.mode === 'practice') days.add(completed.toDateString()); }
+    if (completed >= tomorrow) continue;
+    if (completed >= weekStart) { countActivity(week, result); if (result.mode === 'practice' && result.eligibleForProgress) days.add(completed.toDateString()); }
     if (completed >= today) countActivity(day, result);
   }
-  $('#activity-scope').textContent = `Local calendar days in ${zone}. Recorded session time is the elapsed time of saved blocks, not active typing time. Flagged blocks are counted separately and never as assessment evidence.`;
-  const cell = (label: string, value: string, note = '') => `<div><dt>${label}</dt><dd>${value}${note ? ` <small>${note}</small>` : ''}</dd></div>`;
-  $('#activity-grid').innerHTML = cell('today', `${day.practice} block${day.practice === 1 ? '' : 's'}`, sessionTime(day.practiceMs))
-    + cell('last 7 days', `${week.practice} block${week.practice === 1 ? '' : 's'}`, `${sessionTime(week.practiceMs)} · ${days.size} day${days.size === 1 ? '' : 's'}`)
-    + cell('flagged, 7 days', `${week.flagged}`, `${sessionTime(week.flaggedMs)} excluded`)
-    + cell('assessments, 7 days', `${week.assessments}`, 'trend below');
+  const blocks = (n: number) => `${n} block${n === 1 ? '' : 's'}`;
+  $('#activity-line').textContent = `Today: ${blocks(day.practice)}, ${sessionTime(day.practiceMs)} · last 7 days: ${blocks(week.practice)} on ${days.size} day${days.size === 1 ? '' : 's'}.`;
+  return `Local days in ${zone}. Activity counts recorded practice time and excludes flagged practice blocks (${week.flagged} in the last 7 days).`;
 }
 
 function download(value: unknown, name: string) {
@@ -1153,9 +1203,14 @@ function download(value: unknown, name: string) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-const shortDate = (value: string) => new Date(value).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
 // The saved run's own name: mode first, then the stored practice metadata. Never inferred from the text.
-function runTitle(result: SessionResult) {
+function runTitle(result: SessionResult, numbers?: ReadonlyMap<string, number>) {
+  const tag = result.experiment;
+  if (tag && tag.role !== 'practice') {
+    const round = numbers?.get(tag.roundId);
+    return 'Experiment check · ' + (tag.role === 'baseline' ? 'before' : 'after') + (round ? ' · Round ' + round : '');
+  }
+  if (result.settings.text) return `${result.mode === 'assessment' ? 'Assessment' : 'General practice'} · ${result.settings.text === 'custom' ? 'your text' : 'real text'}`;
   if (result.mode === 'assessment') return 'Assessment';
   if (result.wordDrill) return wordDrillLabel(result.wordDrill);
   if (result.manualDrill) return `Pair practice · ${result.manualDrill.pair}`;
@@ -1173,37 +1228,46 @@ async function results() {
   if (!saved) throw new Error('This result is not saved in this browser. It may have been deleted or created on another device.');
   if (isFiniteSource(saved)) { finiteResultPage(saved); return; }
   const result = saved;
+  const numbers = result.experiment ? await (await import('./experiment.ts')).roundNumbers().catch(() => undefined) : undefined;
+  const differentLength = result.manualDrill && result.settings.durationMs !== 30000 &&
+    await (await import('./experiment.ts')).wasScheduledPair(result).catch(() => false);
+  const practiceDay = result.experiment?.role === 'practice' ? result.experiment.day : null;
   const originId = result.mode === 'assessment' ? result.id : result.sourceAssessmentId;
   let origin: SessionResult | null = result.mode === 'assessment' ? result : null;
   if (result.mode === 'practice' && originId) {
     try { origin = await getResult(originId) ?? null; }
     catch { /* Optional origin cannot prevent exporting the valid current result. */ }
   }
-  const retest = resolveRetest(origin ?? null, settings(result.settings.durationMs), assessmentPrompts);
+  const retest = resolveRetest(origin ?? null, settings(result.settings.durationMs, result.settings.text), assessmentBank(result.settings.text));
   const seconds = result.settings.durationMs / 1000;
+  const textQuery = result.settings.text ? `&text=${result.settings.text}` : '';
   const replayChoice = result.wordDrill ? `word&word=${encodeURIComponent(result.wordDrill.word)}` :
     result.manualDrill ? `manual&pair=${encodeURIComponent(result.manualDrill.pair)}` :
     result.practiceFocus?.source === 'model' ? 'recommended' : 'general';
   // Findings first, then the actions, then the same ledger as the in-place result, its pace and the model check.
-  shell(`<div class="page-heading"><div><p class="eyebrow" id="result-date"></p><h1>${esc(runTitle(result))}</h1></div></div>
+  const target = drillTarget(result);
+  shell(`<div class="page-heading${target ? ' saved-drill-heading' : ''}"><div><p class="eyebrow" id="result-date"></p><h1>${esc(bindSeparators(target ? completedLabel(result, runTitle(result, numbers)) : runTitle(result, numbers)))}</h1></div></div>
     ${result.eligibleForProgress ? '' : '<p class="notice">This run includes interrupted or unsupported input. It is saved here and excluded from headline progress.</p>'}
     ${result.settings.qwerty ? '' : `<p class="notice">${keyboardResultLine}</p>`}
     <div class="result-page-figures">${figuresHtml(result)}<div class="findings" id="key-observation"></div></div>
+    ${practiceDay || differentLength ? '<p class="exp-result-note">' + (differentLength ? 'Only 30-second blocks count for an experiment day. ' :
+      'Counted for experiment day ' + practiceDay + '. ') + '<a class="go" href="./experiment.html">View experiment →</a></p>' : ''}
     <p id="origin-comparison" class="small"></p>
-    <div class="actions result-page-actions"><a class="button" id="next-action" href="./practice.html?mode=practice&practice=${replayChoice}&duration=${seconds}${originId ? `&from=${encodeURIComponent(originId)}` : ''}">Keep practising</a><a class="button secondary" id="retest" href="./practice.html">Take an assessment</a>
+    <div class="actions result-page-actions"><a class="button" id="next-action" href="./practice.html?mode=practice&practice=${replayChoice}&duration=${seconds}${textQuery}${originId ? `&from=${encodeURIComponent(originId)}` : ''}">Keep practising</a><a class="button secondary" id="retest" href="./practice.html">Take an assessment</a>
       <span class="actions-end"><button class="key key-small" id="export-result" type="button">export</button><button class="key key-small danger" id="delete-result" type="button">delete</button></span></div>
     <p id="retest-note" class="small"></p>
     <p id="result-status" class="status" role="status"></p>
     ${resultSections(result, 2)}
     <section class="insight" aria-labelledby="pace-title"><h2 id="pace-title" class="insight-label">Pace</h2><div class="insight-body"><div id="pace-chart" class="trend"></div><p id="pace-summary" class="insight-note"></p></div></section>
-    <section class="insight evidence" aria-labelledby="model-title"><h2 id="model-title" class="insight-label">Model check</h2><div class="insight-body">
-      <p class="insight-note">The Ridge model and its historical baseline predict each sentence before you type it. This compares them with the matching eligible timings.</p>
-      <details><summary>Predictions against this run</summary><ul id="prediction-comparison" class="list"></ul><p class="insight-note">These are geometric mean intervals, not per-keystroke error or proof of learning. <a class="go" href="./lab.html">Inspect the held-out benchmark →</a></p></details></div></section>`);
-  $('#result-date').textContent = `${date(result.completedAt)} · ${seconds} s · ${result.settings.inputMode === 'flow-v1' ? 'Space flow' : 'Legacy Enter'} · saved in this browser`;
+    <section class="insight evidence" aria-labelledby="model-title" ${isExperimentCheck(result) ? 'hidden' : ''}><h2 id="model-title" class="insight-label">Model check</h2><div class="insight-body">
+      ${result.settings.text ? "<p class='insight-note'>Predictions aren't made for real text.</p>" : `<p class="insight-note">The Ridge model and its historical baseline predict each sentence before you type it. This compares them with the matching eligible timings.</p>
+      <details><summary>Predictions against this run</summary><ul id="prediction-comparison" class="list"></ul><p class="insight-note">These are geometric mean intervals, not per-keystroke error or proof of learning. <a class="go" href="./lab.html">Inspect the held-out benchmark →</a></p></details>`}</div></section>`);
+  $('#result-date').textContent = bindSeparators(`${date(result.completedAt)}${target ? '' : isExperimentCheck(result) ? ' · ' + sessionTime(result.metrics.elapsedMs) + ' active' : ` · ${seconds} s`} · ${result.settings.inputMode === 'flow-v1' ? 'Space flow' : 'Legacy Enter'} · saved in this browser`);
   storageNotice(getStorageDiagnostics());
   const next = $<HTMLAnchorElement>('#next-action');
   const retestLink = $<HTMLAnchorElement>('#retest');
   retestLink.href = retest.kind === 'retest' ? `./practice.html?retest=${encodeURIComponent(retest.sourceAssessmentId)}&duration=${seconds}` : `./practice.html?duration=${seconds}`;
+  if (result.mode === 'assessment' && textQuery) retestLink.href += textQuery;
   if (result.mode === 'assessment') {
     // Suggested explains its own focus on the practice page from saved typing; this page never re-selects one.
     next.textContent = 'Start practice';
@@ -1218,10 +1282,11 @@ async function results() {
     let comparisonOrigin: SessionResult | null = null;
     try { comparisonOrigin = await getResult(result.sourceAssessmentId) ?? null; }
     catch { /* Corrupt or unreadable lineage is unavailable comparison evidence. */ }
-    const compatible = resolveRetest(comparisonOrigin ?? null, result.settings, assessmentPrompts);
+    const compatible = resolveRetest(comparisonOrigin ?? null, result.settings, assessmentBank(result.settings.text));
     $('#origin-comparison').textContent = compatible.kind === 'retest' && result.eligibleForProgress && comparisonOrigin ? `Compared with your originating assessment (${date(comparisonOrigin.completedAt)}): ${format(result.metrics.wpm - comparisonOrigin.metrics.wpm)} WPM change; ${accuracy(result.metrics.accuracy)} vs ${accuracy(comparisonOrigin.metrics.accuracy)} accuracy. Passage variation matters; this does not establish a practice effect.` : 'Origin comparison unavailable: the original assessment is missing, incompatible or this retest is flagged.';
   }
-  renderPredictionComparison(result);
+  if (isExperimentCheck(result)) { next.href = './experiment.html'; next.textContent = 'View experiment'; retestLink.hidden = true; }
+  if (!result.settings.text && !isExperimentCheck(result)) renderPredictionComparison(result);
   renderResultDetails(result);
   $('#export-result').onclick = () => download(result, `typeforge-${result.id}.json`);
   $('#delete-result').onclick = async () => {
@@ -1234,8 +1299,8 @@ async function results() {
 // A saved early-ended Suggested block: readable and exportable as itself, never cast to a timed result.
 function finiteResultPage(result: FinitePracticeResult) {
   const flagged = result.qualityFlags.length > 0;
-  shell(`<div class="page-heading"><div><p class="eyebrow" id="result-date"></p><h1 id="finite-title"></h1></div></div>
-    ${flagged ? `<p class="notice">${flaggedLine}</p>` : `<div class="result-page-figures">${figuresHtml(result)}<div class="findings" id="key-observation"></div></div><p class="small" id="finite-figures"></p>`}
+  shell(`<div class="page-heading saved-drill-heading"><div><p class="eyebrow" id="result-date"></p><h1 id="finite-title"></h1></div></div>
+    ${flagged ? `<p class="notice">${flaggedLine}</p>${focusHost}` : `<div class="result-page-figures">${figuresHtml(result)}<div class="findings" id="key-observation"></div></div><p class="small" id="finite-figures"></p>`}
     <div class="actions result-page-actions"><a class="button" href="./index.html?mode=practice&practice=recommended&duration=30">Suggested again</a><a class="button secondary" href="./index.html?mode=practice&practice=general">General practice</a>
       <span class="actions-end"><button class="key key-small" id="export-result" type="button">export</button><button class="key key-small danger" id="delete-result" type="button">delete</button></span></div>
     <p id="result-status" class="status" role="status"></p>
@@ -1332,13 +1397,15 @@ function median(values: readonly number[]) {
   const middle = sorted.length >> 1;
   return sorted.length % 2 ? sorted[middle]! : (sorted[middle - 1]! + sorted[middle]!) / 2;
 }
-const isGeneralPractice = (result: SessionResult) => result.mode === 'practice' && result.eligibleForProgress && result.settings.inputMode === 'flow-v1'
-  && !result.manualDrill && !result.wordDrill && !result.practiceFocus && result.settings.corpusVersion === CORPUS_VERSION;
+const isGeneralPractice = (result: SessionResult, text?: 'real') => !isExperimentCheck(result) && result.mode === 'practice' && result.eligibleForProgress && result.settings.inputMode === 'flow-v1'
+  && result.settings.text === text && !result.manualDrill && !result.wordDrill && !result.practiceFocus && result.settings.corpusVersion === CORPUS_VERSION;
 
-function renderPracticeTrend(host: HTMLElement, history: readonly SessionResult[]) {
-  const general = history.filter(isGeneralPractice);
+function renderPracticeTrend(host: HTMLElement, history: readonly SessionResult[], text?: 'real') {
+  const general = history.filter(run => isGeneralPractice(run, text));
+  const label = text ? 'real-text General practice' : 'General practice';
+  const chartId = text ? 'real-chart' : 'practice-chart';
   if (!general.length) {
-    host.innerHTML = '<p class="insight-note">Complete an uninterrupted General practice block to start this chart. Pair, word and Suggested practice stay separate.</p>';
+    host.innerHTML = `<p class="insight-note">Complete an uninterrupted ${label} block to start this chart.${text ? '' : ' Pair, word and Suggested practice stay separate.'}</p>`;
     return;
   }
   const durations = [...new Set(general.map(result => result.settings.durationMs))].sort((a, b) => a - b);
@@ -1351,11 +1418,11 @@ function renderPracticeTrend(host: HTMLElement, history: readonly SessionResult[
     const chooser = durations.length > 1 ? `<div class="actions" role="group" aria-label="Block length">${durations.map(value =>
       `<button type="button" class="key key-small" data-duration="${value}" aria-pressed="${value === durationMs}">${value / 1000} s</button>`).join('')}</div>` : '';
     const middle = recent.length > 1 ? ` Median of the latest ${recent.length}: <strong>${format(median(recent.map(result => result.metrics.wpm)))} WPM</strong>${accuracies.length ? `, ${accuracy(median(accuracies))}` : ''}.` : '';
-    host.innerHTML = `${chooser}<div class="trend" id="practice-chart"></div>
+    host.innerHTML = `${chooser}<div class="trend" id="${chartId}"></div>
       <p class="trend-summary">Latest <strong>${format(latest.metrics.wpm)} WPM</strong>, ${accuracy(latest.metrics.accuracy)} accuracy.${middle} Best: ${format(Math.max(...matching.map(result => result.metrics.wpm)))} WPM.</p>
-      <p class="insight-note">${matching.length} General practice ${matching.length === 1 ? 'block' : 'blocks'} at ${durationMs / 1000} s${matching.length > runs.length ? `, latest ${runs.length} charted` : ''}. Passages differ between blocks, so one block’s change is mostly noise. Pair, word and Suggested practice are not included.</p>`;
-    drawLineChart($('#practice-chart'), runs.map((result, index) => ({ x: index, y: result.metrics.wpm })), {
-      label: `WPM for ${runs.length} General practice blocks at ${durationMs / 1000} seconds, oldest to newest; the summary follows.`,
+      <p class="insight-note">${matching.length} ${label} ${matching.length === 1 ? 'block' : 'blocks'} at ${durationMs / 1000} s${matching.length > runs.length ? `, latest ${runs.length} charted` : ''}.${text ? '' : ' Passages differ between blocks, so one block’s change is mostly noise. Pair, word and Suggested practice are not included.'}</p>`;
+    drawLineChart($('#' + chartId), runs.map((result, index) => ({ x: index, y: result.metrics.wpm })), {
+      label: `WPM for ${runs.length} ${label} blocks at ${durationMs / 1000} seconds, oldest to newest; the summary follows.`,
       unit: 'wpm', dots: true, xLabels: [shortDate(runs[0]!.completedAt), shortDate(latest.completedAt)],
     });
     host.querySelectorAll<HTMLButtonElement>('[data-duration]').forEach(button => {
@@ -1371,24 +1438,30 @@ function renderPracticeTrend(host: HTMLElement, history: readonly SessionResult[
 
 async function progress() {
   const rows = await listSavedSources();
-  const history = rows.filter((source): source is SessionResult => !isFiniteSource(source));
-  // Ledger order: how much, how fast, what keeps slipping, which pairs are slow, then the raw sessions.
-  shell(`<div class="page-heading"><div><p class="eyebrow">Small steps, saved</p><h1>Your practice, over time.</h1><p class="small">History is saved in this browser. Export it to keep a separate copy.</p></div><div class="actions"><a class="button" href="./index.html">Practise</a><a class="button secondary" href="./practice.html">New assessment</a></div></div>
-    <section class="insight activity" aria-labelledby="activity-title"><h2 id="activity-title" class="insight-label">Activity</h2><div class="insight-body"><dl class="activity-grid" id="activity-grid"></dl><p id="activity-scope" class="insight-note"></p></div></section>
+  const timed = rows.filter((source): source is SessionResult => !isFiniteSource(source));
+  const history = timed.filter(source => !isExperimentCheck(source));
+  const real = history.some(r => r.mode === 'practice' && r.settings.text === 'real');
+  shell(`<div class="page-heading progress-heading"><div><p class="eyebrow">Small steps, saved</p><h1>Your practice, over time.</h1><p class="small">History is saved in this browser. Export it to keep a separate copy.</p><p id="activity-line" class="activity-line"></p></div><div class="actions"><a class="button" href="./index.html">Practise</a><a class="button secondary" href="./practice.html">New assessment</a></div></div>
+    <div id="pair-progress"></div><div id="experiment-progress"></div>
     <section class="insight" aria-labelledby="speed-title"><h2 id="speed-title" class="insight-label">Speed</h2><div class="insight-body">
       <h3>General practice</h3><div id="practice-trend" class="insight-stack"></div>
-      <h3>Assessments</h3><div id="trend-chart" class="trend"></div><p id="trend-summary" class="insight-note"></p></div></section>
-    <div id="pattern-history"></div><div id="pair-progress"></div>
+      <h3>Assessments</h3><div id="trend-chart" class="trend"></div><p id="trend-summary" class="insight-note"></p>
+      ${real ? '<h3>Real text</h3><div id="real-trend" class="insight-stack"></div><p class="insight-note">Capitals and punctuation make real text slower, so it has its own trend. Real-text assessments and your own text are listed under Sessions.</p>' : ''}</div></section>
+    <div id="pattern-history"></div>
     <div id="history-content"></div><p id="history-status" class="status" role="status"></p>`);
-  renderActivity(history);
+  const activityScope = renderActivity(history);
   renderPracticeTrend($('#practice-trend'), history);
+  if (real) renderPracticeTrend($('#real-trend'), history, 'real');
   const notices = getStorageDiagnostics();
   mountPatternHistory($('#pattern-history'), rows, { practiceHref, historyIncomplete: notices.length > 0 });
+  const expHost = $('#experiment-progress');
+  void import('./experiment-progress.ts').then(m => m.mountExperimentProgress(expHost))
+    .catch(() => { /* The experiment card is optional; leaving the page can abort its load. */ });
   const pairHost = $('#pair-progress');
   void mountPairProgress(pairHost, rows, new URLSearchParams(location.search))
     .catch(() => { pairHost.textContent = 'Letter-pair progress could not be loaded.'; });
   storageNotice(notices);
-  const newest = history.find((result) => result.mode === 'assessment' && result.eligibleForProgress && result.settings.qwerty && result.settings.corpusVersion === CORPUS_VERSION);
+  const newest = history.find((result) => !isExperimentCheck(result) && !result.settings.text && result.mode === 'assessment' && result.eligibleForProgress && result.settings.qwerty && result.settings.corpusVersion === CORPUS_VERSION);
   const valid = newest ? history.filter(result => result.mode === 'assessment' && result.eligibleForProgress && compatible(result, newest.settings)) : [];
   const recent = valid.slice(0, 5);
   $('#trend-summary').textContent = recent.length ? `${format(recent.reduce((sum, result) => sum + result.metrics.wpm, 0) / recent.length)} WPM average across your latest ${recent.length} eligible assessment${recent.length === 1 ? '' : 's'}. Best: ${format(Math.max(...valid.map((result) => result.metrics.wpm)))} WPM. Bucket: ${newest!.settings.durationMs / 1000}s · ${newest!.settings.inputMode === 'flow-v1' ? 'Space flow' : 'Legacy Enter'} · Physical QWERTY · ${newest!.settings.language} · ${newest!.settings.corpusVersion}. Only compatible settings are compared. Passage variation affects comparisons.` : 'Complete an uninterrupted assessment to start this trend. Practice sessions stay separate.';
@@ -1400,14 +1473,17 @@ async function progress() {
     });
   }
   if (!rows.length) {
-    $('#history-content').innerHTML = `<section class="panel empty"><h2>Everyone starts with one session.</h2><p class="lead">Your completed practice blocks and assessments will appear here.</p><a class="button" href="./index.html">Start practising</a></section>`;
+    $('#history-content').innerHTML = `<section class="insight" aria-labelledby="sessions-title"><h2 id="sessions-title" class="insight-label">Sessions</h2><div class="insight-body"><p>Your completed practice blocks and assessments will appear here.</p><p class="insight-note">${esc(activityScope)}</p></div></section>`;
     return;
   }
   $('#history-content').innerHTML = `<section class="insight" aria-labelledby="sessions-title"><h2 id="sessions-title" class="insight-label">Sessions</h2><div class="insight-body">
+    <p class="insight-note">${esc(activityScope)}</p>
     <div class="actions"><button id="export-history" class="key key-small" type="button">export history</button><button id="export-sources" class="key key-small" type="button">export all saved sources</button></div>
     <div class="table-scroll" tabindex="0" aria-label="Saved sessions; scroll horizontally for more columns"><table class="insight-table sessions-table"><caption class="sr-only">Your locally saved typing sessions, newest first</caption><thead><tr><th scope="col">Session</th><th scope="col">Mode</th><th scope="col">Length</th><th scope="col">WPM</th><th scope="col">Accuracy</th><th scope="col">Status</th></tr></thead><tbody id="history-rows"></tbody></table></div></div></section>`;
+  const numbers = timed.some(isExperimentCheck) ? await (await import('./experiment.ts')).roundNumbers().catch(() => undefined) : undefined;
   for (const result of rows) {
     const row = document.createElement('tr');
+    if (isExperimentCheck(result)) row.classList.add('exp-check-row');
     const first = document.createElement('td');
     const link = document.createElement('a');
     link.href = `./results.html?id=${encodeURIComponent(result.id)}`;
@@ -1418,7 +1494,7 @@ async function progress() {
     const values = isFiniteSource(result)
       ? [`Suggested practice · ${result.plan.pair}`, `${format(result.metrics.elapsedMs / 1000)} s of 30 · all ${result.plan.sentenceCount} sentences`,
         flagged ? '—' : format(result.metrics.wpm), flagged ? '—' : accuracy(result.metrics.accuracy), flagged ? 'Flagged' : 'Ended early · practice only']
-      : [runTitle(result), `${result.settings.durationMs / 1000}s · ${result.settings.inputMode === 'flow-v1' ? 'Space flow' : 'Legacy Enter'}`, format(result.metrics.wpm), accuracy(result.metrics.accuracy), result.eligibleForProgress ? 'Complete' : 'Flagged'];
+      : [runTitle(result, numbers), isExperimentCheck(result) ? sessionTime(result.metrics.elapsedMs) + ' active' : `${result.settings.durationMs / 1000}s · ${result.settings.inputMode === 'flow-v1' ? 'Space flow' : 'Legacy Enter'}`, format(result.metrics.wpm), accuracy(result.metrics.accuracy), result.eligibleForProgress ? 'Complete' : 'Flagged'];
     for (const value of values) {
       const cell = document.createElement('td');
       cell.textContent = value;
@@ -1427,45 +1503,33 @@ async function progress() {
     $('#history-rows').append(row);
   }
   // Keep the timed export format for people who already use it.
-  $('#export-history').onclick = () => download({ exportedAt: new Date().toISOString(), scope: 'this browser only', results: history }, 'typeforge-history.json');
+  $('#export-history').onclick = () => download({ exportedAt: new Date().toISOString(), scope: 'this browser only', results: timed }, 'typeforge-history.json');
   $('#export-sources').onclick = async () => {
     try { download({ schemaId: 'typeforge-saved-sources-export-v1', sources: await listSavedSources() }, 'typeforge-saved-sources.json'); }
     catch { $('#history-status').textContent = 'Saved sources could not be exported just now. Your history is unchanged; try again.'; }
   };
 }
 
-async function renderCoachReadout() {
-  const target = $('#coach-readout');
-  try {
-    const { coach, latestNonQwerty } = await savedCoachContext();
-    $('#last-keyboard').hidden = !latestNonQwerty;
-    if (!coach) { target.textContent = 'Saved typings or the coach model could not be read.'; return; }
-    const { speed, outside, fit, gaps } = coach;
-    const speedText = speed === null ? 'No saved letter-pair timings yet.' :
-      `<strong>${speedWpm(speed)} WPM</strong> · ${outside ? 'outside the training range. ' + speedNote : 'inside the training range of about 32 to 150 WPM.'}`;
-    let fitText = fit.coverage === null ? 'No pair checks yet' :
-      `<strong>${Math.round(100 * fit.coverage)}%</strong> inside the model’s 80% ranges · ${fit.inside} of ${fit.checks} pair checks across ${fit.sentences} ${fit.sentences === 1 ? 'sentence' : 'sentences'}`;
-    if (fit.sentences < FIT_MIN_SENTENCES) fitText += ` · the check starts at ${FIT_MIN_SENTENCES} sentences`;
-    let gapsText = 'No saved timings yet.';
-    if (coach.hasEvidence) {
-      gapsText = gaps.length ? gaps.map(g => `<strong>${g.pair}</strong> ${gapPercent(g.gap)}% slower`).join(' · ') + ' than expected at your speed.' :
-        'No pair is slower than expected at your speed.';
-    }
-    target.innerHTML = `<dl class="coach-readout"><div><dt>Letter-pair speed</dt><dd>${speedText}</dd></div>
-      <div><dt>Recent fit</dt><dd>${fitText}.</dd></div><div><dt>Largest pair gaps</dt><dd>${gapsText}</dd></div></dl>`;
-  } catch { target.textContent = 'Saved typings or the coach model could not be read.'; }
-}
-
-function lab() {
-  shell(`<div class="page-heading"><div><p class="eyebrow">Under the surface</p><h1>Machine learning. Open to inspection.</h1><p class="lead">How TypeForge estimates letter-pair timings on physical QWERTY keyboards.</p></div><span class="tag">EXPERIMENTAL · LOCAL INFERENCE</span></div>
-    <section class="panel" aria-labelledby="coach-heading"><h2 id="coach-heading">Your typing</h2>
-      <p class="small">What Suggested reads from your saved assessments and General practice.</p>
+async function lab() {
+  const { coachEvidence, personalLabReadout } = await import('./lab-coach.ts');
+  shell(`<div class="page-heading lab-heading"><div><p class="eyebrow">Under the surface</p><h1>Machine learning. Open to inspection.</h1><p class="lead">How TypeForge chooses your practice, and how well its models were tested.</p></div></div>
+    <section class="insight lab-personal" aria-labelledby="coach-heading"><h2 class="insight-label" id="coach-heading">Your typing</h2>
+      <div class="insight-body"><p class="insight-note">What Suggested reads from your saved assessments and General practice.</p>
       <p id="last-keyboard" class="small" hidden>${keyboardLabLine}</p>
-      <div id="coach-readout" aria-live="polite">Reading saved timings…</div></section>
-    <div id="lab-report"></div>
-    <section class="panel evidence"><h2>A small, inspectable architecture</h2><ol class="architecture"><li>Public data → bounded acquisition, checksums and exclusion audit</li><li>Python → participant/text holdouts, chronological history and baseline comparison</li><li>Versioned JSON → linear model evaluated locally in TypeScript</li><li>Native typing → frozen predictions, later observations, local IndexedDB results</li></ol><p class="small">No inference service. No guest keystrokes uploaded. No accounts or cloud synchronization in this local release.</p></section>
+      <div id="coach-readout" aria-live="polite">Reading saved timings…</div></div></section>
+    ${coachEvidence()}
+    <details class="lab-ridge"><summary><h2>Assessment model check (Ridge)</h2></summary>
+      <p class="insight-note">Assessment results compare TypeForge's experimental Ridge model and a historical baseline with your actual timings. Ridge doesn't choose your practice.</p>
+      <div id="lab-report"></div></details>
+    <section class="insight lab-architecture" aria-labelledby="lab-architecture-title"><h2 class="insight-label" id="lab-architecture-title">Architecture</h2>
+      <div class="insight-body"><ol class="architecture"><li>Public typing data is checked and split by typist before training.</li><li>Python fits the models and compares their predictions with later timings.</li><li>The L5 table runs in your browser and picks letter pairs for Suggested practice.</li><li>Ridge makes frozen predictions before each assessment sentence. Results compare them with the timings you actually typed.</li></ol></div></section>
     <div class="actions"><a class="button" href="./practice.html">Try an assessment</a><a class="button secondary" href="./index.html">Back to TypeForge</a></div>`);
-  void renderCoachReadout();
+  void savedCoachContext().then(({ coach, latestNonQwerty }) => {
+    const readout = personalLabReadout(coach);
+    $('#coach-readout').innerHTML = readout.html;
+    $('#lab-coverage').textContent = readout.coverage;
+    $('#last-keyboard').hidden = !latestNonQwerty;
+  });
   const report = generated['./generated/benchmark.json'] as Record<string, unknown> | undefined;
   const target = $('#lab-report');
   if (!artifact || !report || report.modelVersion !== artifact.modelVersion || report.reportVersion !== artifact.provenance.reportVersion) {
@@ -1480,7 +1544,7 @@ function lab() {
   const interval = (value: unknown) => Array.isArray(value) && value.length === 2 && value.every(finite) && value[0] <= value[1] ? `[${format(value[0])}, ${format(value[1])}] ms` : 'Unavailable';
   function section(title: string, description?: string) {
     const panel = document.createElement('section'); panel.className = 'panel evidence';
-    const heading = document.createElement('h2'); heading.textContent = title; panel.append(heading);
+    const heading = document.createElement('h3'); heading.textContent = title; panel.append(heading);
     if (description) { const p = document.createElement('p'); p.className = 'small'; p.textContent = description; panel.append(p); }
     target.append(panel); return panel;
   }
@@ -1563,9 +1627,10 @@ function lab() {
 
 try {
   if (page === 'practice') await practice();
+  else if (page === 'experiment') await (await import('./experiment-page.ts')).mountExperiment(shell, download);
   else if (page === 'results') await results();
   else if (page === 'progress') await progress();
-  else if (page === 'lab') lab();
+  else if (page === 'lab') await lab();
   else await home();
 } catch (error) {
   showError(error instanceof Error ? error.message : 'Browser storage is unavailable. Try again in a browser with local storage enabled.');

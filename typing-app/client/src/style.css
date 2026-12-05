@@ -292,6 +292,8 @@ summary { cursor: pointer; padding-block: 8px; }
   .slot::before { width: 112px; }
   .site-nav { display: none; }
   .nav-menu { display: block; }
+  .topbar :is(.brand, .nav-menu .key, .nav-menu-panel a),
+  .completion :is(.key, .text-button), .result-page-actions .key { min-width: 44px; min-height: 44px; }
   .main-stage { padding-top: 20px; }
   .rail { gap: 10px 8px; }
   .rail-group:has([value="word"]) { flex-wrap: wrap; }

@@ -1,5 +1,5 @@
 import { wordPracticeIntent, type PatternSummary, type PracticeIntent } from './pattern-stats.ts';
-import { isSparse, keyLabel, keyObservation, percent, type KeySummary } from './result-keys.ts';
+import { findingKey, keyLabel, keyObservation, type KeySummary } from './result-keys.ts';
 
 /** One observed thing from this run: a glyph subject (key, pair or word) and what happened to it. */
 export interface Finding {
@@ -22,14 +22,14 @@ const times = (n: number) => n === 1 ? 'once' : n === 2 ? 'twice' : `${n} times`
 /**
  * Up to `limit` findings, most actionable first: words that qualify for practice, observed
  * reversals, the most-missed key (with what was typed instead), then other repaired or wrong words.
- * A key with fewer than five first tries moves to the end.
  * Every count comes from the summaries; nothing is estimated.
  */
 export function runFindings(keys: KeySummary, patterns: PatternSummary | null,
-  practiceHref?: (intent: PracticeIntent) => string | undefined, limit = 3): Finding[] {
+  practiceHref?: (intent: PracticeIntent) => string | undefined, limit = 3, target?: PracticeIntent): Finding[] {
   const findings: Finding[] = [];
   const reported = new Set<string>();
-  const words = patterns?.trackedPassages ? patterns.words : [];
+  const practised = target?.kind === 'word' ? target.word : target?.pair;
+  const words = patterns?.trackedPassages ? patterns.words.filter(stats => stats.word !== practised) : [];
   for (const stats of words) {
     const intent = wordPracticeIntent(stats);
     if (!intent) continue;
@@ -43,29 +43,26 @@ export function runFindings(keys: KeySummary, patterns: PatternSummary | null,
     reported.add(stats.word);
   }
   for (const pair of patterns?.trackedPassages ? patterns.pairs : []) {
-    if (!pair.swaps) continue;
-    const inWords = [...pair.byWord].filter(([, counts]) => counts.swaps).map(([word]) => word);
+    if (!pair.swaps || pair.pair === practised) continue;
+    const inWords = [...pair.byWord].filter(([word, counts]) => counts.swaps && word !== practised).map(([word]) => word);
     findings.push({ subject: pair.pair,
       detail: `typed ${quote(pair.pair[1]! + pair.pair[0]!)} instead${pair.swaps > 1 ? `, ${times(pair.swaps)}` : ''}${inWords.length ? `, in ${list(inWords, 2)}` : ''}` });
   }
-  const key = keys.ranked[0];
-  let keyFinding: Finding | undefined;
-  if (key && key.misses && keys.tracked) {
+  const key = findingKey(keys);
+  if (key) {
     const swaps = (patterns?.confusions ?? []).filter(row => row.expected === key.key);
     const top = swaps[0];
-    const instead = top && top.count > 1 ? `, typed ${top.actual === ' ' ? 'Space' : quote(top.actual)} ${top.count === key.misses ? (key.misses === 2 ? 'both times' : 'each time') : times(top.count)}` : '';
-    keyFinding = { subject: keyLabel(key.key),
-      detail: `missed ${key.misses} of ${key.attempts} first ${key.attempts === 1 ? 'try' : 'tries'} (${percent(key.misses, key.attempts)})${instead}${isSparse(key.attempts) ? ' · few tries' : ''}` };
+    const instead = top && top.count > 1 ? `, typed ${top.actual === ' ' ? 'Space' : quote(top.actual)} ${top.count === key.misses ? 'each time' : times(top.count)}` : '';
+    const rate = Math.round(100 * key.misses / key.attempts);
+    const percent = rate === 0 ? '<1' : rate === 100 && key.misses < key.attempts ? '>99' : rate;
+    findings.push({ subject: keyLabel(key.key),
+      detail: `missed ${key.misses} of ${key.attempts} first tries (${percent}%)${instead}` });
   }
-  // A key seen only a few times is weaker evidence than a word's outcome, so it ranks after them.
-  const sparseKey = key !== undefined && isSparse(key.attempts);
-  if (keyFinding && !sparseKey) findings.push(keyFinding);
   // A repair opens with a deletion, so only words that also finished correct count as repaired here.
   const repaired = words.filter(stats => stats.repairs > 0 && stats.outcome.correct > 0 && !stats.outcome.incorrect && !reported.has(stats.word)).map(stats => stats.word);
   if (repaired.length) findings.push({ subject: `${repaired.length} ${repaired.length === 1 ? 'word' : 'words'}`, count: true, detail: `repaired after a slip: ${list(repaired)}` });
   const wrong = words.filter(stats => stats.outcome.incorrect > 0 && !reported.has(stats.word)).map(stats => stats.word);
   if (wrong.length) findings.push({ subject: `${wrong.length} ${wrong.length === 1 ? 'word' : 'words'}`, count: true, detail: `left with a mistake: ${list(wrong)}` });
-  if (keyFinding && sparseKey) findings.push(keyFinding);
   return findings.slice(0, limit);
 }
 
@@ -73,8 +70,10 @@ export function runFindings(keys: KeySummary, patterns: PatternSummary | null,
 export function renderFindings(host: HTMLElement, keys: KeySummary, findings: readonly Finding[]) {
   host.replaceChildren();
   if (!findings.length) {
+    const observation = keyObservation(keys);
+    if (!observation) return;
     const line = document.createElement('p');
-    line.textContent = keyObservation(keys);
+    line.textContent = observation;
     host.append(line);
     return;
   }

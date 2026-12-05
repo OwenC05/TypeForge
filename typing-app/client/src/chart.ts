@@ -55,14 +55,20 @@ function render(host: HTMLElement, points: readonly ChartPoint[], options: Chart
 
 const observed = new WeakMap<HTMLElement, ResizeObserver>();
 export function drawLineChart(host: HTMLElement, points: readonly ChartPoint[], options: ChartOptions) {
+  observed.get(host)?.disconnect();
+  observed.delete(host);
   if (!points.length) { host.replaceChildren(); return; }
   render(host, points, options);
-  observed.get(host)?.disconnect();
   if (typeof ResizeObserver === 'undefined') return;
   let width = host.clientWidth;
   const watcher = new ResizeObserver(() => {
     if (!host.isConnected) { watcher.disconnect(); return; }
-    if (host.clientWidth !== width) { width = host.clientWidth; render(host, points, options); }
+    if (host.clientWidth === width) return;
+    requestAnimationFrame(() => {
+      if (!host.isConnected || observed.get(host) !== watcher || host.clientWidth === width) return;
+      width = host.clientWidth;
+      render(host, points, options);
+    });
   });
   watcher.observe(host);
   observed.set(host, watcher);

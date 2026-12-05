@@ -1,4 +1,5 @@
 import type { PracticeFocus } from './profile.ts';
+import { CHECK_LIMIT_MS, type ExperimentTag } from './experiment-tag.ts';
 import { isWordDrill, type WordDrill } from './word-drill.ts';
 import { pairPositions } from './model.ts';
 import { SentenceEvidenceCapture, type TypingEvidenceV1 } from './typing-evidence.ts';
@@ -6,6 +7,7 @@ export const SUPPORTED_DURATIONS = [15000, 30000, 60000, 120000] as const;
 export type DurationMs = typeof SUPPORTED_DURATIONS[number];
 export const DURATION_MS = 60_000;
 export const MAX_PROMPT_LENGTH = 300;
+export const REAL_PASSAGE_LIMIT = 49;
 export const MAX_RESPONSE_LENGTH = 600;
 export const MAX_SENTENCES = 256;
 export const MAX_ATTEMPTS = 16384;
@@ -77,6 +79,7 @@ export interface StoppedSnapshot {
   metrics: Metrics; sentences: SentenceSummary[]; value: string;
 }
 export interface SessionResult {
+  experiment?: ExperimentTag;
   wordDrill?: WordDrill;
   manualDrill?: ManualDrill;
   practiceFocus?: PracticeFocus;
@@ -87,7 +90,7 @@ export interface SessionResult {
   metricVersion: 1;
   completedAt: string;
   mode: 'assessment' | 'practice';
-  settings: { inputMode?: 'flow-v1'; durationMs: DurationMs; language: 'en'; qwerty: boolean; corpusVersion: string };
+  settings: { inputMode?: 'flow-v1'; durationMs: DurationMs | typeof CHECK_LIMIT_MS; language: 'en'; qwerty: boolean; corpusVersion: string; text?: 'real' | 'custom' };
   qualityFlags: RunFlag[];
   eligibleForProgress: boolean;
   metrics: Metrics;
@@ -95,6 +98,9 @@ export interface SessionResult {
   chartSamples: ChartSample[];
 }
 export interface EngineOptions {
+  /** Check results are assembled by the experiment from saved passages. */
+  experimentCheck?: boolean;
+  text?: SessionResult['settings']['text'];
   wordDrill?: WordDrill;
   inputMode?: 'flow-v1';
   durationMs?: DurationMs;
@@ -169,10 +175,15 @@ export class TypingEngine {
   private evidence?: SentenceEvidenceCapture;
 
   constructor(options: EngineOptions) {
+    const alphabet = options.text ? /^[!-~]+(?: [!-~]+)*$/ : /^[a-z ]+$/;
+    if (options.text !== undefined && (!(options.text === 'real' || options.text === 'custom') ||
+      options.inputMode !== 'flow-v1' || options.manualDrill || options.wordDrill || options.practiceFocus)) {
+      throw new RangeError('Real text needs General practice or an assessment in Space flow.');
+    }
     if (!options.id || options.prompts.length === 0 || options.prompts.some(prompt =>
-      !prompt.id || !prompt.text.trim() || prompt.text.length > MAX_PROMPT_LENGTH ||
-      !/^[a-z ]+$/.test(prompt.text))) {
-      throw new RangeError('Provide an ID and nonempty lowercase English prompts within the length limit.');
+      !prompt.id || !prompt.text.trim() || prompt.text.length > (options.text ? REAL_PASSAGE_LIMIT : MAX_PROMPT_LENGTH) ||
+      !alphabet.test(prompt.text))) {
+      throw new RangeError('Provide an ID and prompts within the selected alphabet and length limit.');
     }
     if ((options.durationMs !== undefined && !SUPPORTED_DURATIONS.includes(options.durationMs)) ||
       (options.inputMode !== undefined && options.inputMode !== 'flow-v1') ||
@@ -190,16 +201,19 @@ export class TypingEngine {
     }
     this.options = structuredClone(options);
     this.prompts = options.prompts.map(prompt => ({ ...prompt }));
-    this.evidence = new SentenceEvidenceCapture(this.currentPrompt().text);
+    this.evidence = new SentenceEvidenceCapture(this.currentPrompt().text, Boolean(options.text));
   }
 
   get nextPrompt(): Prompt {
     return { ...this.prompts[(this.submitted.length + 1) % this.prompts.length]! };
   }
-  private get durationMs(): DurationMs { return this.options.durationMs ?? DURATION_MS; }
+  private get durationMs(): SessionResult['settings']['durationMs'] {
+    return this.options.experimentCheck ? CHECK_LIMIT_MS : this.options.durationMs ?? DURATION_MS;
+  }
   private settings(): SessionResult['settings'] {
     return { durationMs: this.durationMs, language: 'en', qwerty: this.layout === 'qwerty',
       corpusVersion: this.options.corpusVersion ?? 'original-v1',
+      ...(this.options.text ? { text: this.options.text } : {}),
       ...(this.options.inputMode ? { inputMode: this.options.inputMode } : {}) };
   }
   stoppedSnapshot(): StoppedSnapshot | null { return structuredClone(this.stopped); }
@@ -248,7 +262,7 @@ export class TypingEngine {
   setSentencePredictions(sentenceIndex: number, predictions: FrozenSentencePredictions): void {
     const expected = pairPositions(this.currentPrompt().text);
     const version = (value: unknown) => typeof value === 'string' && value.length > 0 && value.length <= 80;
-    if (this.layout === 'unsupported' || sentenceIndex !== this.submitted.length || this.sentenceEdited || this.frozen ||
+    if (this.options.text || this.layout === 'unsupported' || sentenceIndex !== this.submitted.length || this.sentenceEdited || this.frozen ||
       !['idle', 'running'].includes(this.runState) || predictions.featureVersion !== 1 ||
       !['population', 'user', 'smoothed-pair'].includes(predictions.baseline.kind) || !version(predictions.baseline.version) ||
       (predictions.candidate && (!version(predictions.candidate.modelVersion) || predictions.candidate.status !== 'experimental')) ||
@@ -293,7 +307,7 @@ export class TypingEngine {
     this.lastNow = now;
     if (this.runState === 'running') {
       this.elapsed = Math.min(now - this.startedAt!, this.durationMs);
-      if (this.elapsed >= this.durationMs) {
+      if (this.elapsed >= this.durationMs && !this.options.experimentCheck) {
         if (this.layout === 'unknown') this.rejectLayout();
         this.sample(true);
         if (!this.fitsResult(this.activeSummary())) this.stop('result-limit');
@@ -394,7 +408,8 @@ export class TypingEngine {
       }
     }
     const singleAppend = start === this.response.length && end === start && text.length === 1;
-    if (singleAppend && !edit.repeat && edit.tracked !== false && !edit.composing && /^[a-z]$/.test(text)) {
+    const letter = this.options.text ? text.toLowerCase() : text;
+    if (singleAppend && !edit.repeat && edit.tracked !== false && !edit.composing && /^[a-z]$/.test(letter)) {
       if (edit.pressTime === undefined) {
         this.sentenceFlags.add('missing-timing');
         this.previousPress = null;
@@ -407,12 +422,12 @@ export class TypingEngine {
           const interval = edit.pressTime - previous.time;
           if (interval <= 0) this.sentenceFlags.add('malformed-timing');
           else if (interval <= 5000) {
-            const pair = this.pairs[previous.char + text] ??= { count: 0, logSum: 0 };
+            const pair = this.pairs[previous.char + letter] ??= { count: 0, logSum: 0 };
             pair.count++;
             pair.logSum += Math.log(interval);
             const prediction = this.frozen?.occurrences.find(o => o.position === start);
             if (prediction) {
-              const aggregate = this.predictedPairs[previous.char + text] ??= {
+              const aggregate = this.predictedPairs[previous.char + letter] ??= {
                 count: 0, observedLogSum: 0, baselinePredictedLogSum: 0,
                 ...(this.frozen?.candidate ? { candidatePredictedLogSum: 0 } : {}),
               };
@@ -423,7 +438,7 @@ export class TypingEngine {
             }
           }
         }
-        this.previousPress = { char: text, time: edit.pressTime, index: start };
+        this.previousPress = { char: letter, time: edit.pressTime, index: start };
       }
     } else {
       this.previousPress = null;
@@ -471,7 +486,7 @@ export class TypingEngine {
     this.submittedBytes += serializedBytes(summary);
     this.retained += matches(this.response, this.currentPrompt().text);
     this.submitted.push(summary);
-    this.evidence = new SentenceEvidenceCapture(this.currentPrompt().text);
+    this.evidence = new SentenceEvidenceCapture(this.currentPrompt().text, Boolean(this.options.text));
     this.response = '';
     this.sentenceEdited = false;
     this.frozen = null;
@@ -511,7 +526,7 @@ export class TypingEngine {
     this.frozen = null;
     this.predictedPairs = {};
     this.submitted = [];
-    this.evidence = new SentenceEvidenceCapture(this.currentPrompt().text);
+    this.evidence = new SentenceEvidenceCapture(this.currentPrompt().text, Boolean(this.options.text));
     this.submittedBytes = 0;
     this.retained = this.attempted = this.correct = this.deleted = 0;
     this.diagnostics = this.sentenceDiagnostics = true;
@@ -526,6 +541,8 @@ export class TypingEngine {
     this.assembled = null;
     this.stopped = null;
   }
+
+  get unfinishedSummary(): SentenceSummary | undefined { return this.activeSummary(); }
 
   private activeSummary(): SentenceSummary | undefined {
     return this.response || this.sentenceAttempted > 0 ? this.sentenceSummary(false) : undefined;

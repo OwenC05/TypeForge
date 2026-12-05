@@ -83,6 +83,8 @@ try {
   assert.match(await mistakes.innerText(), /Typed instead\s+e for b ×3/);
   assert.doesNotMatch(await mistakes.innerText(), /second measured session is needed/);
   await page.locator('summary', { hasText: 'Targeted practice · 1 session' }).click();
+  // The disclosure fills on its toggle event, one task after the click.
+  await mistakes.locator('details', { has: page.locator('summary', { hasText: 'Targeted practice' }) }).locator('.insight-stack').waitFor();
   assert.match(await mistakes.locator('details', { has: page.locator('summary', { hasText: 'Targeted practice' }) }).innerText(), /second measured session is needed/);
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
 

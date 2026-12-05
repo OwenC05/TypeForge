@@ -95,11 +95,12 @@ export function update(model: CoachModel, history: ReturnType<typeof foldCoachHi
 
 type Personal = ReturnType<typeof update>;
 
-export function suggestion(state: Personal, model: CoachModel, counts: Float64Array): string | null {
+export function suggestion(state: Personal, model: CoachModel, counts: Float64Array, exclude: readonly string[] = []): string | null {
+  const excluded = new Set(exclude.map(pairIndex));
   let best = -1;
   let bestScore = -Infinity;
   for (let p = 0; p < PAIRS; p++) {
-    if (counts[p] < model.MIN_COUNT || model.frequency[p] === 0 ||
+    if (excluded.has(p) || counts[p] < model.MIN_COUNT || model.frequency[p] === 0 ||
         state.gap[p] - model.COACH_Z * Math.sqrt(state.variance[p]) <= model.GAP) continue;
     const interval = Math.exp(state.expected[p] + 0.5 * model.sigma2[p]);
     const score = model.frequency[p] * interval * Math.expm1(state.gap[p]);

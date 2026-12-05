@@ -10,6 +10,7 @@ import { selectHistory } from '../src/profile.ts';
 import { validateResult } from '../src/storage.ts';
 import { MAX_WORD_PASSAGES } from '../src/word-drill.ts';
 import { timedPractice } from './fixtures/timed-practice.ts';
+import { qwertyKeydown } from './physical-key.ts';
 
 test('word targets use whole words from both practice banks and reserve assessment and pair-only text', () => {
   const reserved = new Set([...oldAssessments, ...assessmentPrompts].map(p => p.text));
@@ -19,6 +20,7 @@ test('word targets use whole words from both practice banks and reserve assessme
     const expected = bank.filter(p => p.text.split(' ').includes(word));
     assert.deepEqual(wordPassages(word), expected, word);
     const selection = selectWordPrompts(word, () => 0.5);
+    assert.ok(selection.every(p => !p.id.startsWith('warmup-')));
     assert.equal(new Set(selection.map(p => p.text)).size, Math.min(MAX_WORD_PASSAGES, expected.length), word);
     assert.ok(selection.every(p => expected.some(x => x.id === p.id && x.text === p.text) && !reserved.has(p.text)));
     assert.equal(new URL(practiceHref({kind: 'word', word})!, 'http://localhost').searchParams.get('word'), word);
@@ -37,6 +39,33 @@ test('every pair action resolves to its real, supported manual workout', () => {
     assert.ok(selectPairPrompts(pair).every(p => p.text.split(' ').some(w => w.includes(pair))));
   }
   assert.equal(practiceHref({kind: 'pair', pair: 'zz'}), undefined);
+});
+
+test('manual and Suggested save the v3 opening text, score it normally and exclude it from coach evidence', () => {
+  const prompts = selectPairPrompts('ou', () => 0.25);
+  for (const target of [{manualDrill: {source: 'manual', pair: 'ou'}}, {practiceFocus: {source: 'model', pair: 'ou'}}] as const) {
+    for (const partial of [false, true]) {
+      const run = new TypingEngine({id: '00000000-0000-4000-8000-000000000045', prompts, mode: 'practice',
+        inputMode: 'flow-v1', durationMs: 15000, corpusVersion: '1', ...target});
+      const opening = prompts[0]!;
+      let time = 0;
+      for (const character of partial ? opening.text[0]! : opening.text + ' ') {
+        time += 50;
+        qwertyKeydown(run, character, time);
+        assert.ok(run.edit({start: run.value.length, end: run.value.length, text: character, pressTime: time}, time));
+      }
+      if (!partial) assert.deepEqual(run.prompt, prompts[1]);
+      run.tick(15100);
+      const saved = JSON.parse(JSON.stringify(run.result('2026-12-05T12:00:00.000Z')!));
+      validateResult(saved);
+      assert.equal(saved.sentences[0]!.promptId, opening.id);
+      assert.equal(saved.sentences[0]!.promptText, opening.text);
+      assert.equal(saved.sentences[0]!.submitted, !partial);
+      assert.equal(saved.metrics.correctCharacters, partial ? 1 : opening.text.length);
+      if (!partial) assert.ok(saved.sentences[0]!.pairs.ou.count >= 5);
+      assert.deepEqual(coachSentences(saved), []);
+    }
+  }
 });
 
 test('validated word provenance survives JSON and excludes otherwise eligible clean evidence', () => {
