@@ -6,11 +6,17 @@ TypeForge selected whole sentences, removed a single terminal sentence mark wher
 
 The English CC0 export was published on 21 November 2026 at 06:31:37 UTC and retrieved on 24 November 2026. Its compressed size is 1,288,689 bytes and its SHA-256 is `c2e2edd063a31cbbc8e416a4858225e934bbb0afff485031821e59f230ccf1ca`. The `sha256` field in each bank identifies those source bytes. [English CC0 export](https://downloads.tatoeba.org/exports/per_language/eng/eng_sentences_CC0.tsv.bz2)
 
-Pair drills and experiment measurements use version 3 of the same export. Each whole sentence retains its `tatoeba-<number>` ID. The numeric lists in each bank refer to those IDs. No measurement sentence appears in a workout, assessment or other pair’s measurement set.
+The original pair drill and measurement banks use version 3 and the same export. Each whole sentence retains its `tatoeba-<number>` ID. The numeric lists in each bank refer to those IDs.
 
 Each Pair or issued Suggested block begins with five to seven different words drawn from the CC0 practice and drill sentences. The selector shuffles common words containing the target, with the opening word drawn from the four most frequent. A saved ID beginning with `warmup-v3-ou-` records the bank version and target, followed by the words in their exact order. TypeForge assembles the warm-up word list. The whole sentences that follow retain their source wording.
 
 To rebuild from the repository root, put the pinned compressed export in `ml/corpus/.cache/` and run `python ml/corpus/build_pair_banks.py`. The builder verifies its size and SHA-256 before reading it. Run `python ml/corpus/report_pair_density.py` for the comparison with v2. The additional editorial IDs are recorded one per line under their targets. [V3 editorial selection](../../../../ml/corpus/everyday-ids-v3.txt) · [Density and measurement coverage](../../../../ml/corpus/pair-density-v3.md)
+
+## Experiment measurement forms
+
+Version 4 reserves two ordered forms for each of the 25 most frequent coach pairs. Its Tatoeba sentences retain their original CC0 IDs. TypeForge dedicates every authored measurement sentence identified by `typeforge-m-<n>` to the public domain under CC0 1.0 Universal. The bank’s `sha256` identifies the pinned Tatoeba export. The review sheet gives the text, source ID, pair, form and editorial reason for each passage. [CC0 deed](https://creativecommons.org/publicdomain/zero/1.0/) · [Measurement review sheet](../../../../ml/corpus/measurement-v4-review.tsv)
+
+Run `python ml/corpus/build_measurement_v4.py` with the pinned archive in `ml/corpus/.cache/`. The builder checks the selected source text, the v2 language filters and separation from other typing activities, including real text and generated warm-ups. The coverage report records the v3 reservations already present in real text and the fresh opportunities in each form. [Coverage and rebuild evidence](../../../../ml/corpus/measurement-v4.md)
 
 ## Real text
 

@@ -1,13 +1,12 @@
 import { shufflePrompts, type Prompt } from './corpus.ts';
 import { MAX_SENTENCES } from './engine.ts';
 import drills from './generated/pair-bank-v3.json' with { type: 'json' };
-import measurements from './generated/measurement-bank-v3.json' with { type: 'json' };
+import measurements from './generated/measurement-bank-v4.json' with { type: 'json' };
 
 type PairIndex<T> = Readonly<Record<string, T>>;
 const words: PairIndex<readonly string[]> = drills.warmupWords;
 const drillIds: PairIndex<readonly number[]> = drills.pairs;
 let drillText: Map<string, string> | undefined;
-let measurementText: Map<string, string> | undefined;
 
 function passages(ids: readonly number[], text: ReadonlyMap<string, string>): Prompt[] {
   return ids.map(number => {
@@ -53,15 +52,38 @@ export function selectPairPrompts(pair: string, random = Math.random): Prompt[] 
   return plan;
 }
 
-/** Reserved source sentences, in visit order. Each sentence belongs to exactly one target. */
+export const measurementBankVersion = measurements.version;
+
+interface MeasurementPair {
+  forms: { A: readonly Prompt[]; B: readonly Prompt[] };
+  occurrences: readonly number[];
+}
+
+const measuredPairs: PairIndex<MeasurementPair> = measurements.pairs;
+
+function measuredPair(pair: string) {
+  return Object.hasOwn(measuredPairs, pair) ? measuredPairs[pair] : undefined;
+}
+
+/** Ordered, disjoint whole passages for the two experiment checks. */
+export function measurementForms(pair: string): readonly [Prompt[], Prompt[]] | null {
+  const entry = measuredPair(pair);
+  if (!entry || !entry.occurrences.every(count => count >= measurements.minimumOccurrencesPerForm)) return null;
+  return [entry.forms.A.map(p => ({ ...p })), entry.forms.B.map(p => ({ ...p }))];
+}
+
+/** All reserved passages, in form A order followed by form B order. */
 export function measurementPassages(pair: string): Prompt[] {
-  const measurementIds: PairIndex<readonly number[]> = measurements.pairs;
-  if (!Object.hasOwn(measurementIds, pair)) return [];
-  measurementText ??= new Map(measurements.sentences.map(p => [p.id, p.text]));
-  return passages(measurementIds[pair]!, measurementText);
+  const entry = measuredPair(pair);
+  return entry ? [...entry.forms.A, ...entry.forms.B].map(p => ({ ...p })) : [];
 }
 
 export function measurementCoverage(pair: string) {
-  const coverage: PairIndex<{ available: boolean; occurrences: number }> = measurements.coverage;
-  return Object.hasOwn(coverage, pair) ? { ...coverage[pair]! } : { available: false, occurrences: 0 };
+  const counts = measuredPair(pair)?.occurrences;
+  const forms: [number, number] = [counts?.[0] ?? 0, counts?.[1] ?? 0];
+  return {
+    available: forms.every(count => count >= measurements.minimumOccurrencesPerForm),
+    occurrences: forms[0] + forms[1],
+    forms,
+  };
 }
