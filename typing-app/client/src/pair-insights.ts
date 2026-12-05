@@ -1,4 +1,5 @@
-import { FIT_MIN_SENTENCES, HISTORY_LIMIT, readCoach, type CoachReadout } from './coach.ts';
+import { FIT_MIN_SENTENCES, HISTORY_LIMIT, readSuggestedCoach, type CoachReadout } from './coach.ts';
+import { isExperimentCheck } from './experiment-tag.ts';
 import { drawLineChart } from './chart.ts';
 import { isFiniteSource, type SavedSource } from './finite-practice-result.ts';
 import { exampleWords, exerciseWords, intervalLabel, observedPairTimes, ordinaryPairHistory, pairTrend, practiceHref } from './pair-insights-data.ts';
@@ -115,7 +116,7 @@ export function mountResultPairInsights(host: HTMLElement, source: SavedSource, 
         const words = row.insertCell(); words.className = 'words';
         words.textContent = exampleWords(source.sentences.filter(s => s.eligible && s.submitted && s.pairs[pair]).map(s => s.promptText), pair).join(', ');
         const action = row.insertCell();
-        if (source.settings.text) continue;
+        if (source.settings.text || isExperimentCheck(source)) continue;
         const follow = link('later →', progressHref(pair, source.id));
         follow.setAttribute('aria-label', `See later “${pair}” timings`);
         follow.hidden = !saved;
@@ -134,7 +135,7 @@ export function mountResultPairInsights(host: HTMLElement, source: SavedSource, 
       body.append(details);
     }
     if (target && !observations.has(target)) body.append(el('p', `No clean timing for “${target}” on this run.`, 'insight-note'));
-    if (saved && !source.settings.text) body.append(el('p', 'Later links open Progress at General practice and assessments after this result, with matching settings.', 'insight-note'));
+    if (saved && !source.settings.text && !isExperimentCheck(source)) body.append(el('p', 'Later links open Progress at General practice and assessments after this result, with matching settings.', 'insight-note'));
   }
   const focus = el('div', undefined, 'pair-focus');
   focus.append(el('p', 'Reading the current coach focus…', 'insight-note'));
@@ -146,7 +147,7 @@ export function mountResultPairInsights(host: HTMLElement, source: SavedSource, 
     const current = el('div', undefined, 'insight-stack');
     current.append(el('p', 'Reading the current coach focus…', 'insight-note'));
     focus.replaceChildren(current);
-    void readCoach().then(coach => showFocus(current, coach), () => showFocus(current, null));
+    void readSuggestedCoach().then(coach => showFocus(current, coach), () => showFocus(current, null));
   }
   if (saved) refreshSavedContext(true);
   return refreshSavedContext;
@@ -250,11 +251,11 @@ export async function mountPairProgress(host: HTMLElement, sources: readonly Sav
   lookup.append(followUp);
   body.append(cards, lookup);
   host.replaceChildren(section);
-  const [journeys, coach] = await Promise.all([readJourneys(undefined, sources).catch(() => null), readCoach().catch(() => null)]);
-  if (journeys) showJourneys(cards, journeys, coach, sources.find(s => !s.settings.text)?.settings.qwerty === false);
+  const [journeys, coach] = await Promise.all([readJourneys(undefined, sources).catch(() => null), readSuggestedCoach().catch(() => null)]);
+  if (journeys) showJourneys(cards, journeys, coach, sources.find(s => !s.settings.text && !isExperimentCheck(s))?.settings.qwerty === false);
   else cards.textContent = 'Your pair journeys could not be read. Reopen Progress to try again.';
   const originId = query.get('after');
-  const after = sources.find(source => source.id === originId && !source.settings.text);
+  const after = sources.find(source => source.id === originId && !source.settings.text && !isExperimentCheck(source));
   const requested = query.get('pair') ?? '';
   const pair = /^[a-z]{2}$/.test(requested) ? requested : null;
   const target = journeys?.find(j => j.pair === pair);

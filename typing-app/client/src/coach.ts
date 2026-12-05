@@ -1,7 +1,8 @@
 import { hasCurrentPairs } from './coach-pair-format.ts';
+import { isExperimentCheck } from './experiment-tag.ts';
 import { foldCoachHistory, laterMeanRange, loadCoachModel, suggestion, update } from './coach-model.ts';
 import type { SentenceSummary, SessionResult } from './engine.ts';
-import { listResultsPage } from './storage.ts';
+import { listResultsPage, suggestedExclusions } from './storage.ts';
 
 export const HISTORY_LIMIT = 200;
 export const FIT_WINDOW = 20;
@@ -20,24 +21,26 @@ type Evidence = Pick<SentenceSummary, 'submitted' | 'eligible' | 'pairs'> & { mo
 type Model = Awaited<ReturnType<typeof loadCoachModel>>;
 type ResultCursor = Pick<SessionResult, 'completedAt' | 'id'>;
 
-function matchesLegacyPlan(sentences: readonly unknown[]): boolean {
-  return sentences.length > 0 && LEGACY_SUGGESTED_PLANS.some(plan => {
+export function legacySuggestedPair(sentences: readonly unknown[]): string | undefined {
+  if (!sentences.length) return;
+  const index = LEGACY_SUGGESTED_PLANS.findIndex(plan => {
     if (sentences.length > plan.length) return false;
     for (const [index, sentence] of sentences.entries()) {
       if (!sentence || typeof sentence !== 'object' || !('promptId' in sentence) || sentence.promptId !== plan[index]) return false;
     }
     return true;
   });
+  return ['he', 'in', 'le', 'th'][index];
 }
 
 export function coachSentences(source: SessionResult, savedSentences: readonly unknown[] = source.sentences): Evidence[] {
-  if (source.settings.text || !source.settings.qwerty || source.qualityFlags.length || source.practiceFocus || source.manualDrill || source.wordDrill) return [];
-  if (source.mode === 'practice' && !('schemaId' in source) && matchesLegacyPlan(savedSentences)) return [];
+  if (isExperimentCheck(source) || source.settings.text || !source.settings.qwerty || source.qualityFlags.length || source.practiceFocus || source.manualDrill || source.wordDrill) return [];
+  if (source.mode === 'practice' && !('schemaId' in source) && legacySuggestedPair(savedSentences)) return [];
   return source.sentences.filter(s => s.eligible && s.submitted && hasCurrentPairs(s))
     .map(({ eligible, submitted, pairs }) => ({ eligible, submitted, pairs }));
 }
 
-export function evaluateCoach(model: Model, sentences: readonly Evidence[]) {
+export function evaluateCoach(model: Model, sentences: readonly Evidence[], exclude: readonly string[] = []) {
   const recent = sentences.slice(-HISTORY_LIMIT);
   const history = foldCoachHistory(recent);
   const state = update(model, history);
@@ -59,7 +62,7 @@ export function evaluateCoach(model: Model, sentences: readonly Evidence[]) {
   }
   const coverage = checks ? inside / checks : null;
   const stopped = checkedSentences >= FIT_MIN_SENTENCES && coverage !== null && coverage < FIT_THRESHOLD;
-  const pair = stopped ? null : suggestion(state, model, history.counts);
+  const pair = stopped ? null : suggestion(state, model, history.counts, exclude);
   const personalGap = (index: number) => ({
     pair: String.fromCharCode(97 + Math.floor(index / 26), 97 + index % 26),
     gap: state.gap[index]!, count: history.counts[index]!,
@@ -87,7 +90,7 @@ export function evaluateCoach(model: Model, sentences: readonly Evidence[]) {
 
 export type CoachReadout = ReturnType<typeof evaluateCoach>;
 
-export async function readCoach(signal?: AbortSignal, before: ResultCursor | null = null, readPage = listResultsPage): Promise<CoachReadout> {
+export async function readCoach(signal?: AbortSignal, before: ResultCursor | null = null, readPage = listResultsPage, exclude: readonly string[] = []): Promise<CoachReadout> {
   const model = await loadCoachModel();
   const newestFirst: Evidence[] = [];
   const savedOrders = new WeakMap<object, readonly unknown[]>();
@@ -120,5 +123,10 @@ export async function readCoach(signal?: AbortSignal, before: ResultCursor | nul
     cursor = { completedAt: last.completedAt, id: last.id };
   }
   signal?.throwIfAborted();
-  return evaluateCoach(model, newestFirst.reverse());
+  return evaluateCoach(model, newestFirst.reverse(), exclude);
+}
+
+/** Read the current issuable focus. Fit and all other evidence still see the original history. */
+export async function readSuggestedCoach(signal?: AbortSignal) {
+  return readCoach(signal, null, listResultsPage, await suggestedExclusions());
 }

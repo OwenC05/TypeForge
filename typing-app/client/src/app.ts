@@ -1,4 +1,5 @@
 import './style.css';
+import { isExperimentCheck } from './experiment-tag.ts';
 import './insights.css';
 import './lab.css';
 import './practice-stage.css';
@@ -29,7 +30,7 @@ import { TypingEngine, type SessionResult, type SentenceSummary, SUPPORTED_DURAT
 import { getResult, getSavedSource, latestSavedSource, listSavedSources, deleteResult, listResultsPage, getStorageDiagnostics,
   saveSource, subscribeStorageInvalidation, type Persistence } from './storage.ts';
 import { isFiniteSource, type SavedSource, type FinitePracticeResult } from './finite-practice-result.ts';
-import { readCoach, type CoachReadout } from './coach.ts';
+import { readCoach, readSuggestedCoach, type CoachReadout } from './coach.ts';
 import { loadPreferences, savePreferences, withRemembered } from './preferences.ts';
 import { UnsavedResults, unsavedLine, newSaveRecord, applyOutcome, type SaveRecord } from './unsaved.ts';
 
@@ -40,7 +41,7 @@ import { selectHistory, buildHistory, appendHistory, resolveRetest, compatible }
 const generated = import.meta.glob(['./generated/model.json', './generated/benchmark.json'], { eager: true, import: 'default' });
 let artifact: ModelArtifact | null = null;
 try { artifact = parseModelArtifact(generated['./generated/model.json']); } catch { /* honest no-model state */ }
-const settings = (durationMs: DurationMs, text?: TextKind): SessionResult['settings'] => ({durationMs, inputMode: 'flow-v1', language: 'en', qwerty: true, corpusVersion: CORPUS_VERSION, ...(text ? {text} : {})});
+const settings = (durationMs: SessionResult['settings']['durationMs'], text?: TextKind): SessionResult['settings'] => ({durationMs, inputMode: 'flow-v1', language: 'en', qwerty: true, corpusVersion: CORPUS_VERSION, ...(text ? {text} : {})});
 const assessmentBank = (text?: TextKind) => text === 'real' ? realAssessmentPrompts : assessmentPrompts;
 function typingHelp(prompt: string, value: string): string {
   const instructions = 'Space advances words; Backspace corrects the current passage. Enter does not advance. Tab restarts the block; Shift+Tab, or Escape then Tab, leaves the passage. Completed passages cannot be edited.';
@@ -51,8 +52,8 @@ function typingHelp(prompt: string, value: string): string {
   }
   return instructions;
 }
-function parseDuration(value: string | null, inherited: DurationMs = 60000): {durationMs: DurationMs; reason: string} {
-  if (value === null) return {durationMs: inherited, reason: ''};
+function parseDuration(value: string | null, inherited: number = 60000): {durationMs: DurationMs; reason: string} {
+  if (value === null) return {durationMs: SUPPORTED_DURATIONS.find(ms => ms === inherited) ?? 60000, reason: ''};
   const supported = SUPPORTED_DURATIONS.find(duration => String(duration / 1000) === value);
   return supported ? {durationMs: supported, reason: ''} : {durationMs: 60000, reason: 'Unsupported duration. Using 60 seconds.'};
 }
@@ -176,11 +177,11 @@ const keyboardTimingLine = 'Timing predictions need a physical QWERTY keyboard.'
 const keyboardLabLine = 'Your last run didn’t count: these timings need a physical QWERTY keyboard, which TypeForge detects as you type.';
 const keyboardResultLine = 'This run doesn’t count toward trends or Suggested, which need a physical QWERTY keyboard. TypeForge detects one as you type.';
 
-async function savedCoachContext(signal?: AbortSignal, includeCoach = true) {
+async function savedCoachContext(signal?: AbortSignal, includeCoach = true, issuing = false) {
   const [coach, latest, latestStandard] = await Promise.all([
-    includeCoach ? readCoach(signal).catch(() => null) : null,
+    includeCoach ? (issuing ? readSuggestedCoach(signal) : readCoach(signal)).catch(() => null) : null,
     latestSavedSource().catch(() => null),
-    latestSavedSource(source => !source.settings.text).catch(() => null),
+    latestSavedSource(source => !source.settings.text && !isExperimentCheck(source)).catch(() => null),
   ]);
   return { coach, latestNonQwerty: latestStandard?.settings.qwerty === false, firstVisit: latest === undefined };
 }
@@ -681,7 +682,7 @@ async function practice(requested: URLSearchParams = new URLSearchParams(locatio
       if (waitForSelection) input.disabled = true;
     }
     showCoach();
-    const context = await savedCoachContext(controller.signal, mode === 'practice');
+    const context = await savedCoachContext(controller.signal, mode === 'practice', true);
     const next = context.coach;
     if (controller.signal.aborted || disposed) return;
     $('#today-summary').toggleAttribute('data-first-visit', context.firstVisit);
@@ -1221,6 +1222,7 @@ async function todayActivity(): Promise<Activity> {
   return activity;
 }
 function countActivity(activity: Activity, result: SessionResult) {
+  if (isExperimentCheck(result)) return;
   if (result.mode === 'assessment') { activity.assessments++; return; }
   if (result.eligibleForProgress) { activity.practice++; activity.practiceMs += result.metrics.elapsedMs; }
   else { activity.flagged++; activity.flaggedMs += result.metrics.elapsedMs; }
@@ -1311,7 +1313,7 @@ async function results() {
     <p id="result-status" class="status" role="status"></p>
     ${resultSections(result, 2)}
     <section class="insight" aria-labelledby="pace-title"><h2 id="pace-title" class="insight-label">Pace</h2><div class="insight-body"><div id="pace-chart" class="trend"></div><p id="pace-summary" class="insight-note"></p></div></section>
-    <section class="insight evidence" aria-labelledby="model-title"><h2 id="model-title" class="insight-label">Model check</h2><div class="insight-body">
+    <section class="insight evidence" aria-labelledby="model-title" ${isExperimentCheck(result) ? 'hidden' : ''}><h2 id="model-title" class="insight-label">Model check</h2><div class="insight-body">
       ${result.settings.text ? "<p class='insight-note'>Predictions aren't made for real text.</p>" : `<p class="insight-note">The Ridge model and its historical baseline predict each sentence before you type it. This compares them with the matching eligible timings.</p>
       <details><summary>Predictions against this run</summary><ul id="prediction-comparison" class="list"></ul><p class="insight-note">These are geometric mean intervals, not per-keystroke error or proof of learning. <a class="go" href="./lab.html">Inspect the held-out benchmark →</a></p></details>`}</div></section>`);
   $('#result-date').textContent = `${date(result.completedAt)}${target ? '' : ` · ${seconds} s`} · ${result.settings.inputMode === 'flow-v1' ? 'Space flow' : 'Legacy Enter'} · saved in this browser`;
@@ -1337,7 +1339,7 @@ async function results() {
     const compatible = resolveRetest(comparisonOrigin ?? null, result.settings, assessmentBank(result.settings.text));
     $('#origin-comparison').textContent = compatible.kind === 'retest' && result.eligibleForProgress && comparisonOrigin ? `Compared with your originating assessment (${date(comparisonOrigin.completedAt)}): ${format(result.metrics.wpm - comparisonOrigin.metrics.wpm)} WPM change; ${accuracy(result.metrics.accuracy)} vs ${accuracy(comparisonOrigin.metrics.accuracy)} accuracy. Passage variation matters; this does not establish a practice effect.` : 'Origin comparison unavailable: the original assessment is missing, incompatible or this retest is flagged.';
   }
-  if (!result.settings.text) renderPredictionComparison(result);
+  if (!result.settings.text && !isExperimentCheck(result)) renderPredictionComparison(result);
   renderResultDetails(result);
   $('#export-result').onclick = () => download(result, `typeforge-${result.id}.json`);
   $('#delete-result').onclick = async () => {
@@ -1448,7 +1450,7 @@ function median(values: readonly number[]) {
   const middle = sorted.length >> 1;
   return sorted.length % 2 ? sorted[middle]! : (sorted[middle - 1]! + sorted[middle]!) / 2;
 }
-const isGeneralPractice = (result: SessionResult, text?: 'real') => result.mode === 'practice' && result.eligibleForProgress && result.settings.inputMode === 'flow-v1'
+const isGeneralPractice = (result: SessionResult, text?: 'real') => !isExperimentCheck(result) && result.mode === 'practice' && result.eligibleForProgress && result.settings.inputMode === 'flow-v1'
   && result.settings.text === text && !result.manualDrill && !result.wordDrill && !result.practiceFocus && result.settings.corpusVersion === CORPUS_VERSION;
 
 function renderPracticeTrend(host: HTMLElement, history: readonly SessionResult[], text?: 'real') {
@@ -1489,7 +1491,8 @@ function renderPracticeTrend(host: HTMLElement, history: readonly SessionResult[
 
 async function progress() {
   const rows = await listSavedSources();
-  const history = rows.filter((source): source is SessionResult => !isFiniteSource(source));
+  const timed = rows.filter((source): source is SessionResult => !isFiniteSource(source));
+  const history = timed.filter(source => !isExperimentCheck(source));
   const real = history.some(r => r.mode === 'practice' && r.settings.text === 'real');
   shell(`<div class="page-heading progress-heading"><div><p class="eyebrow">Small steps, saved</p><h1>Your practice, over time.</h1><p class="small">History is saved in this browser. Export it to keep a separate copy.</p><p id="activity-line" class="activity-line"></p></div><div class="actions"><a class="button" href="./index.html">Practise</a><a class="button secondary" href="./practice.html">New assessment</a></div></div>
     <div id="pair-progress"></div>
@@ -1508,7 +1511,7 @@ async function progress() {
   void mountPairProgress(pairHost, rows, new URLSearchParams(location.search))
     .catch(() => { pairHost.textContent = 'Letter-pair progress could not be loaded.'; });
   storageNotice(notices);
-  const newest = history.find((result) => !result.settings.text && result.mode === 'assessment' && result.eligibleForProgress && result.settings.qwerty && result.settings.corpusVersion === CORPUS_VERSION);
+  const newest = history.find((result) => !isExperimentCheck(result) && !result.settings.text && result.mode === 'assessment' && result.eligibleForProgress && result.settings.qwerty && result.settings.corpusVersion === CORPUS_VERSION);
   const valid = newest ? history.filter(result => result.mode === 'assessment' && result.eligibleForProgress && compatible(result, newest.settings)) : [];
   const recent = valid.slice(0, 5);
   $('#trend-summary').textContent = recent.length ? `${format(recent.reduce((sum, result) => sum + result.metrics.wpm, 0) / recent.length)} WPM average across your latest ${recent.length} eligible assessment${recent.length === 1 ? '' : 's'}. Best: ${format(Math.max(...valid.map((result) => result.metrics.wpm)))} WPM. Bucket: ${newest!.settings.durationMs / 1000}s · ${newest!.settings.inputMode === 'flow-v1' ? 'Space flow' : 'Legacy Enter'} · Physical QWERTY · ${newest!.settings.language} · ${newest!.settings.corpusVersion}. Only compatible settings are compared. Passage variation affects comparisons.` : 'Complete an uninterrupted assessment to start this trend. Practice sessions stay separate.';
@@ -1548,7 +1551,7 @@ async function progress() {
     $('#history-rows').append(row);
   }
   // Keep the timed export format for people who already use it.
-  $('#export-history').onclick = () => download({ exportedAt: new Date().toISOString(), scope: 'this browser only', results: history }, 'typeforge-history.json');
+  $('#export-history').onclick = () => download({ exportedAt: new Date().toISOString(), scope: 'this browser only', results: timed }, 'typeforge-history.json');
   $('#export-sources').onclick = async () => {
     try { download({ schemaId: 'typeforge-saved-sources-export-v1', sources: await listSavedSources() }, 'typeforge-saved-sources.json'); }
     catch { $('#history-status').textContent = 'Saved sources could not be exported just now. Your history is unchanged; try again.'; }

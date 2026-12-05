@@ -1,4 +1,5 @@
 import type { Prompt, SentenceSummary, SessionResult } from './engine.ts';
+import { isExperimentCheck } from './experiment-tag.ts';
 
 export interface HistorySnapshot {
   count: number;
@@ -15,7 +16,7 @@ export function compatibleSettings(left: SessionResult['settings'], right: Sessi
 }
 
 export function compatible(result: SessionResult, settings: SessionResult['settings']): boolean {
-  return result.metricVersion === 1 && result.schemaVersion === 1 && compatibleSettings(result.settings, settings);
+  return !isExperimentCheck(result) && result.metricVersion === 1 && result.schemaVersion === 1 && compatibleSettings(result.settings, settings);
 }
 
 export function selectHistory(results: readonly SessionResult[], settings: SessionResult['settings']): SentenceSummary[] {

@@ -1,4 +1,5 @@
 import type { PracticeFocus } from './profile.ts';
+import type { CHECK_LIMIT_MS, ExperimentTag } from './experiment-tag.ts';
 import { isWordDrill, type WordDrill } from './word-drill.ts';
 import { pairPositions } from './model.ts';
 import { SentenceEvidenceCapture, type TypingEvidenceV1 } from './typing-evidence.ts';
@@ -78,6 +79,7 @@ export interface StoppedSnapshot {
   metrics: Metrics; sentences: SentenceSummary[]; value: string;
 }
 export interface SessionResult {
+  experiment?: ExperimentTag;
   wordDrill?: WordDrill;
   manualDrill?: ManualDrill;
   practiceFocus?: PracticeFocus;
@@ -88,7 +90,7 @@ export interface SessionResult {
   metricVersion: 1;
   completedAt: string;
   mode: 'assessment' | 'practice';
-  settings: { inputMode?: 'flow-v1'; durationMs: DurationMs; language: 'en'; qwerty: boolean; corpusVersion: string; text?: 'real' | 'custom' };
+  settings: { inputMode?: 'flow-v1'; durationMs: DurationMs | typeof CHECK_LIMIT_MS; language: 'en'; qwerty: boolean; corpusVersion: string; text?: 'real' | 'custom' };
   qualityFlags: RunFlag[];
   eligibleForProgress: boolean;
   metrics: Metrics;

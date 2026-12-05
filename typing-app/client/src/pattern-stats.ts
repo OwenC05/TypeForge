@@ -1,12 +1,13 @@
 import type { SentenceSummary, SessionResult } from './engine.ts';
 import type { TypingEvidenceV1 } from './typing-evidence.ts';
+import { isExperimentCheck } from './experiment-tag.ts';
 
 type PatternSentence = Pick<SentenceSummary, 'promptText' | 'diagnosticsAvailable'> & {
   typingEvidence?: TypingEvidenceV1;
 };
 
 /** Projection shared by live results, validated timed history and retired finite practice. */
-export type PatternSource = Pick<SessionResult, 'id' | 'mode' | 'qualityFlags' | 'settings' | 'manualDrill' | 'practiceFocus' | 'wordDrill'> & {
+export type PatternSource = Pick<SessionResult, 'id' | 'mode' | 'qualityFlags' | 'settings' | 'manualDrill' | 'practiceFocus' | 'wordDrill' | 'experiment'> & {
   schemaId?: string;
   sentences: readonly PatternSentence[];
 };
@@ -156,7 +157,7 @@ export function recentPatterns(rows: readonly PatternSource[], additionalDrill?:
   const seen = new Set<string>();
   let unavailable = 0, excluded = 0, hasOlder = false;
   for (const source of rows) {
-    if (source.settings.text || seen.has(source.id)) continue;
+    if (source.settings.text || isExperimentCheck(source) || seen.has(source.id)) continue;
     if (seen.size === RECENT_PATTERN_SESSIONS) { hasOlder = true; break; }
     seen.add(source.id);
     if (!source.sentences.some(tracked)) { unavailable++; continue; }

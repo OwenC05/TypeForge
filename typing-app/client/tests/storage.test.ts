@@ -199,3 +199,24 @@ test('upgrade callback contains a synchronous bootstrap failure and rejects the 
   await assert.rejects(opening, error => error === fault);
   assert.equal(aborted, 1);
 });
+
+for (const version of [1, 2, 3]) test('upgrade from v' + version + ' creates only the missing stores and indexes', async t => {
+  const original = Object.getOwnPropertyDescriptor(globalThis, 'indexedDB');
+  const stores = new Map<string, Set<string>>([['results', new Set(version >= 2 ? ['completedAt-id'] : [])]]);
+  if (version === 3) {
+    stores.set('currentResults', new Set(['completedAt-id'])); stores.set('coachMetadata', new Set()); stores.set('coachMembership', new Set());
+  }
+  const objectStore = (name: string) => ({ indexNames: { contains: (k: string) => stores.get(name)!.has(k) },
+    createIndex: (k: string) => { assert.ok(!stores.get(name)!.has(k)); stores.get(name)!.add(k); } });
+  const result = { objectStoreNames: { contains: (n: string) => stores.has(n) }, createObjectStore: (n: string) => {
+    assert.ok(!stores.has(n)); stores.set(n, new Set()); return objectStore(n);
+  } };
+  const request: any = { result, transaction: { objectStore } };
+  t.after(() => { if (original) Object.defineProperty(globalThis, 'indexedDB', original); else Reflect.deleteProperty(globalThis, 'indexedDB'); });
+  Object.defineProperty(globalThis, 'indexedDB', { configurable: true, value: { open: (_: string, v: number) => {
+    assert.equal(v, 4); return request;
+  } } });
+  const opening = openDatabase(); request.onupgradeneeded(); request.onsuccess(); await opening;
+  assert.deepEqual([...stores.keys()].sort(), ['coachMembership', 'coachMetadata', 'currentResults', 'experiments', 'results']);
+  assert.ok(stores.get('experiments')!.has('open') && stores.get('results')!.has('completedAt-id'));
+});
