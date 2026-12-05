@@ -1,12 +1,21 @@
 import json
 import re
 import unittest
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest.mock import patch
 
-from build_banks import CACHE, HERE, SOURCE_URL, SOURCE_SHA256, source_rows, word_pattern
+from build_banks import CACHE, HERE, SOURCE_BYTES, SOURCE_URL, SOURCE_SHA256, source_rows, word_pattern
 from build_real_text import BANK_PATH, build, encoded
 
 
 class RealTextBank(unittest.TestCase):
+    def test_builder_rejects_same_length_source_with_the_wrong_digest(self):
+        with TemporaryDirectory() as tmp, patch("build_banks.CACHE", Path(tmp)):
+            (Path(tmp) / SOURCE_URL.rsplit("/", 1)[1]).write_bytes(bytes(SOURCE_BYTES))
+            with self.assertRaisesRegex(SystemExit, "differs from the pin"):
+                build()
+
     def test_committed_bank(self):
         bank = json.loads(BANK_PATH.read_bytes())
         self.assertEqual(bank["sha256"], SOURCE_SHA256)
@@ -29,7 +38,7 @@ class RealTextBank(unittest.TestCase):
     @unittest.skipUnless((CACHE / SOURCE_URL.rsplit("/", 1)[1]).exists(), "pinned offline export required")
     def test_exact_rebuild_and_original_punctuation(self):
         bank = build()
-        self.assertEqual(encoded(bank), BANK_PATH.read_bytes())
+        self.assertEqual(encoded(bank).decode("ascii"), BANK_PATH.read_text(encoding="ascii"))
         rows = source_rows()
         authored = (HERE / "real-text-tasks.txt").read_text(encoding="ascii").splitlines()
         for p in bank["practice"] + bank["assessment"]:
