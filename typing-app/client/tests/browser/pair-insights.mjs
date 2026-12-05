@@ -19,7 +19,7 @@ async function withPage(server, check) {
     const errors = [];
     page.on('pageerror', error => errors.push(error.message));
     await page.goto(base + '/progress.html');
-    await page.getByText('No eligible pair timings in the history checked yet.').waitFor();
+    await page.getByRole('link', {name: 'Practise General →'}).waitFor();
     await check(page);
     assert.deepEqual(errors, []);
   } finally {
@@ -88,8 +88,8 @@ test('built Progress shows supported focus, strict follow-up, missing values and
     await page.goto(`${base}/progress.html?pair=th&after=${anchor.id}#pair-progress`);
     const panel = page.locator('#pair-progress');
     await panel.getByText(/takes about .+(?:% longer than|× as long as) expected at your speed/).waitFor();
-    assert.equal(await panel.locator('.pair-focus strong').textContent(), 'th');
-    assert.match(await panel.locator('.pair-focus').innerText(), /13 clean timings/);
+    assert.equal(await panel.locator('.journey-glyph').textContent(), 'th');
+    assert.match(await panel.locator('.journey-next').innerText(), /Its progress starts with your first Suggested block/);
     const table = panel.getByRole('table');
     assert.deepEqual(await table.locator('tbody tr').evaluateAll(rows => rows.map(row =>
       [row.querySelector('small').textContent, row.cells[1].textContent, row.cells[2].textContent])), [
@@ -102,10 +102,10 @@ test('built Progress shows supported focus, strict follow-up, missing values and
     const settings = panel.getByLabel('Session settings');
     await settings.selectOption('30 s · Space flow · en · corpus 1');
     assert.equal(await table.locator('tbody tr').count(), 4);
-    await panel.getByLabel('Pair to follow').focus();
+    await panel.getByLabel('Letter pair').focus();
     await page.keyboard.press('Home');
-    assert.equal(new URL(page.url()).searchParams.get('pair'), await panel.getByLabel('Pair to follow').inputValue());
-    await panel.getByRole('link', { name: 'Start Suggested practice' }).click();
+    assert.equal(new URL(page.url()).searchParams.get('pair'), await panel.getByLabel('Letter pair').inputValue());
+    await panel.getByRole('link', { name: 'Practise th →' }).click();
     await page.locator('#block-identity').filter({ hasText: /Suggested practice.*th/ }).waitFor();
     await page.goto(`${base}/results.html?id=${measured.id}`);
     page.once('dialog', dialog => dialog.accept());
@@ -129,7 +129,8 @@ test('built Progress reports the scan boundary and suppresses Suggested on poor 
     await seed(page, [...Array.from({ length: 500 }, () => ({ ...old, id: crypto.randomUUID() })), poor]);
     await page.reload();
     const panel = page.locator('#pair-progress');
-    await panel.getByText(/paused because the model fits your recent typing poorly/).waitFor();
+    await panel.getByText(/paused until your typing fits better/).waitFor();
+    await panel.getByText('Look up any pair').click();
     await panel.getByText(/500 saved records checked.*history scan reached its limit/).waitFor();
     assert.equal(await panel.getByRole('link', { name: 'Start Suggested practice' }).count(), 0);
     assert.equal(await panel.getByRole('table').locator('tbody tr').count(), 1);

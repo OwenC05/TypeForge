@@ -2,6 +2,10 @@ import './style.css';
 import './insights.css';
 import './practice-stage.css';
 import './drill-focus.css';
+import './journey.css';
+import { readJourneys } from './journey-history.ts';
+import { journeyBlock, type Journey } from './journey.ts';
+import { graduationLine } from './journey-copy.ts';
 import { renderContext, targetHint, targetPositions, type PassageTarget } from './passage-target.ts';
 import { extrapolationNote, generalReason, manualReason, suggestedReadiness } from './practice-copy.ts';
 import { completedLabel, drillTarget, mountDrillFocus } from './drill-focus.ts';
@@ -222,6 +226,8 @@ async function practice(requested: URLSearchParams = new URLSearchParams(locatio
   let runHistory: SentenceSummary[] = [];
   const initialWord = practiceChoice.word;
   let coach: CoachReadout | null = null;
+  let whyCoach: CoachReadout | null = null;
+  let whyJourney: Journey | undefined;
   let latestNonQwerty = false;
   let suggestedPair: string | null = null;
   const wantsSuggested = () => mode === 'practice' && practiceChoice.kind === 'recommended';
@@ -353,6 +359,7 @@ async function practice(requested: URLSearchParams = new URLSearchParams(locatio
   const whySize = new ResizeObserver(() => {
     const panel = whyPanel.getBoundingClientRect();
     if (panel.height) {
+      loadJourneyWhy();
       const height = Math.max(0, panel.bottom - surface.getBoundingClientRect().top + 16);
       const firstGlyph = surface.querySelector('#prompt > span');
       surface.toggleAttribute('data-covered', !!firstGlyph && panel.bottom > firstGlyph.getBoundingClientRect().top);
@@ -632,6 +639,17 @@ async function practice(requested: URLSearchParams = new URLSearchParams(locatio
     lastPromptKey = ''; previousPromptText = ''; previousResponse = '';
     prepare(); paint(); startTimer(); loadEvidence();
   }
+  function loadJourneyWhy() {
+    if (!wantsSuggested() || !coach?.focus || whyCoach === coach || whyPanel.hidden || !whyPanel.clientHeight) return;
+    const reading = coach;
+    whyCoach = reading;
+    whyJourney = undefined;
+    void readJourneys().then(journeys => {
+      if (disposed || coach !== reading) return;
+      whyJourney = journeys.find(j => !j.end && j.pair === reading.focus!.pair);
+      showCoach(false);
+    }, () => { /* Optional explanation; the coach reading and exercise are already available. */ });
+  }
   function showCoach(showSlot = true) {
     if (mode !== 'practice') return;
     const pairLabel = coach?.focus ? ` · ${coach.focus.pair}` : '';
@@ -643,7 +661,8 @@ async function practice(requested: URLSearchParams = new URLSearchParams(locatio
     let reason: string;
     let labLink = '';
     if (wantsSuggested()) {
-      const readiness = coach && !coachMessage ? suggestedReadiness(coach, latestNonQwerty) : null;
+      loadJourneyWhy();
+      const readiness = coach && !coachMessage ? suggestedReadiness(coach, latestNonQwerty, whyCoach === coach ? whyJourney : undefined) : null;
       reason = readiness?.why ?? coachMessage;
       slot = [readiness && hint, readiness?.slot ?? coachMessage].filter(Boolean).join('\n');
       if (readiness?.state === 'ready') labLink = ' <a href="./lab.html">See your timings in the Lab →</a>';
@@ -1145,6 +1164,22 @@ function resultSections(source: SavedSource, level: 2 | 3) {
 function mountResultInsights(source: SavedSource, saved = true, level: 2 | 3 = 3) {
   const target = drillTarget(source);
   if (target) mountDrillFocus($('#drill-focus'), source, target, level);
+  else if (journeyBlock(source).sentences.length) {
+    const findings = $('#key-observation');
+    void readJourneys(source).then(journeys => {
+      const completed = journeys.filter(j => j.end?.id === source.id);
+      if (completed.length && findings.isConnected) {
+        const line = document.createElement('div');
+        line.className = 'graduation-line';
+        for (const j of completed) {
+          const text = document.createElement('p');
+          text.textContent = graduationLine(j);
+          line.append(text);
+        }
+        findings.before(line);
+      }
+    }, () => { /* A graduation needs its saved evidence. */ });
+  }
   const keys = summarizeResultKeys(source);
   const patterns = mountPatternResult($('#result-patterns'), source, { practiceHref, level });
   mountResultKeys($('#letter-inspector'), source, { confusions: patterns.trackedPassages ? patterns.confusions : [] });
@@ -1208,20 +1243,19 @@ function renderActivity(history: readonly SessionResult[]) {
   const zone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'this device’s time zone';
   const today = new Date(); today.setHours(0, 0, 0, 0);
   const weekStart = new Date(today); weekStart.setDate(weekStart.getDate() - 6);
+  const tomorrow = new Date(today); tomorrow.setDate(tomorrow.getDate() + 1);
   const day: Activity = {practice: 0, practiceMs: 0, flagged: 0, flaggedMs: 0, assessments: 0, complete: true};
   const week: Activity = {...day};
   const days = new Set<string>();
   for (const result of history) {
     const completed = new Date(result.completedAt);
-    if (completed >= weekStart) { countActivity(week, result); if (result.mode === 'practice') days.add(completed.toDateString()); }
+    if (completed >= tomorrow) continue;
+    if (completed >= weekStart) { countActivity(week, result); if (result.mode === 'practice' && result.eligibleForProgress) days.add(completed.toDateString()); }
     if (completed >= today) countActivity(day, result);
   }
-  $('#activity-scope').textContent = `Local calendar days in ${zone}. Recorded session time is the elapsed time of saved blocks, not active typing time. Flagged blocks are counted separately and never as assessment evidence.`;
-  const cell = (label: string, value: string, note = '') => `<div><dt>${label}</dt><dd>${value}${note ? ` <small>${note}</small>` : ''}</dd></div>`;
-  $('#activity-grid').innerHTML = cell('today', `${day.practice} block${day.practice === 1 ? '' : 's'}`, sessionTime(day.practiceMs))
-    + cell('last 7 days', `${week.practice} block${week.practice === 1 ? '' : 's'}`, `${sessionTime(week.practiceMs)} · ${days.size} day${days.size === 1 ? '' : 's'}`)
-    + cell('flagged, 7 days', `${week.flagged}`, `${sessionTime(week.flaggedMs)} excluded`)
-    + cell('assessments, 7 days', `${week.assessments}`, 'trend below');
+  const blocks = (n: number) => `${n} block${n === 1 ? '' : 's'}`;
+  $('#activity-line').textContent = `Today: ${blocks(day.practice)}, ${sessionTime(day.practiceMs)} · last 7 days: ${blocks(week.practice)} on ${days.size} day${days.size === 1 ? '' : 's'}.`;
+  return `Local days in ${zone}. Activity counts recorded practice time and excludes flagged practice blocks (${week.flagged} in the last 7 days).`;
 }
 
 function download(value: unknown, name: string) {
@@ -1416,13 +1450,15 @@ function median(values: readonly number[]) {
   const middle = sorted.length >> 1;
   return sorted.length % 2 ? sorted[middle]! : (sorted[middle - 1]! + sorted[middle]!) / 2;
 }
-const isGeneralPractice = (result: SessionResult) => result.mode === 'practice' && result.eligibleForProgress && result.settings.inputMode === 'flow-v1'
-  && !result.settings.text && !result.manualDrill && !result.wordDrill && !result.practiceFocus && result.settings.corpusVersion === CORPUS_VERSION;
+const isGeneralPractice = (result: SessionResult, text?: 'real') => result.mode === 'practice' && result.eligibleForProgress && result.settings.inputMode === 'flow-v1'
+  && result.settings.text === text && !result.manualDrill && !result.wordDrill && !result.practiceFocus && result.settings.corpusVersion === CORPUS_VERSION;
 
-function renderPracticeTrend(host: HTMLElement, history: readonly SessionResult[]) {
-  const general = history.filter(isGeneralPractice);
+function renderPracticeTrend(host: HTMLElement, history: readonly SessionResult[], text?: 'real') {
+  const general = history.filter(run => isGeneralPractice(run, text));
+  const label = text ? 'real-text General practice' : 'General practice';
+  const chartId = text ? 'real-chart' : 'practice-chart';
   if (!general.length) {
-    host.innerHTML = '<p class="insight-note">Complete an uninterrupted General practice block to start this chart. Pair, word and Suggested practice stay separate.</p>';
+    host.innerHTML = `<p class="insight-note">Complete an uninterrupted ${label} block to start this chart.${text ? '' : ' Pair, word and Suggested practice stay separate.'}</p>`;
     return;
   }
   const durations = [...new Set(general.map(result => result.settings.durationMs))].sort((a, b) => a - b);
@@ -1435,11 +1471,11 @@ function renderPracticeTrend(host: HTMLElement, history: readonly SessionResult[
     const chooser = durations.length > 1 ? `<div class="actions" role="group" aria-label="Block length">${durations.map(value =>
       `<button type="button" class="key key-small" data-duration="${value}" aria-pressed="${value === durationMs}">${value / 1000} s</button>`).join('')}</div>` : '';
     const middle = recent.length > 1 ? ` Median of the latest ${recent.length}: <strong>${format(median(recent.map(result => result.metrics.wpm)))} WPM</strong>${accuracies.length ? `, ${accuracy(median(accuracies))}` : ''}.` : '';
-    host.innerHTML = `${chooser}<div class="trend" id="practice-chart"></div>
+    host.innerHTML = `${chooser}<div class="trend" id="${chartId}"></div>
       <p class="trend-summary">Latest <strong>${format(latest.metrics.wpm)} WPM</strong>, ${accuracy(latest.metrics.accuracy)} accuracy.${middle} Best: ${format(Math.max(...matching.map(result => result.metrics.wpm)))} WPM.</p>
-      <p class="insight-note">${matching.length} General practice ${matching.length === 1 ? 'block' : 'blocks'} at ${durationMs / 1000} s${matching.length > runs.length ? `, latest ${runs.length} charted` : ''}. Passages differ between blocks, so one block’s change is mostly noise. Pair, word and Suggested practice are not included.</p>`;
-    drawLineChart($('#practice-chart'), runs.map((result, index) => ({ x: index, y: result.metrics.wpm })), {
-      label: `WPM for ${runs.length} General practice blocks at ${durationMs / 1000} seconds, oldest to newest; the summary follows.`,
+      <p class="insight-note">${matching.length} ${label} ${matching.length === 1 ? 'block' : 'blocks'} at ${durationMs / 1000} s${matching.length > runs.length ? `, latest ${runs.length} charted` : ''}.${text ? '' : ' Passages differ between blocks, so one block’s change is mostly noise. Pair, word and Suggested practice are not included.'}</p>`;
+    drawLineChart($('#' + chartId), runs.map((result, index) => ({ x: index, y: result.metrics.wpm })), {
+      label: `WPM for ${runs.length} ${label} blocks at ${durationMs / 1000} seconds, oldest to newest; the summary follows.`,
       unit: 'wpm', dots: true, xLabels: [shortDate(runs[0]!.completedAt), shortDate(latest.completedAt)],
     });
     host.querySelectorAll<HTMLButtonElement>('[data-duration]').forEach(button => {
@@ -1456,16 +1492,18 @@ function renderPracticeTrend(host: HTMLElement, history: readonly SessionResult[
 async function progress() {
   const rows = await listSavedSources();
   const history = rows.filter((source): source is SessionResult => !isFiniteSource(source));
-  // Ledger order: how much, how fast, what keeps slipping, which pairs are slow, then the raw sessions.
-  shell(`<div class="page-heading"><div><p class="eyebrow">Small steps, saved</p><h1>Your practice, over time.</h1><p class="small">History is saved in this browser. Export it to keep a separate copy.</p></div><div class="actions"><a class="button" href="./index.html">Practise</a><a class="button secondary" href="./practice.html">New assessment</a></div></div>
-    <section class="insight activity" aria-labelledby="activity-title"><h2 id="activity-title" class="insight-label">Activity</h2><div class="insight-body"><dl class="activity-grid" id="activity-grid"></dl><p id="activity-scope" class="insight-note"></p></div></section>
+  const real = history.some(r => r.mode === 'practice' && r.settings.text === 'real');
+  shell(`<div class="page-heading progress-heading"><div><p class="eyebrow">Small steps, saved</p><h1>Your practice, over time.</h1><p class="small">History is saved in this browser. Export it to keep a separate copy.</p><p id="activity-line" class="activity-line"></p></div><div class="actions"><a class="button" href="./index.html">Practise</a><a class="button secondary" href="./practice.html">New assessment</a></div></div>
+    <div id="pair-progress"></div>
     <section class="insight" aria-labelledby="speed-title"><h2 id="speed-title" class="insight-label">Speed</h2><div class="insight-body">
       <h3>General practice</h3><div id="practice-trend" class="insight-stack"></div>
-      <h3>Assessments</h3><div id="trend-chart" class="trend"></div><p id="trend-summary" class="insight-note"></p></div></section>
-    <div id="pattern-history"></div><div id="pair-progress"></div>
+      <h3>Assessments</h3><div id="trend-chart" class="trend"></div><p id="trend-summary" class="insight-note"></p>
+      ${real ? '<h3>Real text</h3><div id="real-trend" class="insight-stack"></div><p class="insight-note">Capitals and punctuation make real text slower, so it has its own trend. Real-text assessments and your own text are listed under Sessions.</p>' : ''}</div></section>
+    <div id="pattern-history"></div>
     <div id="history-content"></div><p id="history-status" class="status" role="status"></p>`);
-  renderActivity(history);
+  const activityScope = renderActivity(history);
   renderPracticeTrend($('#practice-trend'), history);
+  if (real) renderPracticeTrend($('#real-trend'), history, 'real');
   const notices = getStorageDiagnostics();
   mountPatternHistory($('#pattern-history'), rows, { practiceHref, historyIncomplete: notices.length > 0 });
   const pairHost = $('#pair-progress');
@@ -1484,10 +1522,11 @@ async function progress() {
     });
   }
   if (!rows.length) {
-    $('#history-content').innerHTML = `<section class="panel empty"><h2>Everyone starts with one session.</h2><p class="lead">Your completed practice blocks and assessments will appear here.</p><a class="button" href="./index.html">Start practising</a></section>`;
+    $('#history-content').innerHTML = `<section class="insight" aria-labelledby="sessions-title"><h2 id="sessions-title" class="insight-label">Sessions</h2><div class="insight-body"><p>Your completed practice blocks and assessments will appear here.</p><p class="insight-note">${esc(activityScope)}</p></div></section>`;
     return;
   }
   $('#history-content').innerHTML = `<section class="insight" aria-labelledby="sessions-title"><h2 id="sessions-title" class="insight-label">Sessions</h2><div class="insight-body">
+    <p class="insight-note">${esc(activityScope)}</p>
     <div class="actions"><button id="export-history" class="key key-small" type="button">export history</button><button id="export-sources" class="key key-small" type="button">export all saved sources</button></div>
     <div class="table-scroll" tabindex="0" aria-label="Saved sessions; scroll horizontally for more columns"><table class="insight-table sessions-table"><caption class="sr-only">Your locally saved typing sessions, newest first</caption><thead><tr><th scope="col">Session</th><th scope="col">Mode</th><th scope="col">Length</th><th scope="col">WPM</th><th scope="col">Accuracy</th><th scope="col">Status</th></tr></thead><tbody id="history-rows"></tbody></table></div></div></section>`;
   for (const result of rows) {

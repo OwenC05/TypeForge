@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { evaluateCoach } from '../src/coach.ts';
 import { loadCoachModel } from '../src/coach-model.ts';
-import { drillJourneyLine, graduationLine, journeyMeta, journeySummary, journeyWhy } from '../src/journey-copy.ts';
+import { drillJourneyLine, graduationLine, journeyChange, journeyMeta, journeySummary, journeyWhy } from '../src/journey-copy.ts';
 import { compareCursor, journeyBlock, keepJourneySentence, pairJourneys, type JourneyBlock } from '../src/journey.ts';
 import { suggestedReadiness } from '../src/practice-copy.ts';
 import { timedPractice } from './fixtures/timed-practice.ts';
@@ -21,6 +21,13 @@ const block = (day: number, count: number, ratio = 1, id = 'a'): JourneyBlock =>
 const pick = (day: number, pair = 'ou'): JourneyBlock => ({ ...cursor(day), suggested: pair, sentences: [] });
 const base = block(1, 24, 2.2), start = pick(2);
 const run = (...rest: JourneyBlock[]) => pairJourneys(model, [base, start, ...rest])[0];
+
+test('a compact ratio change shares a unit only when both readings use it', () => {
+  assert.equal(journeyChange(Math.log(2.2), Math.log(1.6)), 'about 2.2× → 1.6× as long');
+  assert.equal(journeyChange(Math.log(1.4), Math.log(1.2)), 'about 40% → 20% longer');
+  assert.equal(journeyChange(Math.log(2.2), Math.log(1.2)), 'about 2.2× as long → about 20% longer');
+  assert.equal(journeyChange(null, 0), 'no longer');
+});
 
 test('only completed Suggested starts a journey; later matching Pair blocks count separately', () => {
   const manual = { ...block(1, 0), manual: 'ou' };

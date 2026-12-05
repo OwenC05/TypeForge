@@ -50,7 +50,7 @@ async function fresh(t) {
   await page.clock.install({ time: new Date('2026-12-05T12:00:00Z') });
   await page.clock.pauseAt(new Date('2026-12-05T12:00:01Z'));
   await page.goto(base + '/progress.html');
-  await page.getByText('No eligible pair timings in the history checked yet.').waitFor();
+  await page.getByRole('link', {name: 'Practise General →'}).waitFor();
   assert.deepEqual(await page.evaluate(async () => (await indexedDB.databases()).map(d => d.name)), [name]);
   return page;
 }
@@ -62,7 +62,7 @@ async function capture(page, name) {
       const focus = document.querySelector('#drill-focus');
       const figures = focus?.nextElementSibling;
       const ticks = [...document.querySelectorAll('.ruler-tick')].map(el => el.getBoundingClientRect());
-      const featured = focus ?? document.querySelector('#key-observation, #pair-progress .pair-focus, .coach-readout');
+      const featured = focus ?? document.querySelector('#key-observation, #pair-progress .journey-card, .coach-readout');
       const bounds = featured.getBoundingClientRect();
       const link = featured.querySelector('.go')?.getBoundingClientRect();
       return { width: document.documentElement.scrollWidth, viewport: innerWidth,
@@ -181,11 +181,10 @@ test('Suggested shows the actual drill and pre-block General and L5 values on bo
   await verify();
   await capture(page, 'suggested-saved');
   await panel.getByRole('link').click();
-  await page.locator('#pair-progress select').first().waitFor();
-  assert.equal(await page.locator('#pair-progress select').first().inputValue(), 'ou');
-  const box = page.locator('#pair-progress .pair-focus');
-  await box.getByRole('link', { name: 'Start Suggested practice' }).waitFor();
-  assert.match(await box.innerText(), /ou takes about .+ expected at your speed, from \d+ clean timings/);
+  const box = page.locator('#pair-progress .journey-card[data-journey]').first();
+  await box.getByRole('link', { name: 'Practise ou →' }).waitFor();
+  assert.equal(await box.evaluate(el => el === document.activeElement), true);
+  assert.match(await box.innerText(), /timings in General practice/);
   await capture(page, 'progress-focus');
   await page.goto(base + '/lab.html');
   await page.locator('.coach-readout dd').last().getByText('ou').waitFor();
