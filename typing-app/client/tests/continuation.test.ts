@@ -37,7 +37,7 @@ function continuationHost() {
       refuse: () => resolve(failedOutcome(source, false)), throws: reject });
   });
   const context: any = {
-    realText: false, useCustom: false, readCustomText: () => null,
+    experimentControls: undefined, realText: false, useCustom: false, readCustomText: () => null,
     finished: false, timer: 1, before: null, key: null, input: { value: 't', disabled: false, readOnly: false, focus: () => {} },
     clearInterval: () => {}, setInterval: () => 1, performance: { now: () => 30000 }, queueMicrotask,
     engine: null, resultPanel: () => '<result>', mountResultInsights: () => () => {}, mayFocusInput: () => false, esc: (text: string) => text,

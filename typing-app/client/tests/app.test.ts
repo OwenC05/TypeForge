@@ -84,7 +84,7 @@ test('calibration reads sparse pages and retains the newest ten compatible sente
 
 // Restart host: every free name the actual handler reads, with neutral defaults a test overrides.
 function restartContext(overrides: Record<string, unknown> = {}) {
- const context: any = {...practiceContext(),performance:{now:()=>10},paint:()=>({state:'running'}),engine:{abort:()=>{}},
+ const context: any = {...practiceContext(),experimentControls:undefined,performance:{now:()=>10},paint:()=>({state:'running'}),engine:{abort:()=>{}},
   input:{disabled:false,readOnly:false,value:'old',focus:()=>{}},duration:{disabled:false},durationMs:60000,
   settings,params:new URLSearchParams(),mode:'practice',origin:null,sourceAssessmentId:undefined,excluded:[],lineageMessage:'',history:[],historyKey:60000,runHistory:[],
   prepAbort:null, frozen:null, coach:null, coachFresh:true, suggestedPair:null, coachMessage:'', fallbackForBlock:false,
@@ -408,7 +408,7 @@ test('correction hint exposes the first expected character without changing the 
  assert.match(help('ab cd','ax'),/Backspace corrects/);
  assert.ok(source.includes('const help = typingHelp(snapshot.prompt.text, snapshot.value)'));
  assert.ok(source.includes('if (editHelp.textContent !== help) editHelp.textContent = help'));
- assert.ok(source.includes('const displayed = snapshot.value + snapshot.prompt.text.slice(snapshot.value.length)'));
+ assert.ok(readFileSync(new URL('../src/typing-surface.ts',import.meta.url),'utf8').includes('const displayed = snapshot.value + snapshot.prompt.text.slice(snapshot.value.length)'));
 });
 
 test('duration query accepts only supported seconds, defaults safely and inherits origin',()=>{
@@ -505,7 +505,7 @@ test('practice query supports general, a Suggested request and catalogue-only ma
 
 test('the initial engine uses its selected bank and a Suggested request starts on General before the model decision', () => {
   const start = source.indexOf('  let practiceChoice = parsePracticeChoice(');
-  const end = source.indexOf('  shell(', start);
+  const end = source.indexOf('  const initialPair = ', start);
   const makeStart = source.indexOf('  const makeEngine = ');
   const makeEnd = source.indexOf('  let engine = ', makeStart);
   const setup = stripTypeScriptTypes(source.slice(start, end) + source.slice(makeStart, makeEnd));
@@ -648,6 +648,6 @@ test('timed result headings use only the mode and explicit stored practice metad
   ];
   for (const [metadata, expected] of cases) assert.equal(runTitle({ ...fixture(), ...metadata }), expected);
   // The saved page and the session table both name the run with it.
-  assert.ok(sliceBetween('async function results()', 'function finiteResultPage(').includes('completedLabel(result, runTitle(result)) : runTitle(result)'));
-  assert.ok(sliceBetween('async function progress()', 'async function lab()').includes('[runTitle(result),'));
+  assert.ok(sliceBetween('async function results()', 'function finiteResultPage(').includes('completedLabel(result, runTitle(result, numbers)) : runTitle(result, numbers)'));
+  assert.ok(sliceBetween('async function progress()', 'async function lab()').includes('[runTitle(result, numbers),'));
 });

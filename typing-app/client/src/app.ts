@@ -1,6 +1,9 @@
 import './style.css';
+import { drawPassage, reconstructEdit, typingSurface, type PendingEdit, type PhysicalKey } from './typing-surface.ts';
 import { isExperimentCheck } from './experiment-tag.ts';
 import './insights.css';
+import './experiment.css';
+import { connectExperimentPractice, scheduleBeforeDrill } from './experiment-practice.ts';
 import './lab.css';
 import './practice-stage.css';
 import './drill-focus.css';
@@ -28,7 +31,7 @@ import { advanceCustomText, customPrompts, readCustomText, realAssessmentPrompts
 import { mountRealTextControls, realTextWhy } from './real-text-controls.ts';
 import { TypingEngine, type SessionResult, type SentenceSummary, SUPPORTED_DURATIONS, type DurationMs } from './engine.ts';
 import { getResult, getSavedSource, latestSavedSource, listSavedSources, deleteResult, listResultsPage, getStorageDiagnostics,
-  saveSource, subscribeStorageInvalidation, type Persistence } from './storage.ts';
+  saveSource as persistSource, subscribeStorageInvalidation, type Persistence } from './storage.ts';
 import { isFiniteSource, type SavedSource, type FinitePracticeResult } from './finite-practice-result.ts';
 import { readCoach, readSuggestedCoach, type CoachReadout } from './coach.ts';
 import { loadPreferences, savePreferences, withRemembered } from './preferences.ts';
@@ -139,35 +142,6 @@ async function home() {
 let preparationFocusMoved = false;
 document.addEventListener('focusin', () => { preparationFocusMoved = true; });
 
-type PendingEdit = { value: string; start: number; end: number; type: string; data: string | null };
-type PhysicalKey = { key: string; time: number; repeat: boolean; start: number; end: number };
-
-// Native selection ranges disambiguate repeated letters and replacing equal text.
-function reconstructEdit(before: PendingEdit, value: string) {
-  const { value: old, start, end, type, data } = before;
-  if (type.startsWith('insert') && data !== null && old.slice(0, start) + data + old.slice(end) === value) {
-    return { start, end, text: data, tracked: type === 'insertText' && data.length === 1 };
-  }
-  if (type.startsWith('delete')) {
-    let from = start;
-    let to = end;
-    if (start === end) {
-      const count = old.length - value.length;
-      if (type.endsWith('Backward')) from -= count;
-      else if (type.endsWith('Forward')) to += count;
-    }
-    if (from >= 0 && to >= from && old.slice(0, from) + old.slice(to) === value) {
-      return { start: from, end: to, text: '', tracked: true };
-    }
-  }
-  let from = 0;
-  while (from < old.length && from < value.length && old[from] === value[from]) from++;
-  let tail = 0;
-  while (tail < old.length - from && tail < value.length - from && old[old.length - 1 - tail] === value[value.length - 1 - tail]) tail++;
-  return { start: from, end: old.length - tail, text: value.slice(from, value.length - tail), tracked: false,
-    inputData: type.startsWith('insert') ? data : null };
-}
-
 const esc = (text: string) => text.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
 const ended = (state: string) => state === 'completed' || state === 'aborted' || state === 'stopped';
 
@@ -189,6 +163,8 @@ async function savedCoachContext(signal?: AbortSignal, includeCoach = true, issu
 type StageOptions = { home?: boolean };
 
 async function practice(requested: URLSearchParams = new URLSearchParams(location.search), options: StageOptions = {}) {
+  let experimentControls: ReturnType<typeof connectExperimentPractice> | undefined;
+  const saveSource = (source: SessionResult) => experimentControls ? experimentControls.save(source) : persistSource(source);
   const mode = requested.get('mode') === 'practice' ? 'practice' : 'assessment';
   // Remembered values only fill settings the URL leaves absent; layout never feeds prompt choice.
   const preferences = loadPreferences();
@@ -241,6 +217,7 @@ async function practice(requested: URLSearchParams = new URLSearchParams(locatio
   };
   let prompts = choosePrompts();
   const initialPair = practiceChoice.pair ?? 'th';
+  const initialSchedule = ['manual','word'].includes(practiceChoice.kind) ? await scheduleBeforeDrill() : undefined;
   shell(`<h1 class="sr-only">${mode === 'practice' ? 'Practice' : 'Assessment'}</h1>
   <div class="column">
   <section class="rail" id="rail" aria-label="${mode === 'practice' ? 'Practice' : 'Assessment'} settings">
@@ -266,6 +243,8 @@ async function practice(requested: URLSearchParams = new URLSearchParams(locatio
     <span class="rail-rule" aria-hidden="true"></span>
     <button type="button" class="key" id="real-text" aria-pressed="false">real text</button>
   </section>
+  <p id="experiment-notice" class="exp-notice" hidden></p>
+  <div id="experiment-warning" class="exp-warning" hidden><p></p><div class="actions"><button type="button" class="key key-primary" data-choose>Choose another pair</button><button type="button" class="key" data-anyway>Practise anyway</button></div></div>
   <p id="settings-status" class="sr-only"></p>
   <p id="today-summary" class="micro today"><span class="first-visit">New here? Type a few General blocks and TypeForge will find the letter pairs that slow you down.</span><span id="today-count"></span></p>
   <section class="stage" id="stage" aria-label="Typing exercise" data-state="idle" data-focus="out" data-mode="${mode}">
@@ -275,25 +254,14 @@ async function practice(requested: URLSearchParams = new URLSearchParams(locatio
       <ui-collapsible class="why" id="why">
         <ui-collapsible-trigger><button type="button" class="text-button">why?</button></ui-collapsible-trigger>
         <ui-collapsible-panel class="why-panel" keep-mounted hidden>
-          <p id="focus-state"></p><div id="coach-why"></div>
+          <p id="focus-state"></p><div id="coach-why"></div><p id="experiment-why" hidden></p>
           <p id="exercise-intro" ${mode === 'assessment' ? '' : 'hidden'}>English · lowercase · ${sourceAssessmentId && mode === 'assessment' ? 'fresh assessment passages' : 'short sentences'}</p><p id="prediction-state" ${mode === 'assessment' ? '' : 'hidden'}></p>
           <p id="timer-note">The timer keeps running if you leave the text. Interrupted runs stay in history, outside headline progress.</p>
           ${realTextWhy}
         </ui-collapsible-panel>
       </ui-collapsible>
     </div>
-    <label class="sr-only" for="typing-input">Type the passage</label>
-    <p id="target-description" class="sr-only"></p>
-    <p id="typing-help" class="sr-only"><span id="edit-help"></span><span id="practice-target-help"></span></p>
-    <div class="surface-wrap">
-      <div class="stage-cover"><button class="key key-primary" id="continue-typing" type="button">start typing ↵</button></div>
-      <div class="typing-surface" id="typing-viewport">
-        <p id="previous-prompt" class="passage-context" aria-hidden="true"></p>
-        <div class="active-passage"><div class="prompt" id="prompt" aria-hidden="true"></div>
-          <textarea class="typing-input" id="typing-input" rows="1" autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="target-description typing-help"></textarea>
-        </div><p id="next-prompt" class="passage-context" aria-hidden="true"></p>
-      </div>
-    </div>
+    ${typingSurface}
     <div class="slot-row">
       <div class="slot" id="slot" role="status" aria-live="polite"><div class="carried" id="carried" hidden></div><p id="layout-status" class="slot-text" hidden>${keyboardTimingLine}</p><p id="exercise-warning" class="slot-text"></p></div>
       <button class="key" id="restart" type="button">restart</button>
@@ -388,6 +356,8 @@ async function practice(requested: URLSearchParams = new URLSearchParams(locatio
     return textKind() === 'custom' && savedText !== null && savedText.position + submitted >= prompts.length;
   }
   function blockIdentity() {
+    const experimentLabel = experimentControls?.label();
+    if (experimentLabel) return experimentLabel;
     if (textKind() === 'custom') return 'Your text';
     if (textKind() === 'real') return `${mode === 'assessment' ? 'Assessment' : 'General practice'} · real text`;
     if (mode === 'assessment') return sourceAssessmentId ? 'Fresh retest' : 'Assessment';
@@ -531,7 +501,6 @@ async function practice(requested: URLSearchParams = new URLSearchParams(locatio
     const promptKey = `${snapshot.sentenceIndex}:${snapshot.value}:${start}:${end}:${caret}`;
     if (lastPromptKey !== promptKey) {
       const prompt = $('#prompt');
-      prompt.replaceChildren();
       if (!lastPromptKey || renderedSentence !== snapshot.sentenceIndex) {
         const target = blockTarget();
         markedLetters = targetPositions(snapshot.prompt.text, target);
@@ -546,31 +515,7 @@ async function practice(requested: URLSearchParams = new URLSearchParams(locatio
       const editHelp = $('#edit-help');
       const help = typingHelp(snapshot.prompt.text, snapshot.value);
       if (editHelp.textContent !== help) editHelp.textContent = help;
-      // Mirror the actual response, not target offsets: extra letters and native
-      // selections must wrap at exactly the same positions as the textarea.
-      const displayed = snapshot.value + snapshot.prompt.text.slice(snapshot.value.length);
-      let mismatch: HTMLElement | null = null;
-      let expected = '';
-      for (let index = 0; index <= displayed.length; index++) {
-        const span = document.createElement('span');
-        span.textContent = displayed[index] ?? '​';
-        const wrong = index < snapshot.value.length && snapshot.value[index] !== snapshot.prompt.text[index];
-        span.className = [index < snapshot.value.length ? (wrong ? 'wrong' : 'correct') : '',
-          markedLetters.has(index) && !wrong ? 'practice-target' : '',
-          index >= start && index < end ? 'selected' : '', index === caret ? 'cursor' : ''].filter(Boolean).join(' ');
-        // A Space typed over a letter would draw a blank. The space stays (it is a wrap point in the
-        // textarea too) and CSS draws the replaced letter over it, out of flow.
-        const replaced = snapshot.prompt.text[index];
-        if (wrong && displayed[index] === ' ' && replaced && replaced !== ' ') { span.classList.add('typed-space'); span.dataset.letter = replaced; }
-        if (wrong && !mismatch) {
-          // Lowest positional mismatch only; no edit-distance alignment is inferred.
-          mismatch = span;
-          expected = index >= snapshot.prompt.text.length ? 'extra' : snapshot.prompt.text[index] === ' ' ? '␣' : snapshot.prompt.text[index]!;
-          span.classList.add('first-mismatch');
-          span.dataset.expected = expected;
-        }
-        prompt.append(span);
-      }
+      drawPassage(prompt, $('#typing-viewport'), input, snapshot, start, end, caret, markedLetters);
       lastPromptKey = promptKey;
       // A transient hint clears at the next accepted insertion or passage commit, not on caret moves.
       const mark = `${snapshot.sentenceIndex}:${snapshot.value.length}`;
@@ -581,30 +526,6 @@ async function practice(requested: URLSearchParams = new URLSearchParams(locatio
           if (snapshot.sentenceIndex !== markSentence || snapshot.value.length > markLength!) clearSlot();
         }
       }
-      const marker = prompt.querySelector<HTMLElement>('.cursor');
-      const viewport = $('#typing-viewport');
-      if (marker) {
-        // One read batch inside the existing forced layout: caret, viewport and mismatch
-        // rectangles are read before any write, so the cue adds no extra layout pass.
-        const markerRect = marker.getBoundingClientRect();
-        const viewRect = viewport.getBoundingClientRect();
-        const mismatchRect = mismatch?.getBoundingClientRect();
-        const scrolled = viewport.scrollTop;
-        const viewHeight = viewport.clientHeight;
-        const top = markerRect.top - viewRect.top + scrolled;
-        const nextScroll = Math.max(0, top - viewHeight / 2);
-        viewport.scrollTop = nextScroll;
-        if (mismatch && mismatchRect && mismatch !== marker) {
-          const mismatchTop = mismatchRect.top - viewRect.top + scrolled;
-          const sameLine = Math.abs(mismatchRect.top - markerRect.top) < markerRect.height / 2;
-          const visible = mismatchTop >= nextScroll && mismatchTop + mismatchRect.height <= nextScroll + viewHeight;
-          if (!sameLine || !visible) {
-            marker.dataset.pointer = `↶ earlier error · expected ${expected}`;
-            marker.classList.add(markerRect.left - viewRect.left > viewRect.width / 2 ? 'pointer-left' : 'pointer-right');
-          }
-        }
-      }
-      input.scrollTop = 0;
     }
     if (snapshot.state !== lastState) {
       $('#exercise-state').textContent = snapshot.state === 'running' ? 'Timer running. Keep typing; Space advances the passage.' : snapshot.state === 'completed' ? 'Time is up. Your result is ready.' : 'Ready when you are.';
@@ -1100,6 +1021,7 @@ async function practice(requested: URLSearchParams = new URLSearchParams(locatio
     clearSlot();
     prepare();
     restarting = false;
+    experimentControls?.update();
     paint();
     input.disabled = false;
     $<HTMLButtonElement>('#restart').disabled = false;
@@ -1111,6 +1033,12 @@ async function practice(requested: URLSearchParams = new URLSearchParams(locatio
   };
   // Saved timing history arrives after the stage is ready. It may refine predictions, never the
   // prompts or predictions the person has already seen; a failure leaves practice untouched.
+  if (mode === 'practice') experimentControls = connectExperimentPractice(input, () => practiceChoice, () => durationMs,
+    requested.get('experiment'), initialSchedule, () => !disposed && !finished && !restarting && engine.state === 'idle', () => prepare(), () => {
+      if (!practiceKind || !manualPair) return;
+      practiceKind.value = 'manual'; showPair(true);
+      void loadPairs().then(() => { manualPair.open = true; manualPair.querySelector('button')?.focus(); });
+    });
   function loadEvidence() {
     if (textKind()) return;
     const evidenceGeneration = restartGeneration;
@@ -1269,7 +1197,12 @@ function download(value: unknown, name: string) {
 
 const shortDate = (value: string) => new Date(value).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
 // The saved run's own name: mode first, then the stored practice metadata. Never inferred from the text.
-function runTitle(result: SessionResult) {
+function runTitle(result: SessionResult, numbers?: ReadonlyMap<string, number>) {
+  const tag = result.experiment;
+  if (tag && tag.role !== 'practice') {
+    const round = numbers?.get(tag.roundId);
+    return 'Experiment check · ' + (tag.role === 'baseline' ? 'before' : 'after') + (round ? ' · Round ' + round : '');
+  }
   if (result.settings.text) return `${result.mode === 'assessment' ? 'Assessment' : 'General practice'} · ${result.settings.text === 'custom' ? 'your text' : 'real text'}`;
   if (result.mode === 'assessment') return 'Assessment';
   if (result.wordDrill) return wordDrillLabel(result.wordDrill);
@@ -1288,6 +1221,9 @@ async function results() {
   if (!saved) throw new Error('This result is not saved in this browser. It may have been deleted or created on another device.');
   if (isFiniteSource(saved)) { finiteResultPage(saved); return; }
   const result = saved;
+  const numbers = result.experiment ? await (await import('./experiment.ts')).roundNumbers().catch(() => undefined) : undefined;
+  const differentLength = result.manualDrill && result.settings.durationMs !== 30000 &&
+    await (await import('./experiment.ts')).wasScheduledPair(result).catch(() => false);
   const originId = result.mode === 'assessment' ? result.id : result.sourceAssessmentId;
   let origin: SessionResult | null = result.mode === 'assessment' ? result : null;
   if (result.mode === 'practice' && originId) {
@@ -1302,10 +1238,12 @@ async function results() {
     result.practiceFocus?.source === 'model' ? 'recommended' : 'general';
   // Findings first, then the actions, then the same ledger as the in-place result, its pace and the model check.
   const target = drillTarget(result);
-  shell(`<div class="page-heading${target ? ' saved-drill-heading' : ''}"><div><p class="eyebrow" id="result-date"></p><h1>${esc(target ? completedLabel(result, runTitle(result)) : runTitle(result))}</h1></div></div>
+  shell(`<div class="page-heading${target ? ' saved-drill-heading' : ''}"><div><p class="eyebrow" id="result-date"></p><h1>${esc(target ? completedLabel(result, runTitle(result, numbers)) : runTitle(result, numbers))}</h1></div></div>
     ${result.eligibleForProgress ? '' : '<p class="notice">This run includes interrupted or unsupported input. It is saved here and excluded from headline progress.</p>'}
     ${result.settings.qwerty ? '' : `<p class="notice">${keyboardResultLine}</p>`}
     <div class="result-page-figures">${figuresHtml(result)}<div class="findings" id="key-observation"></div></div>
+    ${result.experiment || differentLength ? '<p class="exp-result-note">' + (differentLength ? 'Only 30-second blocks count for an experiment day. ' :
+      result.experiment?.role === 'practice' ? 'Counted for experiment day ' + result.experiment.day + '. ' : '') + '<a class="go" href="./experiment.html">View experiment →</a></p>' : ''}
     <p id="origin-comparison" class="small"></p>
     <div class="actions result-page-actions"><a class="button" id="next-action" href="./practice.html?mode=practice&practice=${replayChoice}&duration=${seconds}${textQuery}${originId ? `&from=${encodeURIComponent(originId)}` : ''}">Keep practising</a><a class="button secondary" id="retest" href="./practice.html">Take an assessment</a>
       <span class="actions-end"><button class="key key-small" id="export-result" type="button">export</button><button class="key key-small danger" id="delete-result" type="button">delete</button></span></div>
@@ -1316,7 +1254,7 @@ async function results() {
     <section class="insight evidence" aria-labelledby="model-title" ${isExperimentCheck(result) ? 'hidden' : ''}><h2 id="model-title" class="insight-label">Model check</h2><div class="insight-body">
       ${result.settings.text ? "<p class='insight-note'>Predictions aren't made for real text.</p>" : `<p class="insight-note">The Ridge model and its historical baseline predict each sentence before you type it. This compares them with the matching eligible timings.</p>
       <details><summary>Predictions against this run</summary><ul id="prediction-comparison" class="list"></ul><p class="insight-note">These are geometric mean intervals, not per-keystroke error or proof of learning. <a class="go" href="./lab.html">Inspect the held-out benchmark →</a></p></details>`}</div></section>`);
-  $('#result-date').textContent = `${date(result.completedAt)}${target ? '' : ` · ${seconds} s`} · ${result.settings.inputMode === 'flow-v1' ? 'Space flow' : 'Legacy Enter'} · saved in this browser`;
+  $('#result-date').textContent = `${date(result.completedAt)}${target ? '' : isExperimentCheck(result) ? ' · ' + sessionTime(result.metrics.elapsedMs) + ' active' : ` · ${seconds} s`} · ${result.settings.inputMode === 'flow-v1' ? 'Space flow' : 'Legacy Enter'} · saved in this browser`;
   storageNotice(getStorageDiagnostics());
   const next = $<HTMLAnchorElement>('#next-action');
   const retestLink = $<HTMLAnchorElement>('#retest');
@@ -1339,6 +1277,7 @@ async function results() {
     const compatible = resolveRetest(comparisonOrigin ?? null, result.settings, assessmentBank(result.settings.text));
     $('#origin-comparison').textContent = compatible.kind === 'retest' && result.eligibleForProgress && comparisonOrigin ? `Compared with your originating assessment (${date(comparisonOrigin.completedAt)}): ${format(result.metrics.wpm - comparisonOrigin.metrics.wpm)} WPM change; ${accuracy(result.metrics.accuracy)} vs ${accuracy(comparisonOrigin.metrics.accuracy)} accuracy. Passage variation matters; this does not establish a practice effect.` : 'Origin comparison unavailable: the original assessment is missing, incompatible or this retest is flagged.';
   }
+  if (isExperimentCheck(result)) { next.href = './experiment.html'; next.textContent = 'Back to experiment'; retestLink.hidden = true; }
   if (!result.settings.text && !isExperimentCheck(result)) renderPredictionComparison(result);
   renderResultDetails(result);
   $('#export-result').onclick = () => download(result, `typeforge-${result.id}.json`);
@@ -1495,7 +1434,7 @@ async function progress() {
   const history = timed.filter(source => !isExperimentCheck(source));
   const real = history.some(r => r.mode === 'practice' && r.settings.text === 'real');
   shell(`<div class="page-heading progress-heading"><div><p class="eyebrow">Small steps, saved</p><h1>Your practice, over time.</h1><p class="small">History is saved in this browser. Export it to keep a separate copy.</p><p id="activity-line" class="activity-line"></p></div><div class="actions"><a class="button" href="./index.html">Practise</a><a class="button secondary" href="./practice.html">New assessment</a></div></div>
-    <div id="pair-progress"></div>
+    <div id="pair-progress"></div><div id="experiment-progress"></div>
     <section class="insight" aria-labelledby="speed-title"><h2 id="speed-title" class="insight-label">Speed</h2><div class="insight-body">
       <h3>General practice</h3><div id="practice-trend" class="insight-stack"></div>
       <h3>Assessments</h3><div id="trend-chart" class="trend"></div><p id="trend-summary" class="insight-note"></p>
@@ -1507,6 +1446,8 @@ async function progress() {
   if (real) renderPracticeTrend($('#real-trend'), history, 'real');
   const notices = getStorageDiagnostics();
   mountPatternHistory($('#pattern-history'), rows, { practiceHref, historyIncomplete: notices.length > 0 });
+  const expHost = $('#experiment-progress');
+  void import('./experiment-progress.ts').then(m => m.mountExperimentProgress(expHost));
   const pairHost = $('#pair-progress');
   void mountPairProgress(pairHost, rows, new URLSearchParams(location.search))
     .catch(() => { pairHost.textContent = 'Letter-pair progress could not be loaded.'; });
@@ -1530,6 +1471,7 @@ async function progress() {
     <p class="insight-note">${esc(activityScope)}</p>
     <div class="actions"><button id="export-history" class="key key-small" type="button">export history</button><button id="export-sources" class="key key-small" type="button">export all saved sources</button></div>
     <div class="table-scroll" tabindex="0" aria-label="Saved sessions; scroll horizontally for more columns"><table class="insight-table sessions-table"><caption class="sr-only">Your locally saved typing sessions, newest first</caption><thead><tr><th scope="col">Session</th><th scope="col">Mode</th><th scope="col">Length</th><th scope="col">WPM</th><th scope="col">Accuracy</th><th scope="col">Status</th></tr></thead><tbody id="history-rows"></tbody></table></div></div></section>`;
+  const numbers = timed.some(isExperimentCheck) ? await (await import('./experiment.ts')).roundNumbers().catch(() => undefined) : undefined;
   for (const result of rows) {
     const row = document.createElement('tr');
     const first = document.createElement('td');
@@ -1542,7 +1484,7 @@ async function progress() {
     const values = isFiniteSource(result)
       ? [`Suggested practice · ${result.plan.pair}`, `${format(result.metrics.elapsedMs / 1000)} s of 30 · all ${result.plan.sentenceCount} sentences`,
         flagged ? '—' : format(result.metrics.wpm), flagged ? '—' : accuracy(result.metrics.accuracy), flagged ? 'Flagged' : 'Ended early · practice only']
-      : [runTitle(result), `${result.settings.durationMs / 1000}s · ${result.settings.inputMode === 'flow-v1' ? 'Space flow' : 'Legacy Enter'}`, format(result.metrics.wpm), accuracy(result.metrics.accuracy), result.eligibleForProgress ? 'Complete' : 'Flagged'];
+      : [runTitle(result, numbers), isExperimentCheck(result) ? sessionTime(result.metrics.elapsedMs) + ' active' : `${result.settings.durationMs / 1000}s · ${result.settings.inputMode === 'flow-v1' ? 'Space flow' : 'Legacy Enter'}`, format(result.metrics.wpm), accuracy(result.metrics.accuracy), result.eligibleForProgress ? 'Complete' : 'Flagged'];
     for (const value of values) {
       const cell = document.createElement('td');
       cell.textContent = value;
@@ -1676,6 +1618,7 @@ async function lab() {
 
 try {
   if (page === 'practice') await practice();
+  else if (page === 'experiment') await (await import('./experiment-page.ts')).mountExperiment(shell, download);
   else if (page === 'results') await results();
   else if (page === 'progress') await progress();
   else if (page === 'lab') await lab();
