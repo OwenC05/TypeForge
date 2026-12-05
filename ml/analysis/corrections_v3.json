@@ -1,0 +1,1118 @@
+{
+  "bands": {
+    "120+": {
+      "C1": {
+        "adjusted": {
+          "ci95": [
+            -11.37239503985867,
+            1.8358437568385801
+          ],
+          "intervals": 241,
+          "pct": -4.975992748299789,
+          "typists": 13
+        },
+        "raw": {
+          "ci95": [
+            -13.662784210127901,
+            -0.6735024313417403
+          ],
+          "intervals": 241,
+          "pct": -7.364765134659389,
+          "typists": 13
+        }
+      },
+      "C2": {
+        "augmented": {
+          "ci95": [
+            0.14474140266188973,
+            0.2453819704450338
+          ],
+          "mean": 0.1938154288531068,
+          "typists": 10
+        },
+        "cells": 55,
+        "clean": {
+          "ci95": [
+            0.14951520107113145,
+            0.24755136752471138
+          ],
+          "mean": 0.19621649939951968,
+          "typists": 10
+        },
+        "paired_augmented_minus_clean": {
+          "ci95": [
+            -0.009479184367573864,
+            0.004436450514583739
+          ],
+          "mean": -0.0024010705464128776,
+          "typists": 10
+        }
+      },
+      "assigned": 18,
+      "readiness": {
+        "assigned": 18,
+        "augmented_by_40": {
+          "followed_to_horizon": 0,
+          "issued_share_bounds": [
+            0.05555555555555555,
+            1.0
+          ],
+          "known_issued": 1,
+          "known_waiting": 0,
+          "unresolved": 17,
+          "waiting_share_bounds": [
+            0.0,
+            0.9444444444444444
+          ]
+        },
+        "augmented_typed": {
+          "observed_recipient_quartiles": [
+            6,
+            6,
+            6
+          ],
+          "quantile_lower": [
+            16,
+            16,
+            16
+          ],
+          "quantile_upper": [
+            null,
+            null,
+            null
+          ]
+        },
+        "by_40_relative_gain_bounds": [
+          -0.9444444444444444,
+          17.0
+        ],
+        "clean_by_200": {
+          "followed_to_horizon": 0,
+          "issued_share_bounds": [
+            0.05555555555555555,
+            1.0
+          ],
+          "known_issued": 1,
+          "known_waiting": 0,
+          "unresolved": 17,
+          "waiting_share_bounds": [
+            0.0,
+            0.9444444444444444
+          ]
+        },
+        "clean_by_40": {
+          "followed_to_horizon": 0,
+          "issued_share_bounds": [
+            0.05555555555555555,
+            1.0
+          ],
+          "known_issued": 1,
+          "known_waiting": 0,
+          "unresolved": 17,
+          "waiting_share_bounds": [
+            0.0,
+            0.9444444444444444
+          ]
+        },
+        "clean_evidence": {
+          "observed_recipient_quartiles": [
+            3,
+            3,
+            3
+          ],
+          "quantile_lower": [
+            3,
+            6,
+            10
+          ],
+          "quantile_upper": [
+            null,
+            null,
+            null
+          ]
+        },
+        "clean_typed": {
+          "observed_recipient_quartiles": [
+            9,
+            9,
+            9
+          ],
+          "quantile_lower": [
+            16,
+            16,
+            16
+          ],
+          "quantile_upper": [
+            null,
+            null,
+            null
+          ]
+        },
+        "followup_typed_histogram": {
+          "15": 18
+        },
+        "median_relative_reduction_bounds": [
+          null,
+          1.0
+        ],
+        "observed_augmented": {
+          "ci95": [
+            0.0,
+            0.16666666666666666
+          ],
+          "exact_ci95": [
+            0.0014055561673694235,
+            0.27294359967336845
+          ],
+          "mean": 0.05555555555555555,
+          "successes": 1,
+          "typists": 18
+        },
+        "observed_clean": {
+          "ci95": [
+            0.0,
+            0.16666666666666666
+          ],
+          "exact_ci95": [
+            0.0014055561673694235,
+            0.27294359967336845
+          ],
+          "mean": 0.05555555555555555,
+          "successes": 1,
+          "typists": 18
+        },
+        "paired_observed_share_difference": {
+          "ci95": [
+            0.0,
+            0.0
+          ],
+          "mean": 0.0,
+          "typists": 18
+        },
+        "passed": false
+      }
+    },
+    "40-<80": {
+      "C1": {
+        "adjusted": {
+          "ci95": [
+            -0.019608021092567148,
+            0.7985630430746609
+          ],
+          "intervals": 190033,
+          "pct": 0.3772353686244457,
+          "typists": 6715
+        },
+        "raw": {
+          "ci95": [
+            0.9365975885323914,
+            1.7625808223981285
+          ],
+          "intervals": 190033,
+          "pct": 1.3389708757427816,
+          "typists": 6715
+        }
+      },
+      "C2": {
+        "augmented": {
+          "ci95": [
+            0.1946106176212509,
+            0.20510529529137583
+          ],
+          "mean": 0.19966997971979963,
+          "typists": 2573
+        },
+        "cells": 8521,
+        "clean": {
+          "ci95": [
+            0.19897080001518178,
+            0.2096257078833118
+          ],
+          "mean": 0.20407519913092687,
+          "typists": 2573
+        },
+        "paired_augmented_minus_clean": {
+          "ci95": [
+            -0.0058000344526053845,
+            -0.0029371774079713833
+          ],
+          "mean": -0.004405219411127248,
+          "typists": 2573
+        }
+      },
+      "assigned": 9520,
+      "readiness": {
+        "assigned": 9520,
+        "augmented_by_40": {
+          "followed_to_horizon": 0,
+          "issued_share_bounds": [
+            0.2726890756302521,
+            1.0
+          ],
+          "known_issued": 2596,
+          "known_waiting": 0,
+          "unresolved": 6924,
+          "waiting_share_bounds": [
+            0.0,
+            0.727310924369748
+          ]
+        },
+        "augmented_typed": {
+          "observed_recipient_quartiles": [
+            6,
+            9,
+            12
+          ],
+          "quantile_lower": [
+            14,
+            16,
+            16
+          ],
+          "quantile_upper": [
+            14,
+            null,
+            null
+          ]
+        },
+        "by_40_relative_gain_bounds": [
+          -0.727310924369748,
+          9.892448512585812
+        ],
+        "clean_by_200": {
+          "followed_to_horizon": 0,
+          "issued_share_bounds": [
+            0.09180672268907564,
+            1.0
+          ],
+          "known_issued": 874,
+          "known_waiting": 0,
+          "unresolved": 8646,
+          "waiting_share_bounds": [
+            0.0,
+            0.9081932773109244
+          ]
+        },
+        "clean_by_40": {
+          "followed_to_horizon": 0,
+          "issued_share_bounds": [
+            0.09180672268907564,
+            1.0
+          ],
+          "known_issued": 874,
+          "known_waiting": 0,
+          "unresolved": 8646,
+          "waiting_share_bounds": [
+            0.0,
+            0.9081932773109244
+          ]
+        },
+        "clean_evidence": {
+          "observed_recipient_quartiles": [
+            3,
+            4,
+            6
+          ],
+          "quantile_lower": [
+            1,
+            3,
+            6
+          ],
+          "quantile_upper": [
+            null,
+            null,
+            null
+          ]
+        },
+        "clean_typed": {
+          "observed_recipient_quartiles": [
+            7,
+            10,
+            13
+          ],
+          "quantile_lower": [
+            16,
+            16,
+            16
+          ],
+          "quantile_upper": [
+            null,
+            null,
+            null
+          ]
+        },
+        "followup_typed_histogram": {
+          "0": 92,
+          "15": 9428
+        },
+        "median_relative_reduction_bounds": [
+          null,
+          1.0
+        ],
+        "observed_augmented": {
+          "ci95": [
+            0.2638655462184874,
+            0.28130252100840336
+          ],
+          "exact_ci95": [
+            0.2637612934332326,
+            0.28175612618942336
+          ],
+          "mean": 0.2726890756302521,
+          "successes": 2596,
+          "typists": 9520
+        },
+        "observed_clean": {
+          "ci95": [
+            0.0861344537815126,
+            0.09747899159663866
+          ],
+          "exact_ci95": [
+            0.08607935632954004,
+            0.09778521966143902
+          ],
+          "mean": 0.09180672268907564,
+          "successes": 874,
+          "typists": 9520
+        },
+        "paired_observed_share_difference": {
+          "ci95": [
+            0.1726890756302521,
+            0.18865546218487395
+          ],
+          "mean": 0.18088235294117647,
+          "typists": 9520
+        },
+        "passed": false
+      }
+    },
+    "80-<120": {
+      "C1": {
+        "adjusted": {
+          "ci95": [
+            2.0016411449321736,
+            3.57345370756907
+          ],
+          "intervals": 34400,
+          "pct": 2.7957595813717697,
+          "typists": 1161
+        },
+        "raw": {
+          "ci95": [
+            0.7267935424162608,
+            2.27325278586335
+          ],
+          "intervals": 34400,
+          "pct": 1.4962790762679754,
+          "typists": 1161
+        }
+      },
+      "C2": {
+        "augmented": {
+          "ci95": [
+            0.1834534001843107,
+            0.2018696786304931
+          ],
+          "mean": 0.19260963943264575,
+          "typists": 770
+        },
+        "cells": 3108,
+        "clean": {
+          "ci95": [
+            0.18822397538794866,
+            0.2065810747120346
+          ],
+          "mean": 0.19724225093223782,
+          "typists": 770
+        },
+        "paired_augmented_minus_clean": {
+          "ci95": [
+            -0.006618152842437853,
+            -0.0026164731795356574
+          ],
+          "mean": -0.004632611499592002,
+          "typists": 770
+        }
+      },
+      "assigned": 1491,
+      "readiness": {
+        "assigned": 1491,
+        "augmented_by_40": {
+          "followed_to_horizon": 0,
+          "issued_share_bounds": [
+            0.2944332662642522,
+            1.0
+          ],
+          "known_issued": 439,
+          "known_waiting": 0,
+          "unresolved": 1052,
+          "waiting_share_bounds": [
+            0.0,
+            0.7055667337357479
+          ]
+        },
+        "augmented_typed": {
+          "observed_recipient_quartiles": [
+            6,
+            9,
+            12
+          ],
+          "quantile_lower": [
+            13,
+            16,
+            16
+          ],
+          "quantile_upper": [
+            13,
+            null,
+            null
+          ]
+        },
+        "by_40_relative_gain_bounds": [
+          -0.7055667337357479,
+          5.110655737704918
+        ],
+        "clean_by_200": {
+          "followed_to_horizon": 0,
+          "issued_share_bounds": [
+            0.1636485580147552,
+            1.0
+          ],
+          "known_issued": 244,
+          "known_waiting": 0,
+          "unresolved": 1247,
+          "waiting_share_bounds": [
+            0.0,
+            0.8363514419852448
+          ]
+        },
+        "clean_by_40": {
+          "followed_to_horizon": 0,
+          "issued_share_bounds": [
+            0.1636485580147552,
+            1.0
+          ],
+          "known_issued": 244,
+          "known_waiting": 0,
+          "unresolved": 1247,
+          "waiting_share_bounds": [
+            0.0,
+            0.8363514419852448
+          ]
+        },
+        "clean_evidence": {
+          "observed_recipient_quartiles": [
+            3,
+            5,
+            6
+          ],
+          "quantile_lower": [
+            3,
+            5,
+            8
+          ],
+          "quantile_upper": [
+            null,
+            null,
+            null
+          ]
+        },
+        "clean_typed": {
+          "observed_recipient_quartiles": [
+            6,
+            9,
+            12
+          ],
+          "quantile_lower": [
+            16,
+            16,
+            16
+          ],
+          "quantile_upper": [
+            null,
+            null,
+            null
+          ]
+        },
+        "followup_typed_histogram": {
+          "0": 4,
+          "15": 1487
+        },
+        "median_relative_reduction_bounds": [
+          null,
+          1.0
+        ],
+        "observed_augmented": {
+          "ci95": [
+            0.2702883970489604,
+            0.31723675385647215
+          ],
+          "exact_ci95": [
+            0.2713864408722621,
+            0.31829261945046466
+          ],
+          "mean": 0.2944332662642522,
+          "successes": 439,
+          "typists": 1491
+        },
+        "observed_clean": {
+          "ci95": [
+            0.14553990610328638,
+            0.18175720992622402
+          ],
+          "exact_ci95": [
+            0.14521149300188643,
+            0.18342080068523428
+          ],
+          "mean": 0.1636485580147552,
+          "successes": 244,
+          "typists": 1491
+        },
+        "paired_observed_share_difference": {
+          "ci95": [
+            0.11200536552649229,
+            0.14956405097250167
+          ],
+          "mean": 0.13078470824949698,
+          "typists": 1491
+        },
+        "passed": false
+      }
+    },
+    "<40": {
+      "C1": {
+        "adjusted": {
+          "ci95": [
+            -1.8684427013064857,
+            -0.5017848729482325
+          ],
+          "intervals": 74792,
+          "pct": -1.2223796292792652,
+          "typists": 3162
+        },
+        "raw": {
+          "ci95": [
+            0.9646298726769478,
+            2.378723508433926
+          ],
+          "intervals": 74792,
+          "pct": 1.639189460404065,
+          "typists": 3162
+        }
+      },
+      "C2": {
+        "augmented": {
+          "ci95": [
+            0.20578921120971091,
+            0.22640685765624846
+          ],
+          "mean": 0.21612443977236007,
+          "typists": 842
+        },
+        "cells": 2381,
+        "clean": {
+          "ci95": [
+            0.20945949559382226,
+            0.23099449319580195
+          ],
+          "mean": 0.22012643643977906,
+          "typists": 842
+        },
+        "paired_augmented_minus_clean": {
+          "ci95": [
+            -0.007114707234477848,
+            -0.0008710490402925167
+          ],
+          "mean": -0.00400199666741897,
+          "typists": 842
+        }
+      },
+      "assigned": 5630,
+      "readiness": {
+        "assigned": 5630,
+        "augmented_by_40": {
+          "followed_to_horizon": 0,
+          "issued_share_bounds": [
+            0.2761989342806394,
+            1.0
+          ],
+          "known_issued": 1555,
+          "known_waiting": 0,
+          "unresolved": 4075,
+          "waiting_share_bounds": [
+            0.0,
+            0.7238010657193605
+          ]
+        },
+        "augmented_typed": {
+          "observed_recipient_quartiles": [
+            6,
+            9,
+            12
+          ],
+          "quantile_lower": [
+            13,
+            16,
+            16
+          ],
+          "quantile_upper": [
+            14,
+            null,
+            null
+          ]
+        },
+        "by_40_relative_gain_bounds": [
+          -0.7238010657193605,
+          11.239130434782608
+        ],
+        "clean_by_200": {
+          "followed_to_horizon": 0,
+          "issued_share_bounds": [
+            0.08170515097690942,
+            1.0
+          ],
+          "known_issued": 460,
+          "known_waiting": 0,
+          "unresolved": 5170,
+          "waiting_share_bounds": [
+            0.0,
+            0.9182948490230906
+          ]
+        },
+        "clean_by_40": {
+          "followed_to_horizon": 0,
+          "issued_share_bounds": [
+            0.08170515097690942,
+            1.0
+          ],
+          "known_issued": 460,
+          "known_waiting": 0,
+          "unresolved": 5170,
+          "waiting_share_bounds": [
+            0.0,
+            0.9182948490230906
+          ]
+        },
+        "clean_evidence": {
+          "observed_recipient_quartiles": [
+            2,
+            3,
+            5
+          ],
+          "quantile_lower": [
+            1,
+            2,
+            4
+          ],
+          "quantile_upper": [
+            null,
+            null,
+            null
+          ]
+        },
+        "clean_typed": {
+          "observed_recipient_quartiles": [
+            6,
+            10,
+            12
+          ],
+          "quantile_lower": [
+            16,
+            16,
+            16
+          ],
+          "quantile_upper": [
+            null,
+            null,
+            null
+          ]
+        },
+        "followup_typed_histogram": {
+          "0": 98,
+          "15": 5532
+        },
+        "median_relative_reduction_bounds": [
+          null,
+          1.0
+        ],
+        "observed_augmented": {
+          "ci95": [
+            0.2650044404973357,
+            0.28827708703374777
+          ],
+          "exact_ci95": [
+            0.26454928518756315,
+            0.28808094277759044
+          ],
+          "mean": 0.2761989342806394,
+          "successes": 1555,
+          "typists": 5630
+        },
+        "observed_clean": {
+          "ci95": [
+            0.07477797513321492,
+            0.08898756660746003
+          ],
+          "exact_ci95": [
+            0.07467950282389084,
+            0.08916780163072804
+          ],
+          "mean": 0.08170515097690942,
+          "successes": 460,
+          "typists": 5630
+        },
+        "paired_observed_share_difference": {
+          "ci95": [
+            0.18348134991119006,
+            0.20479573712255772
+          ],
+          "mean": 0.19449378330373002,
+          "typists": 5630
+        },
+        "passed": false
+      }
+    },
+    "all": {
+      "C1": {
+        "adjusted": {
+          "ci95": [
+            -0.17216388238913496,
+            0.48031127988999195
+          ],
+          "intervals": 299466,
+          "pct": 0.1606905766203132,
+          "typists": 11051
+        },
+        "raw": {
+          "ci95": [
+            1.09459419726283,
+            1.7597831331941098
+          ],
+          "intervals": 299466,
+          "pct": 1.4305945668196114,
+          "typists": 11051
+        }
+      },
+      "C2": {
+        "augmented": {
+          "ci95": [
+            0.19786940276394363,
+            0.2059701066096224
+          ],
+          "mean": 0.20166274440024792,
+          "typists": 4195
+        },
+        "cells": 14065,
+        "clean": {
+          "ci95": [
+            0.2021850127566265,
+            0.2104118558920912
+          ],
+          "mean": 0.2060239916705571,
+          "typists": 4195
+        },
+        "paired_augmented_minus_clean": {
+          "ci95": [
+            -0.005480272227816144,
+            -0.0032370000346664735
+          ],
+          "mean": -0.004361247270309214,
+          "typists": 4195
+        }
+      },
+      "assigned": 16659,
+      "readiness": {
+        "assigned": 16659,
+        "augmented_by_40": {
+          "followed_to_horizon": 0,
+          "issued_share_bounds": [
+            0.27558676991416053,
+            1.0
+          ],
+          "known_issued": 4591,
+          "known_waiting": 0,
+          "unresolved": 12068,
+          "waiting_share_bounds": [
+            0.0,
+            0.7244132300858395
+          ]
+        },
+        "augmented_typed": {
+          "observed_recipient_quartiles": [
+            6,
+            9,
+            12
+          ],
+          "quantile_lower": [
+            14,
+            16,
+            16
+          ],
+          "quantile_upper": [
+            14,
+            null,
+            null
+          ]
+        },
+        "by_40_relative_gain_bounds": [
+          -0.7244132300858395,
+          9.550348321722609
+        ],
+        "clean_by_200": {
+          "followed_to_horizon": 0,
+          "issued_share_bounds": [
+            0.09478360045620986,
+            1.0
+          ],
+          "known_issued": 1579,
+          "known_waiting": 0,
+          "unresolved": 15080,
+          "waiting_share_bounds": [
+            0.0,
+            0.9052163995437902
+          ]
+        },
+        "clean_by_40": {
+          "followed_to_horizon": 0,
+          "issued_share_bounds": [
+            0.09478360045620986,
+            1.0
+          ],
+          "known_issued": 1579,
+          "known_waiting": 0,
+          "unresolved": 15080,
+          "waiting_share_bounds": [
+            0.0,
+            0.9052163995437902
+          ]
+        },
+        "clean_evidence": {
+          "observed_recipient_quartiles": [
+            3,
+            4,
+            5
+          ],
+          "quantile_lower": [
+            1,
+            3,
+            5
+          ],
+          "quantile_upper": [
+            null,
+            null,
+            null
+          ]
+        },
+        "clean_typed": {
+          "observed_recipient_quartiles": [
+            6,
+            10,
+            13
+          ],
+          "quantile_lower": [
+            16,
+            16,
+            16
+          ],
+          "quantile_upper": [
+            null,
+            null,
+            null
+          ]
+        },
+        "followup_typed_histogram": {
+          "0": 194,
+          "15": 16465
+        },
+        "median_relative_reduction_bounds": [
+          null,
+          1.0
+        ],
+        "observed_augmented": {
+          "ci95": [
+            0.26874212137583287,
+            0.28273155651599735
+          ],
+          "exact_ci95": [
+            0.26881146198072065,
+            0.2824405061480083
+          ],
+          "mean": 0.27558676991416053,
+          "successes": 4591,
+          "typists": 16659
+        },
+        "observed_clean": {
+          "ci95": [
+            0.0902800288132541,
+            0.09916711687376192
+          ],
+          "exact_ci95": [
+            0.09037659008779472,
+            0.09933265804382574
+          ],
+          "mean": 0.09478360045620986,
+          "successes": 1579,
+          "typists": 16659
+        },
+        "paired_observed_share_difference": {
+          "ci95": [
+            0.174560297736959,
+            0.1871075694819617
+          ],
+          "mean": 0.18080316945795066,
+          "typists": 16659
+        },
+        "passed": false
+      }
+    }
+  },
+  "decision": "no-go",
+  "fit": {
+    "additional_archive_train": {
+      "assigned": 133275,
+      "clean_intervals": 7850046,
+      "clean_sentences": 387814,
+      "exact_corrected_sentences": 497635,
+      "extra_intervals": 9857981,
+      "extra_sentences": 497438,
+      "replayed_typists": 131903,
+      "shards": 528,
+      "trials": 1978545
+    },
+    "distance_columns": [
+      "3-4",
+      "5-9",
+      "10+"
+    ],
+    "historical_train": {
+      "assigned": 1400,
+      "clean_intervals": 83841,
+      "clean_sentences": 4154,
+      "exact_corrected_sentences": 5100,
+      "extra_intervals": 101468,
+      "extra_sentences": 5098,
+      "raw_files_opened": 1350,
+      "replayed_typists": 1332,
+      "trials": 19980,
+      "unreadable_typists": 18,
+      "unsupported_typists": 50
+    },
+    "input_sha256": {
+      "historical_manifest": "09c09772aad022efdb1c88427db22f46de4b39149e6cb930b5581453f14d5c86",
+      "historical_train_members": "1943ef0c8d96b814d0cff9177e387b169058eae513401efd6608a0ca38ba6258",
+      "ingest_manifest": "ddb00d980b28ea2653b15d27010df051a23f37ce197d78228b175027d8fd528c",
+      "metadata": "3ba22e2c23dbcbb5645197b9dd68c17e9ef68a1be7170e1bc1f0cd869a68ac6d",
+      "roster": "c0e55bb0837f4fd4af2bede744f16128b19c270ceb538047166515577e3c53db",
+      "shard_list": "547821c347d33803f8322e1b7c97eaf71a75b7d60a8a6dbf3543c407f30362a5",
+      "split_manifest": "36e3e0db0db4f5d5877504a1fefe0c8ce7948a156a392aefa94ee13835732be8"
+    },
+    "log_ms_offsets": [
+      [
+        0.03677075629507724,
+        0.024426323091575563,
+        0.035077297846630155
+      ],
+      [
+        0.020866869636507076,
+        0.0017682874475271032,
+        0.01194084379808813
+      ],
+      [
+        -0.003296137838219645,
+        -0.028487097915591272,
+        -0.02602191702021716
+      ]
+    ],
+    "matched_intervals_with_margins": [
+      [
+        95670,
+        192651,
+        356393,
+        644714
+      ],
+      [
+        188845,
+        400667,
+        927034,
+        1516546
+      ],
+      [
+        28939,
+        63029,
+        195518,
+        287486
+      ],
+      [
+        313454,
+        656347,
+        1478945,
+        2448746
+      ]
+    ],
+    "matched_typists_with_margins": [
+      [
+        31595,
+        37298,
+        36446,
+        42045
+      ],
+      [
+        55789,
+        64004,
+        66799,
+        69388
+      ],
+      [
+        12587,
+        16069,
+        18061,
+        18689
+      ],
+      [
+        78543,
+        85698,
+        87520,
+        89282
+      ]
+    ],
+    "original_validation_excluded": 300,
+    "rule": "U5-exact-2-2",
+    "runtime_seconds": 442.95,
+    "shrinkage_typists": 50,
+    "speed_rows": [
+      "<40",
+      "40-<80",
+      "80+"
+    ]
+  },
+  "gates": {
+    "C1": false,
+    "C2": true,
+    "C3": false
+  },
+  "task": "U5",
+  "validation": {
+    "assigned": 16659,
+    "clean_intervals": 984094,
+    "clean_sentences": 48503,
+    "exact_corrected_sentences": 61509,
+    "extra_intervals": 1218151,
+    "extra_sentences": 61490,
+    "replayed_typists": 16465,
+    "shards": 66,
+    "trials": 246975
+  },
+  "validation_input_sha256": {
+    "b4_validation_lf": "ef88838cd24c4edde0eecb9967239cee9b94847b6dddc2766d250b18687f88b0",
+    "coach_table": "3bdf23cab71fb024763073159555eae699477c4ab7126f0afd10131ec886a656",
+    "fitted_l5": "c813005bd99f23fc88b9370490eb8dffa1792c57d5151d23b07047477fe85158",
+    "historical_manifest": "09c09772aad022efdb1c88427db22f46de4b39149e6cb930b5581453f14d5c86",
+    "ingest_manifest": "ddb00d980b28ea2653b15d27010df051a23f37ce197d78228b175027d8fd528c",
+    "offsets_f64le": "fd3b1ddb6fbe4e366dd1138cd25c6013f553a7c79e567d18d0433a869653d14b",
+    "roster": "bf8b847824a3ec8f21b4982bb7bd3c4207fb5393f4b98e769237a381df1dff48",
+    "shard_list": "6c1a323a80bbcb076e57549a87aed7cb75dc4e90abbc42cce99f308bdda143eb",
+    "split_manifest": "36e3e0db0db4f5d5877504a1fefe0c8ce7948a156a392aefa94ee13835732be8",
+    "training_receipt": "92531cb3b3a85d39c7fb122a8bdafecb4a0d59611e2cc52db87952ec87785c8b",
+    "validation_npz": "1924228510dbf4a84c93f2d097bddd2e7503b3455c8a7762d350bea4f5dbed94"
+  },
+  "validation_runtime_seconds": 101.15
+}
