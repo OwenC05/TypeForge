@@ -21,6 +21,8 @@
 body:not([data-run=running], [data-run=stopped]) #today-summary[data-first-visit] .first-visit,
 body[data-run=completed] #today-count { visibility: visible; }
 .stage:has(.why-panel:not([hidden])) .stage-cover { visibility: hidden; }
+.stage:has(.why-panel:not([hidden])) .surface-wrap { min-height: var(--why-space, 0); }
+.stage:has(.why-panel:not([hidden])) .surface-wrap[data-covered] .typing-surface { opacity: 0; }
 
 @media (min-width: 761px) {
   .main-stage .stage { margin-top: 8px; padding-top: 24px; }
@@ -32,6 +34,7 @@ body[data-run=completed] #today-count { visibility: visible; }
   .main-stage .stage { margin-top: 8px; padding-top: 8px; }
   .main-stage .run-line { align-items: center; padding-bottom: 8px; }
   .main-stage .why-panel { top: calc(var(--countdown) + 24px); }
+  #coach-why a { display: flex; align-items: center; width: fit-content; min-height: 44px; }
   .main-stage #previous-prompt { margin-bottom: 8px; }
   :is(.rail, .run-line, .stage-cover, .slot-row) :is(.key, .text-button, ui-segmented-control-item, ui-select-item),
   body:has(#stage) .nav-menu .key { min-height: 44px; min-width: 44px; }
@@ -45,6 +48,12 @@ body[data-run=completed] #today-count { visibility: visible; }
   .rail-group:has(#practice-kind [value=word]):has(#manual-pair:not([hidden])) { display: contents; }
   .rail:has([value=word]):has(#manual-pair:not([hidden])) #practice-kind { grid-area: 2 / 1 / 3 / -1; }
   .rail:has([value=word]) #manual-pair { grid-area: 1 / 2; justify-self: end; }
+}
+@media (max-width: 360px) {
+  #practice-kind ui-segmented-control-item { padding-inline: 4px; }
+  #suggested-item::after, #suggested-pair { font-size: 13px; }
+  .rail-group:has(#practice-kind) { gap: 4px; }
+  #manual-pair .key { gap: 3px; padding-inline: 4px; }
 }
 @media (forced-colors: active) {
   .prompt .practice-target, .passage-context .practice-target { text-decoration-color: currentColor; }

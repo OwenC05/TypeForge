@@ -319,6 +319,19 @@ async function practice(requested: URLSearchParams = new URLSearchParams(locatio
   const manualPair = mode === 'practice' ? $<UiSelectElement>('#manual-pair') : null;
   const stage = $('#stage');
   const why = $<UiCollapsibleElement>('#why');
+  const whyPanel = $('.why-panel');
+  const surface = $('.surface-wrap');
+  // A long explanation can be taller than the reserved passage area on a narrow screen.
+  const whySize = new ResizeObserver(() => {
+    const panel = whyPanel.getBoundingClientRect();
+    if (panel.height) {
+      const height = Math.max(0, panel.bottom - surface.getBoundingClientRect().top + 16);
+      const firstGlyph = surface.querySelector('#prompt > span');
+      surface.toggleAttribute('data-covered', !!firstGlyph && panel.bottom > firstGlyph.getBoundingClientRect().top);
+      surface.style.setProperty('--why-space', `${height}px`);
+    }
+  });
+  whySize.observe(whyPanel);
   let before: PendingEdit | null = null;
   let key: PhysicalKey | null = null;
   let composing = false;
@@ -844,9 +857,12 @@ async function practice(requested: URLSearchParams = new URLSearchParams(locatio
   input.addEventListener('blur', interrupt);
   window.addEventListener('blur', interrupt);
   document.addEventListener('visibilitychange', () => { if (document.hidden) interrupt(); });
-  window.addEventListener('pagehide', () => { disposed = true; restartGeneration++; clearInterval(timer); prepAbort?.abort(); unsubscribe(); if (!finished) engine.abort(performance.now()); });
+  window.addEventListener('pagehide', () => { disposed = true; restartGeneration++; clearInterval(timer); prepAbort?.abort(); whySize.disconnect(); unsubscribe(); if (!finished) engine.abort(performance.now()); });
   window.addEventListener('pageshow', (event) => { if (event.persisted) location.reload(); });
-  input.addEventListener('focus', () => { stage.dataset.focus = 'in'; });
+  input.addEventListener('focus', () => {
+    stage.dataset.focus = 'in';
+    if (why.open) why.api.close();
+  });
   input.addEventListener('blur', () => { stage.dataset.focus = 'out'; });
   // Focus recovery is contextual: a real button, a click on blank stage space, and Enter only
   // from neutral focus. There is no global printable-key capture.
