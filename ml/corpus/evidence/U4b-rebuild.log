@@ -1,0 +1,11 @@
+U4b offline rebuild on Python 3.11.9
+Reference Git revision abb462d0abe6eaff9a694a0ad3bcfb25ec7084c8
+Pinned compressed export SHA-256 c2e2edd063a31cbbc8e416a4858225e934bbb0afff485031821e59f230ccf1ca
+Compared the isolated v2/v3 builder output directly with each original Git blob.
+assessment-bank-v2.json  59057 bytes  b3425cbb22dcf1348f7a585c9ce0856b74428c0e1b49b18acff602313827bb39  byte-identical
+practice-bank-v2.json  40793 bytes  7d81862fbd48c471706098d30a203215915e632cb74f70f6fdbeeefcbacbba4f  byte-identical
+manual-pairs-v2.json  803 bytes  8fcf4c67204212266dbec29e4a57a63f8f457cdec9eea2cc785c7916f40333d2  byte-identical
+pair-bank-v3.json  138314 bytes  2b7c80009791791c104492cdf56b05bd69e41468045997f2296c5aa2c2c8bdce  byte-identical
+measurement-bank-v3.json  35868 bytes  e263ba23c9a56a9c25492497c7617df271504a464412b2662dd85ed7abfda888  byte-identical
+pair_frequencies.json  51989 bytes  73053fe706308e95a04052ba8fe19dfaecb00079104f46af9cd2b6a31c9d1327  byte-identical
+measurement-bank-v4.json  61643 bytes  fa561ea0b25738158e38d4d98fe66414fba3cb1c83719bfd6f44eb4079af0d5b  byte-identical on two offline rebuilds and to the shipping file
