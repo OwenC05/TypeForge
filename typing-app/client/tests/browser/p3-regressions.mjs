@@ -12,6 +12,7 @@ import { assessmentPrompts } from '../../src/corpus.ts';
 import { qwertyKeydown } from '../physical-key.ts';
 import { TypingEngine } from '../../src/engine.ts';
 import practiceV2 from '../../src/generated/practice-bank-v2.json' with { type: 'json' };
+import coachReport from '../../src/generated/coach-report.json' with { type: 'json' };
 
 const port = Number(process.env.BROWSER_PORT ?? 5341);
 const base = `http://127.0.0.1:${port}`;
@@ -41,13 +42,13 @@ after(async () => {
 });
 
 // Saved assessments from an earlier database, with slow th timings across different passages.
-function assessment(index) {
+function assessment(index, passageLimit = Infinity) {
   const offset = index * 4;
   const prompts = [...assessmentPrompts.slice(offset), ...assessmentPrompts.slice(0, offset)];
   const engine = new TypingEngine({ id: crypto.randomUUID(), prompts, mode: 'assessment', durationMs: 30000,
     inputMode: 'flow-v1', corpusVersion: '1' });
   let time = 0;
-  while (time < 30000) {
+  while (time < 30000 && engine.submittedSummaries.length < passageLimit) {
     const position = engine.value.length;
     const text = engine.prompt.text;
     const char = text[position] ?? ' ';
@@ -379,6 +380,137 @@ test('the evidence read pages past drills and skips just the sentence with obsol
   const readout = page.locator('.coach-readout');
   await readout.waitFor();
   assert.match(await readout.innerText(), /of 2 pair checks across 1 sentence/);
+});
+
+const labWidths = [[1440, 900], [390, 844], [320, 640]];
+async function captureLab(page, state, width, fullPage = true) {
+  const output = process.env.LAB_SCREENS;
+  if (!output) return;
+  mkdirSync(output, {recursive: true});
+  if (fullPage) await page.evaluate(() => scrollTo(0, 0));
+  await page.screenshot({path: path.join(output, `${state}-${width}.png`), fullPage});
+}
+
+test('the Lab leads with personal evidence and the fresh coach test, with Ridge available by keyboard', async t => {
+  const history = Array.from({length: 12}, (_, index) => assessment(index, 2));
+  const fresh = coachReport.fresh;
+  for (const [state, sources] of [['empty', []], ['seeded', history]]) {
+    const page = await openPractice(t, sources, '/lab.html');
+    const personal = page.locator('#coach-readout');
+    const clean = sources.flatMap(s => s.sentences).filter(s => s.submitted && s.eligible).length;
+    assert.equal(clean, sources.length ? 24 : 0);
+    await personal.locator('dl').waitFor();
+    assert.equal(await personal.locator('dt', {hasText: 'Clean passages read'}).locator('+ dd').innerText(), String(clean));
+    const fit = await personal.locator('dt', {hasText: 'Recent fit'}).locator('+ dd').innerText();
+    const coverage = await page.locator('#lab-coverage').innerText();
+    if (sources.length) assert.ok(coverage.includes(fit.split('%')[0] + '%'));
+    else assert.match(coverage, /no pair checks for you yet/);
+    assert.deepEqual(await page.locator('main h2').allTextContents(), [
+      'Your typing', 'The coach (L5)', 'Assessment model check (Ridge)', 'Architecture',
+    ]);
+    assert.equal(await page.locator('.lab-headline p').innerText(), `${Math.round(100 * (1 - fresh.l5Mae / fresh.l1Mae))}% less error`);
+    assert.equal(await page.getByRole('link', {name: 'Read the full coach report'}).getAttribute('href'),
+      'https://github.com/OwenC05/TypeForge/blob/main/ml/coach/REPORT.md#fresh-test');
+    const region = page.getByRole('region', {name: 'Fresh test by speed band'});
+    const table = region.getByRole('table');
+    assert.deepEqual(await table.locator('tbody tr').evaluateAll(rows => rows.map(tr => [...tr.cells].map(c => c.textContent))),
+      coachReport.bands.map(b => [b.wpm, b.scored.toLocaleString('en-GB'), b.l1Mae.toFixed(4), b.l5Mae.toFixed(4), `${Math.round(100 * b.coverage)}%`]));
+    const ridge = page.locator('.lab-ridge');
+    const trigger = ridge.locator(':scope > summary');
+    assert.equal(await trigger.getByRole('heading', {level: 2, name: 'Assessment model check (Ridge)'}).isVisible(), true);
+    const metrics = ridge.locator('#benchmark-metrics');
+    for (const [width, height] of labWidths) {
+      await page.setViewportSize({width, height});
+      await page.evaluate(() => scrollTo(0, 0));
+      assert.equal(await metrics.isVisible(), false);
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
+      await captureLab(page, state, width);
+      if (state === 'empty') continue;
+      await trigger.focus();
+      await trigger.press('Enter');
+      assert.equal(await metrics.isVisible(), true);
+      assert.deepEqual(await ridge.locator('h3').allTextContents(), [
+        'Held-out timing prediction error', 'Real data. Explicit boundaries.', 'Who is held out?', 'What was excluded?',
+        'Secondary checks, not a new headline', 'Validation chooses. Test data checks.', 'What this does not establish', 'Reproduce the experiment',
+      ]);
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
+      if (width <= 390) {
+        const smallTargets = await page.locator('.topbar a, .topbar button, main a, main summary').evaluateAll(controls =>
+          controls.filter(el => el.checkVisibility()).filter(el => {
+            const {width, height} = el.getBoundingClientRect();
+            return width < 44 || height < 44;
+          }).map(el => el.textContent));
+        assert.deepEqual(smallTargets, []);
+      }
+      await captureLab(page, 'ridge-expanded', width);
+      const raw = ridge.locator('details');
+      await raw.locator('summary').click();
+      assert.equal(await raw.locator('pre').isVisible(), true);
+      assert.ok(JSON.parse(await raw.locator('pre').innerText()).modelVersion);
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
+      await captureLab(page, 'ridge-generated', width);
+      await raw.locator('summary').click();
+      await trigger.press('Space');
+      assert.equal(await metrics.isVisible(), false);
+      if (width === 320) {
+        await region.focus();
+        await region.evaluate(el => el.scrollIntoView({block: 'center'}));
+        assert.equal(await region.evaluate(el => el.matches(':focus-visible') && el.scrollWidth > el.clientWidth), true);
+        await captureLab(page, 'speed-bands-left', width, false);
+        await region.press('ArrowRight');
+        await page.waitForFunction(() => document.querySelector('.lab-speed-bands .table-scroll').scrollLeft > 0);
+        await region.evaluate(el => { el.scrollLeft = el.scrollWidth; });
+        const pinned = await region.evaluate(el => Math.abs(el.querySelector('tbody th').getBoundingClientRect().left - el.getBoundingClientRect().left) < 1);
+        assert.equal(pinned, true, 'speed-band labels stay visible beside the coverage figures');
+        await captureLab(page, 'speed-bands-right', width, false);
+        assert.equal(await page.evaluate(() => scrollX), 0);
+      }
+    }
+  }
+});
+
+test('the Lab displays thin and capped personal histories alongside the same published evidence', async t => {
+  const source = assessment(0, 2);
+  const many = Array.from({length: 101}, (_, index) => ({...source, id: crypto.randomUUID(),
+    completedAt: new Date(now - index * 60_000).toISOString()}));
+  for (const [state, sources, expected] of [['warm-up', [source], '2'], ['capped', many, '200+']]) {
+    const page = await openPractice(t, sources, '/lab.html');
+    const readout = page.locator('#coach-readout dl');
+    await readout.waitFor();
+    assert.equal(await readout.locator('dd').first().innerText(), expected);
+    assert.match(await readout.innerText(), state === 'warm-up' ? /across 1 sentence · the check starts/ : /across 20 sentences/);
+    for (const [width, height] of labWidths) {
+      await page.setViewportSize({width, height});
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
+      await captureLab(page, state, width);
+    }
+  }
+});
+
+test('the fresh test stays readable while the personal model loads or cannot be read', async t => {
+  const page = await openPractice(t, [], '/fixture');
+  let release;
+  const held = new Promise(resolve => { release = resolve; });
+  await page.route('**/assets/coach-table-*.js', async route => {
+    await held;
+    await route.fulfill({contentType: 'application/javascript', body: 'export default {};'});
+  });
+  await page.goto(base + '/lab.html', {waitUntil: 'commit'});
+  try {
+    for (const [state, message, fit] of [
+      ['loading', 'Reading saved timings…', 'Reading your coverage…'],
+      ['unavailable', 'Saved typings or the coach model could not be read.', 'Your coverage is unavailable.'],
+    ]) {
+      if (state === 'unavailable') release();
+      await page.locator('#coach-readout').getByText(message, {exact: true}).waitFor();
+      assert.equal(await page.locator('#lab-coverage').innerText(), fit);
+      assert.equal(await page.locator('.lab-headline').isVisible(), true);
+      for (const [width, height] of labWidths) {
+        await page.setViewportSize({width, height});
+        await captureLab(page, state, width);
+      }
+    }
+  } finally { release(); }
 });
 
 test('a focus change as the coach read finishes leaves the first key usable', async t => {

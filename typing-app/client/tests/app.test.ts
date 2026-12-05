@@ -7,11 +7,9 @@ import { resolveRetest, selectHistory, compatible } from '../src/profile.ts';
 import type { SessionResult, SentenceSummary } from '../src/engine.ts';
 import { newSaveRecord, applyOutcome } from '../src/unsaved.ts';
 import { isFiniteSource } from '../src/finite-practice-result.ts';
-import { FIT_MIN_SENTENCES } from '../src/coach.ts';
 import { TypingEngine } from '../src/engine.ts';
 import { wordDrillLabel } from '../src/word-drill.ts';
 import { completedLabel, drillTarget } from '../src/drill-focus.ts';
-import { gapAmount } from '../src/gap-wording.ts';
 import { CORPUS_VERSION, practicePrompts, selectPrompts } from '../src/corpus.ts';
 import { manualPairs, selectAssessmentPrompts, selectPairPrompts } from '../src/corpus-v2.ts';
 
@@ -629,42 +627,6 @@ test('assessment from URLs never acquire retest lineage on restart; explicit pra
 
 const sliceBetween=(start:string,end:string)=>{const b=source.indexOf(start),e=source.indexOf(end,b+start.length);assert.ok(b>=0&&e>b,`ordered nonempty boundaries: ${start}`);return source.slice(b,e);};
 
-test('the Lab distinguishes missing evidence from measured gaps and explains when the fit check starts', async () => {
-  const readout = sliceBetween('async function renderCoachReadout()', '\nfunction lab()');
-  const coverage = '<strong>97%</strong> inside the model’s 80% ranges · 61 of 63 pair checks across ';
-  const note = ' · the check starts at 8 sentences.';
-  for (const [sentences, hasEvidence, expected] of [
-    [0, false, 'No pair checks yet' + note],
-    [0, true, 'No pair checks yet' + note],
-    [7, true, coverage + '7 sentences' + note],
-    [8, true, coverage + '8 sentences.'],
-  ] as const) {
-    const target = { innerHTML: '' };
-    const fit = { sentences, coverage: sentences ? 61 / 63 : null, inside: sentences ? 61 : 0, checks: sentences ? 63 : 0 };
-    const render = runInNewContext(`(${readout})`, {
-      $: () => target, savedCoachContext: async () => ({coach: { fit, hasEvidence, speed: null, gaps: [] }, latestNonQwerty: false}), FIT_MIN_SENTENCES,
-    });
-    await render();
-    assert.equal(target.innerHTML.match(/<dt>Recent fit<\/dt><dd>(.*?)<\/dd>/)?.[1], expected);
-    assert.equal(target.innerHTML.match(/<dt>Largest pair gaps<\/dt><dd>(.*?)<\/dd>/)?.[1],
-      hasEvidence ? 'No pair is slower than expected at your speed.' : 'No saved timings yet.');
-  }
-});
-
-test('the Lab joins pair gaps with one grammatical comparison at the end', async () => {
-  const readout = sliceBetween('async function renderCoachReadout()', '\nfunction lab()');
-  for (const [ratios, expected] of [
-    [[2.21, 1.7, 1.4], '<strong>ou</strong> about 2.2× as long · <strong>re</strong> about 1.7× as long · <strong>th</strong> about 40% longer than expected at your speed.'],
-    [[2.21], '<strong>ou</strong> about 2.2× as long as expected at your speed.'],
-  ] as const) {
-    const target = { innerHTML: '' };
-    const gaps = ratios.map((ratio, i) => ({ pair: ['ou', 're', 'th'][i], gap: Math.log(ratio) }));
-    const coach = { speed: null, hasEvidence: true, gaps, fit: { coverage: null, sentences: 0 } };
-    await runInNewContext(`(${readout})`, { $: () => target, savedCoachContext: async () => ({ coach }), FIT_MIN_SENTENCES, gapAmount })();
-    assert.equal(target.innerHTML.match(/<dt>Largest pair gaps<\/dt><dd>(.*?)<\/dd>/)?.[1], expected);
-  }
-});
-
 test('timed result headings use only the mode and explicit stored practice metadata', () => {
   const runTitle = runInNewContext(`${stripTypeScriptTypes(sliceBetween('function runTitle(', '\nasync function results()'))}; runTitle`, { wordDrillLabel });
   const focus = { pair: 'th', evidenceCount: 8, source: 'baseline', baselineVersion: 'v1', score: 1 } as const;
@@ -680,5 +642,5 @@ test('timed result headings use only the mode and explicit stored practice metad
   for (const [metadata, expected] of cases) assert.equal(runTitle({ ...fixture(), ...metadata }), expected);
   // The saved page and the session table both name the run with it.
   assert.ok(sliceBetween('async function results()', 'function finiteResultPage(').includes('completedLabel(result, runTitle(result)) : runTitle(result)'));
-  assert.ok(sliceBetween('async function progress()', 'async function renderCoachReadout()').includes('[runTitle(result),'));
+  assert.ok(sliceBetween('async function progress()', 'async function lab()').includes('[runTitle(result),'));
 });
