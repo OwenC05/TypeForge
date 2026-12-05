@@ -57,7 +57,7 @@ async function openFinding(host, name, kind) {
 }
 
 async function completeDrill(page, name, kind) {
-  const passages = kind === 'word' ? wordPassages(name) : selectPairPrompts(name);
+  const passages = kind === 'word' ? wordPassages(name) : selectPairPrompts(name, () => 0.999999);
   const ids = new Map(passages.map(p => [p.id, p.text]));
   const stage = page.locator('#stage');
   await page.locator('#block-identity').filter({hasText: name}).waitFor();
@@ -65,6 +65,12 @@ async function completeDrill(page, name, kind) {
   assert.ok(plan.length && plan.every(id => ids.has(id)));
   const first = await prompt(page);
   assert.equal(first, ids.get(plan[0]));
+  if (kind === 'pair') {
+    assert.equal(plan.filter(id => id.startsWith('warmup-')).length, 1);
+    assert.equal(plan[0], `warmup-v3-${name}-${first.replaceAll(' ', '-')}`);
+    assert.ok(first.split(' ').every(w => w.includes(name)));
+    assert.match(plan[1], /^tatoeba-\d+$/);
+  } else assert.ok(plan.every(id => !id.startsWith('warmup-')));
   const repeat = kind === 'word' && plan.length === 1;
   if (repeat) assert.match(await page.locator('#block-identity').innerText(), /repeated passage/i);
   await page.locator('#typing-input').focus();

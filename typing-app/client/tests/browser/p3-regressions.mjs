@@ -11,6 +11,7 @@ import { launchBrowser } from './browser-engine.mjs';
 import { assessmentPrompts } from '../../src/corpus.ts';
 import { qwertyKeydown } from '../physical-key.ts';
 import { TypingEngine } from '../../src/engine.ts';
+import practiceV2 from '../../src/generated/practice-bank-v2.json' with { type: 'json' };
 
 const port = Number(process.env.BROWSER_PORT ?? 5341);
 const base = `http://127.0.0.1:${port}`;
@@ -103,6 +104,32 @@ const promptText = page => page.locator('#target-description').textContent().the
 const focused = page => page.locator('#typing-input').evaluate(input => document.activeElement === input);
 const state = page => page.locator('#stage').getAttribute('data-state');
 const assessed = () => [assessment(0), assessment(1), assessment(2)];
+
+test('a saved v2 pair workout exports its original sentence and replays on the v3 warm-up', async t => {
+  const prompt = practiceV2.sentences.find(p => p.text.split('ou').length >= 3 && !practiceV2.pairOnly[p.id]);
+  assert.ok(prompt);
+  const engine = new TypingEngine({id: crypto.randomUUID(), prompts: [prompt], mode: 'practice',
+    durationMs: 30000, inputMode: 'flow-v1', corpusVersion: '1', manualDrill: {source: 'manual', pair: 'ou'}});
+  let time = 0;
+  for (const character of prompt.text + ' ') {
+    time += 45;
+    qwertyKeydown(engine, character, time);
+    const start = engine.value.length;
+    engine.edit({start, end: start, text: character, pressTime: time}, time);
+  }
+  engine.tick(31000);
+  const source = engine.result(new Date(now).toISOString());
+  const page = await openPractice(t, [source], `/results.html?id=${source.id}`);
+  await page.getByRole('heading', {name: /pair practice.*ou/i}).first().waitFor();
+  const [download] = await Promise.all([page.waitForEvent('download'), page.locator('#export-result').click()]);
+  let json = '';
+  for await (const chunk of await download.createReadStream()) json += chunk;
+  const saved = JSON.parse(json);
+  assert.equal(saved.sentences[0].promptId, prompt.id);
+  assert.equal(saved.sentences[0].promptText, prompt.text);
+  await page.getByRole('link', {name: 'Keep practising'}).click();
+  await page.locator('#stage[data-prompt-ids^="warmup-v3-ou-"]').waitFor();
+});
 
 async function savedRecord(page) {
   await page.locator('#full-result:not([hidden])').waitFor({ state: 'attached' });
