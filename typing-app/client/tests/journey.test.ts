@@ -84,9 +84,8 @@ test('measuring changes to no clear change at 20, and improvement requires both 
   assert.match(journeySummary(improving), /takes about 1\.4× as long as expected.*2\.1× as long as expected/);
   assert.match(journeySummary(improving), /Allowing for your speed, that’s about 34% less time than on 2 Dec \(likely 1[45]–49% less\)/);
   assert.match(drillJourneyLine('ou', improving), /improving, about 2\.1× → 1\.4× as long since 2 Dec/);
-  const coach = evaluateCoach(model, base.sentences);
-  assert.equal(suggestedReadiness(coach, false, improving).slot, suggestedReadiness(coach).slot);
-  assert.ok(suggestedReadiness(coach, false, improving).why.endsWith(journeyWhy(improving)));
+  assert.equal(journeyWhy(improving), 'Since Suggested picked it on 2 Dec: improving in your ordinary typing (34 timings).');
+  assert.equal(journeyWhy(unchanged), 'Since Suggested picked it on 2 Dec: no clear change yet in your ordinary typing (20 timings).');
 });
 
 test('improving needs twenty timings on both windows, and the latest ten cannot supply the whole change', () => {

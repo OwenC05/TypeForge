@@ -24,7 +24,8 @@
 .lab-coach .insight-note, .lab-method p { max-width: 74ch; }
 .lab-method p { font-size: 14px; line-height: 1.55; color: var(--muted); }
 .lab-speed-bands .table-scroll { margin-top: 16px; }
-.lab-bands { min-width: 30rem; }
+.lab-speed-bands { container-type: inline-size; }
+.lab-bands { min-width: 22rem; }
 .lab-scroll-hint { display: none; }
 .lab-report-link { display: inline-flex; align-items: center; min-height: 44px; align-self: flex-start; }
 .lab-ridge { margin: 0; border-top: 1px solid var(--rule); }
@@ -46,7 +47,7 @@
   .lab-ridge .list li { flex-direction: column; gap: 2px; }
 }
 @media (max-width: 511px) {
-  .lab-scroll-hint { display: inline; }
+  .lab-bands :is(th, td):not(:first-child) { padding-left: 8px; }
   .lab-bands th:first-child {
     position: sticky;
     left: 0;
@@ -56,4 +57,7 @@
   }
   .lab-personal .coach-readout > div { grid-template-columns: min(36%, 8.5rem) minmax(0, 1fr); gap: 8px; }
   .lab-metrics > div { grid-template-columns: 1fr; gap: 2px; }
+}
+@container (width < 22rem) {
+  .lab-scroll-hint { display: inline; }
 }

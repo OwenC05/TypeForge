@@ -65,10 +65,8 @@ export function drillJourneyLine(pair: string, j?: Journey) {
 export function journeyWhy(j: Journey) {
   if (j.end || j.after.count < 20 || j.after.gap === null) return '';
   const day = journeyDate(j.start.completedAt);
-  const change = journeyChange(j.before.gap, j.after.gap);
-  const unit = unitOf(j.before.gap);
-  const comparison = gapPhrase(j.after.gap, unit).replace('takes ' + gapAmount(j.after.gap, unit), change);
-  return `Since Suggested picked it on ${day}: ${comparison} in General practice (${timingCount(j.after.count)}${j.windowFull ? ' in the latest 200 eligible passages' : ''}).`;
+  const state = j.state === 'practising' ? 'no clear change yet' : j.state;
+  return `Since Suggested picked it on ${day}: ${state} in your ordinary typing (${timingCount(j.after.count)}${j.windowFull ? ' in the latest 200 eligible passages' : ''}).`;
 }
 
 export function graduationLine(j: Journey) {

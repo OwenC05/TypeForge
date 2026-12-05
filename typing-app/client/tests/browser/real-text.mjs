@@ -97,7 +97,7 @@ test('General, assessment and custom text keep their settings, reading position 
     assert.equal(await toggle.getAttribute('aria-pressed'), 'false');
     await capture('rail-off');
     await toggle.click();
-    assert.match(await identity.textContent(), /General practice ·\sreal\stext ·\s30\ss/);
+    assert.match(await identity.textContent(), /General practice\u00a0· real\u00a0text\u00a0· 30\u00a0s/);
     await input.focus();
     await capture('rail-on');
     await page.reload();
@@ -231,7 +231,7 @@ test('General, assessment and custom text keep their settings, reading position 
     await ready();
     assert.equal(await toggle.getAttribute('aria-pressed'), 'false');
     await toggle.click();
-    assert.match(await identity.textContent(), /Assessment ·\sreal\stext ·\s60\ss/);
+    assert.match(await identity.textContent(), /Assessment\u00a0· real\u00a0text\u00a0· 60\u00a0s/);
     await input.focus();
     await capture('assessment-real');
     await why.click();

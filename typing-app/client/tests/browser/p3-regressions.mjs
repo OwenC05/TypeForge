@@ -424,6 +424,11 @@ test('the Lab leads with personal evidence and the fresh coach test, with Ridge 
       await page.evaluate(() => scrollTo(0, 0));
       assert.equal(await metrics.isVisible(), false);
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
+      if (width === 390) {
+        assert.equal(await region.evaluate(el => el.scrollWidth), await region.evaluate(el => el.clientWidth));
+        assert.equal(await table.getByRole('columnheader', {name:'Typists', exact:true}).isVisible(), true);
+        assert.equal(await page.locator('.lab-scroll-hint').isVisible(), false);
+      }
       await captureLab(page, state, width);
       if (state === 'empty') continue;
       await trigger.focus();

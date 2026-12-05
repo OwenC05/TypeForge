@@ -142,13 +142,22 @@ async function capture(page, name, source, widths = WIDTHS, fullPage = false) {
         const rail = document.querySelector('#rail').getBoundingClientRect();
         const outside = keys.filter(el => el.getBoundingClientRect().right > rail.right + 1);
         const panel = visible('.why-panel')[0];
-        const gap = panel ? document.querySelector('#restart').getBoundingClientRect().top - panel.getBoundingClientRect().bottom : null;
+        const restart = document.querySelector('#restart').getBoundingClientRect();
+        const gap = panel ? restart.top - panel.getBoundingClientRect().bottom : null;
+        const warning = visible('#exercise-warning')[0]?.firstChild;
+        let textGap = null;
+        if (restart.height && warning) {
+          const range = document.createRange();
+          range.selectNodeContents(warning);
+          textGap = range.getBoundingClientRect().top - restart.bottom;
+        }
         return { rows: new Set(keys.map(el => Math.round(el.getBoundingClientRect().top))).size,
-          practiceRail: visible('#practice-kind').length > 0, small: small.map(el => el.textContent), gap, outside: outside.map(el => el.textContent) };
+          practiceRail: visible('#practice-kind').length > 0, small: small.map(el => el.textContent), gap, textGap, outside: outside.map(el => el.textContent) };
       });
       assert.deepEqual(controls.small, [], 'stage touch targets are at least 44px');
       assert.deepEqual(controls.outside, [], 'rail keys remain inside the content column');
       assert.ok(controls.gap === null || controls.gap >= 8, `${name} at ${width}: long explanations leave Restart clear (gap ${controls.gap}px)`);
+      assert.ok(controls.textGap === null || controls.textGap >= 8, `${name} at ${width}: slot text clears Restart (${controls.textGap}px)`);
       if (width === 320 && controls.practiceRail) assert.equal(controls.rows, 2, 'the 320px practice rail occupies two rows');
     }
     const file = `${name}-${width}.png`;

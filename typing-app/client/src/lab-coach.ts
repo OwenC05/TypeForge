@@ -20,12 +20,11 @@ export function personalLabReadout(coach: CoachReadout | null) {
   let fitText = coverage === null ? 'No pair checks yet' :
     `<strong>${coverage}</strong> inside the model’s ${rangePercent}% ranges · ${fit.inside} of ${fit.checks} pair checks across ${fit.sentences} ${fit.sentences === 1 ? 'sentence' : 'sentences'}`;
   if (fit.sentences < FIT_MIN_SENTENCES) fitText += ` · the check starts at ${FIT_MIN_SENTENCES} sentences`;
-  let gapsText = 'No saved timings yet.';
-  if (gaps.length) {
-    const amounts = gaps.map(g => `<strong>${g.pair}</strong> ${gapAmount(g.gap)}`).join(' · ');
+  let gapsText = coach.hasEvidence ? 'No pair takes 10% longer than expected yet.' : 'No saved timings yet.';
+  const visibleGaps = gaps.filter(g => g.gap >= Math.log(1.1));
+  if (visibleGaps.length) {
+    const amounts = visibleGaps.map(g => `<strong>${g.pair}</strong> ${gapAmount(g.gap)}`).join(' · ');
     gapsText = `${amounts} ${amounts.endsWith('as long') ? 'as' : 'than'} expected at your speed.`;
-  } else if (coach.hasEvidence) {
-    gapsText = 'No pair is slower than expected at your speed.';
   }
   return {
     html: `<dl class="coach-readout"><div><dt>Clean passages read</dt><dd>${cleanPassages >= HISTORY_LIMIT ? `${HISTORY_LIMIT}+` : cleanPassages}</dd></div>
@@ -58,7 +57,7 @@ export function coachEvidence() {
         <p class="insight-note">Lower MAE is better. <span class="lab-scroll-hint">Scroll across for all columns.</span></p>
         <div class="table-scroll" tabindex="0" role="region" aria-labelledby="lab-bands-title">
           <table class="insight-table lab-bands"><caption class="sr-only">Fresh test by speed band. Mean absolute error in log milliseconds.</caption>
-            <thead><tr><th scope="col">Speed (WPM)</th><th scope="col">Scored typists</th><th scope="col">L1 MAE<br>(log ms)</th><th scope="col">L5 MAE<br>(log ms)</th><th scope="col">${rangePercent}% range coverage</th></tr></thead>
+            <thead><tr><th scope="col">Speed (WPM)</th><th scope="col">Typists</th><th scope="col">L1 MAE<br>(log ms)</th><th scope="col">L5 MAE<br>(log ms)</th><th scope="col">${rangePercent}% range coverage</th></tr></thead>
             <tbody>${bands}</tbody></table>
         </div>
       </div>

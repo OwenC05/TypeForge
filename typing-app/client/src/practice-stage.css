@@ -36,6 +36,9 @@ body[data-run=completed] #today-count { visibility: visible; }
   .main-stage .why-panel { top: calc(var(--countdown) + 24px); }
   #coach-why a { display: flex; align-items: center; width: fit-content; min-height: 44px; }
   .main-stage #previous-prompt { margin-bottom: 8px; }
+  /* Start feedback below the 44px key centred on the rule. Every line gets the full column. */
+  .stage:not([data-state=completed]) .slot { padding-top: 32px; }
+  .slot::before { content: none; }
   :is(.rail, .run-line, .stage-cover, .slot-row) :is(.key, .text-button, ui-segmented-control-item, ui-select-item),
   body:has(#stage) .nav-menu .key { min-height: 44px; min-width: 44px; }
 }

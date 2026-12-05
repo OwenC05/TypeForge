@@ -1,7 +1,5 @@
 import { FIT_THRESHOLD, HISTORY_LIMIT, type CoachReadout } from './coach.ts';
 import { gapPhrase } from './gap-wording.ts';
-import { journeyWhy } from './journey-copy.ts';
-import type { Journey } from './journey.ts';
 
 export const extrapolationNote = 'Your speed is outside the range the model learned from (about 32–150 WPM), so its expectations are extrapolated.';
 
@@ -22,7 +20,7 @@ export function manualReason(pair: string, coach: CoachReadout | null) {
   return `${reason} ${estimate} (${timings(observed.count)}).`;
 }
 
-export function suggestedReadiness(coach: CoachReadout, latestNonQwerty = false, journey?: Journey) {
+export function suggestedReadiness(coach: CoachReadout, latestNonQwerty = false) {
   const { cleanPassages, fit, focus } = coach;
   const passages = `${passageCount(cleanPassages)} clean passage${cleanPassages === 1 ? '' : 's'}`;
   if (fit.stopped && fit.coverage !== null) {
@@ -37,8 +35,7 @@ export function suggestedReadiness(coach: CoachReadout, latestNonQwerty = false,
   }
   if (focus) {
     const estimate = `Your ${focus.pair} ${gapPhrase(focus.gap)} at your speed`;
-    const progress = journey?.pair === focus.pair ? journeyWhy(journey) : '';
-    return { state: 'ready', slot: estimate + '.', why: [`${estimate} (${timings(focus.count)}). These passages repeat it.`, progress].filter(Boolean).join(' ') };
+    return { state: 'ready', slot: estimate + '.', why: `${estimate} (${timings(focus.count)}). These passages repeat it.` };
   }
   if (!coach.hasEvidence) return {
     state: 'empty',

@@ -10,7 +10,7 @@ import './drill-focus.css';
 import './journey.css';
 import { readJourneys } from './journey-history.ts';
 import { journeyBlock, type Journey } from './journey.ts';
-import { graduationLine } from './journey-copy.ts';
+import { graduationLine, journeyWhy } from './journey-copy.ts';
 import { renderContext, targetHint, targetPositions, type PassageTarget } from './passage-target.ts';
 import { extrapolationNote, generalReason, manualReason, suggestedReadiness } from './practice-copy.ts';
 import { completedLabel, drillTarget, mountDrillFocus } from './drill-focus.ts';
@@ -304,8 +304,8 @@ async function practice(requested: URLSearchParams = new URLSearchParams(locatio
     $('#timer-note').hidden = mode === 'practice' && practiceChoice.kind !== 'general';
     // Observed facts only: the current choice, never an invented target.
     const label = `${frozen?.label ?? blockIdentity()} · ${durationMs / 1000} s${repeated(snapshot.sentenceIndex) ? ' · repeated passage' : ''}`;
-    const displayLabel = textKind() ? label.replace('real text', 'real text').replace('repeated passage', 'repeated passage')
-      .replaceAll(' · ', ' · ') : practiceChoice.word ? label : label.replaceAll(' · ', ' · ');
+    const displayLabel = (textKind() ? label.replace('real text', 'real text').replace('repeated passage', 'repeated passage') : label)
+      .replaceAll(' · ', ' · ');
     if ($('#block-identity').textContent !== displayLabel) $('#block-identity').textContent = displayLabel;
     if ($('#remaining').textContent !== String(Math.ceil(snapshot.remainingMs / 1000))) $('#remaining').textContent = String(Math.ceil(snapshot.remainingMs / 1000));
     const v2Passage = mode === 'assessment' || practiceChoice.kind === 'manual' || suggestedPair ||
@@ -582,16 +582,23 @@ async function practice(requested: URLSearchParams = new URLSearchParams(locatio
     let slot = hint;
     let reason: string;
     let labLink = '';
+    let journeyDetail = '';
     if (wantsSuggested()) {
       loadJourneyWhy();
-      const readiness = coach && !coachMessage ? suggestedReadiness(coach, latestNonQwerty, whyCoach === coach ? whyJourney : undefined) : null;
+      const readiness = coach && !coachMessage ? suggestedReadiness(coach, latestNonQwerty) : null;
       reason = readiness?.why ?? coachMessage;
       slot = [readiness && hint, readiness?.slot ?? coachMessage].filter(Boolean).join('\n');
-      if (readiness?.state === 'ready') labLink = ' <a href="./lab.html">See your timings in the Lab →</a>';
+      if (readiness?.state === 'ready') {
+        labLink = ' <a href="./lab.html">See your timings in the Lab →</a>';
+        if (whyJourney && whyCoach === coach && whyJourney.pair === coach?.focus?.pair) {
+          const detail = journeyWhy(whyJourney);
+          if (detail) journeyDetail = `<p>${esc(detail)} <a href="./progress.html?pair=${encodeURIComponent(whyJourney.pair)}#pair-progress">View the journey in Progress →</a></p>`;
+        }
+      }
     } else if (target?.kind === 'pair') reason = manualReason(target.text, coach);
     else if (target?.kind === 'word') reason = `You're practising “${target.text}”. These passages contain it, underlined.`;
     else reason = textKind() ? '' : generalReason(coach);
-    $('#coach-why').innerHTML = reason ? `<p>${esc(reason)}${labLink}</p>${coach?.outside ? `<p>${extrapolationNote}</p>` : ''}` : '';
+    $('#coach-why').innerHTML = reason ? `<p>${esc(reason)}${labLink}</p>${journeyDetail}${coach?.outside ? `<p>${extrapolationNote}</p>` : ''}` : '';
     if (showSlot && slot && !finished && engine.state === 'idle' && slotLevel <= 1) warning(slot);
   }
   async function refreshSuggestion(waitForSelection = false) {
@@ -1516,8 +1523,7 @@ async function lab() {
       <p class="insight-note">Assessment results compare TypeForge's experimental Ridge model and a historical baseline with your actual timings. Ridge doesn't choose your practice.</p>
       <div id="lab-report"></div></details>
     <section class="insight lab-architecture" aria-labelledby="lab-architecture-title"><h2 class="insight-label" id="lab-architecture-title">Architecture</h2>
-      <div class="insight-body"><ol class="architecture"><li>Public typing data is checked and split by typist before training.</li><li>Python fits the models and compares their predictions with later timings.</li><li>The L5 table runs in your browser and picks letter pairs for Suggested practice.</li><li>Ridge makes frozen predictions before each assessment sentence. Results compare them with the timings you actually typed.</li></ol>
-      <p class="insight-note">Your typing history stays in this browser.</p></div></section>
+      <div class="insight-body"><ol class="architecture"><li>Public typing data is checked and split by typist before training.</li><li>Python fits the models and compares their predictions with later timings.</li><li>The L5 table runs in your browser and picks letter pairs for Suggested practice.</li><li>Ridge makes frozen predictions before each assessment sentence. Results compare them with the timings you actually typed.</li></ol></div></section>
     <div class="actions"><a class="button" href="./practice.html">Try an assessment</a><a class="button secondary" href="./index.html">Back to TypeForge</a></div>`);
   void savedCoachContext().then(({ coach, latestNonQwerty }) => {
     const readout = personalLabReadout(coach);
