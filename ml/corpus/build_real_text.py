@@ -3,13 +3,33 @@
 import hashlib
 import json
 import re
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from urllib.request import urlopen
 
+import build_banks as source
 from build_banks import HERE, OUTPUT, SOURCE_SHA256, source_rows, word_pattern
 
 BANK_PATH = OUTPUT / "real-text-v1.json"
 
 
+def cache_source_if_missing():
+    path = source.CACHE / source.SOURCE_URL.rsplit("/", 1)[1]
+    if path.is_file():
+        return
+    with urlopen(source.SOURCE_URL, timeout=30) as response:
+        raw = response.read(source.SOURCE_BYTES + 1)
+    if len(raw) != source.SOURCE_BYTES or hashlib.sha256(raw).hexdigest() != source.SOURCE_SHA256:
+        raise SystemExit(f"The official export differs from the pin. Place the archived 2026-11-21 file at {path}.")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with TemporaryDirectory(dir=path.parent) as scratch:
+        pending = Path(scratch) / path.name
+        pending.write_bytes(raw)
+        pending.replace(path)
+
+
 def build():
+    cache_source_if_missing()
     rows = source_rows()  # Verifies both the compressed byte count and SHA-256.
     ids = [int(value) for line in (HERE / "real-text-ids.txt").read_text().splitlines()
            for value in line.partition("#")[0].split()]

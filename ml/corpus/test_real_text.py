@@ -1,15 +1,33 @@
+import hashlib
 import json
 import re
 import unittest
+from io import BytesIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
 from build_banks import CACHE, HERE, SOURCE_BYTES, SOURCE_URL, SOURCE_SHA256, source_rows, word_pattern
-from build_real_text import BANK_PATH, build, encoded
+from build_real_text import BANK_PATH, build, cache_source_if_missing, encoded
 
 
 class RealTextBank(unittest.TestCase):
+    def test_missing_cache_accepts_only_the_official_download_with_the_pinned_digest(self):
+        reference = b"test archive"
+        with TemporaryDirectory() as tmp, patch.multiple(
+                "build_banks", CACHE=Path(tmp), SOURCE_BYTES=len(reference),
+                SOURCE_SHA256=hashlib.sha256(reference).hexdigest()):
+            path = Path(tmp) / SOURCE_URL.rsplit("/", 1)[1]
+            with patch("build_real_text.urlopen", return_value=BytesIO(b"bad archive!")):
+                with self.assertRaisesRegex(SystemExit, "differs from the pin"):
+                    cache_source_if_missing()
+            self.assertFalse(path.exists())
+            with patch("build_real_text.urlopen", return_value=BytesIO(reference)) as fetch:
+                cache_source_if_missing()
+                cache_source_if_missing()
+                fetch.assert_called_once_with(SOURCE_URL, timeout=30)
+            self.assertEqual(path.read_bytes(), reference)
+
     def test_builder_rejects_same_length_source_with_the_wrong_digest(self):
         with TemporaryDirectory() as tmp, patch("build_banks.CACHE", Path(tmp)):
             (Path(tmp) / SOURCE_URL.rsplit("/", 1)[1]).write_bytes(bytes(SOURCE_BYTES))

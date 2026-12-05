@@ -10,7 +10,7 @@ The English CC0 export was published on 21 November 2026 at 06:31:37 UTC and ret
 
 `real-text-v1.json` contains 450 English sentences from the same pinned CC0 export, with their original capitals and punctuation. Each `tatoeba-<number>` identifies its original sentence. TypeForge dedicates the 150 everyday task passages in `ml/corpus/real-text-tasks.txt` (`task-001` to `task-150`) to the public domain under CC0 1.0 Universal. Sample addresses in those passages are fictional.
 
-Practice and assessment each have 225 Tatoeba sentences and 75 authored passages, with no shared lines. Place the pinned export in `ml/corpus/.cache/` and run `python ml/corpus/build_real_text.py`. The builder checks the source SHA-256, preserves the reviewed sentences listed in `ml/corpus/real-text-ids.txt`, and checks every passage against the English blocklist and the 49-character printable ASCII limit.
+Practice and assessment each have 225 Tatoeba sentences and 75 authored passages, with no shared lines. Run `python ml/corpus/build_real_text.py`. The builder reads the pinned archive from `ml/corpus/.cache/` or fetches the official export if it is missing. If Tatoeba has refreshed the export, place the pinned archive in that directory to rebuild. The builder checks the source SHA-256, preserves the reviewed sentences listed in `ml/corpus/real-text-ids.txt`, and checks every passage against the English blocklist and the 49-character printable ASCII limit.
 
 ## CC0 1.0 Universal
 
