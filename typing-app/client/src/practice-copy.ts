@@ -52,6 +52,11 @@ export function suggestedReadiness(coach: CoachReadout, latestNonQwerty = false,
     slot: `Suggested is watching ${watch.pair}. It isn't sure yet, so this block is General.`,
     why: `From ${passages}, ${watch.pair} may take you longer than expected (${timings(watch.count)}). Suggested only names a pair when it's confident, so keep typing General practice.`,
   };
+  if (coach.hasSetAsidePairs) return {
+    state: 'watching',
+    slot: 'Suggested is watching your other pairs. This block is General.',
+    why: 'Keep typing General. Suggested will name another pair when enough clean timings show it takes you longer than expected.',
+  };
   if (cleanPassages < 100) return {
     state: 'building', slot: 'No pair stands out yet, so this block is General.',
     why: `Suggested has read ${passages} and no letter pair stands out yet. It names a pair only when one clearly takes you longer than expected at your speed.`,

@@ -38,6 +38,10 @@ export function dayText(day: string, today = localDay(new Date().toISOString()))
 export function when(at: string, day = localDay(at), today?: string) {
   return dayText(day, today) + ' ' + new Date(at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
 }
+export function checkDeadline(at: string, day: string, today: string) {
+  const lastMoment = localDay(new Date(Date.parse(at) - 1).toISOString());
+  return lastMoment !== day ? dayText(lastMoment, today) : when(at, day, today);
+}
 export const lastPracticeDay = (round: Scheduled) => localDay(new Date(Date.parse(round.deadline) - 1).toISOString());
 
 // Count the characters through the first whole sentence that could complete both targets.

@@ -56,7 +56,7 @@ export function connectExperimentPractice(input: HTMLTextAreaElement, choice: ()
         if (idle() && marker) relabel();
         return;
       }
-      const { readExperiment, when } = await import('./experiment-context.ts');
+      const { readExperiment, checkDeadline } = await import('./experiment-context.ts');
       const { state, coach } = await readExperiment();
       if (epoch !== version || !input.isConnected) return;
       round = 'revealedDay' in state ? state : undefined;
@@ -68,8 +68,8 @@ export function connectExperimentPractice(input: HTMLTextAreaElement, choice: ()
         notice.innerHTML = `<a href="./experiment.html" aria-label="${full}"><span class="full">${full}</span><span class="compact">${duePractice ? `Experiment · ${round.allocation.practised} · ${round.todayBlocks}/2 blocks →` : 'Experiment · second check →'}</span></a>`;
       }
       const reserved = coach.readout.focus && reservedPairs.includes(coach.readout.focus.pair) && 'roundId' in state && state.kind !== 'result';
-      why.textContent = reserved ? reservedPairs.join(' and ') + ' are set aside for your experiment until the second check.' +
-        (round ? ' Its window ends ' + when(round.closesAt,round.closesDay,round.localDay) + '.' : '') : '';
+      why.textContent = reserved ? reservedPairs.join(' and ') + ' are set aside for your experiment until the second check' +
+        (round && round.kind !== 'follow-up-late' ? ', by ' + checkDeadline(round.closesAt, round.closesDay, round.localDay) : '') + '.' : '';
       loaded = true; update();
       if (round) {
         const midnight = new Date(); midnight.setHours(24,0,0,0);
