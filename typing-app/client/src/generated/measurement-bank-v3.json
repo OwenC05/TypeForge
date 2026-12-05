@@ -1,0 +1,1733 @@
+{
+  "version": "3",
+  "source": "https://downloads.tatoeba.org/exports/per_language/eng/eng_sentences_CC0.tsv.bz2",
+  "licence": "CC0-1.0",
+  "sha256": "c2e2edd063a31cbbc8e416a4858225e934bbb0afff485031821e59f230ccf1ca",
+  "sentences": [
+    {
+      "id": "tatoeba-618397",
+      "text": "there is something very charming about you"
+    },
+    {
+      "id": "tatoeba-5047261",
+      "text": "try turning it off and then turning it back on"
+    },
+    {
+      "id": "tatoeba-7849043",
+      "text": "we cannot make an omelette without breaking eggs"
+    },
+    {
+      "id": "tatoeba-8357331",
+      "text": "you should go to bed immediately"
+    },
+    {
+      "id": "tatoeba-8433409",
+      "text": "i wish you a year of peace and happiness"
+    },
+    {
+      "id": "tatoeba-8638780",
+      "text": "they do not tell us everything"
+    },
+    {
+      "id": "tatoeba-8736674",
+      "text": "i went to pet the cat and she sneezed on me"
+    },
+    {
+      "id": "tatoeba-8790698",
+      "text": "similar things happened in other countries"
+    },
+    {
+      "id": "tatoeba-8805533",
+      "text": "i think the picture is gorgeous"
+    },
+    {
+      "id": "tatoeba-8822600",
+      "text": "the mouse dreams of catching the cat"
+    },
+    {
+      "id": "tatoeba-8988051",
+      "text": "i think you did talk about this"
+    },
+    {
+      "id": "tatoeba-9110479",
+      "text": "what time does the sun go down"
+    },
+    {
+      "id": "tatoeba-9152496",
+      "text": "he could no longer see the sun"
+    },
+    {
+      "id": "tatoeba-9190927",
+      "text": "the kitten is sleeping between my legs"
+    },
+    {
+      "id": "tatoeba-9193337",
+      "text": "they continued to meet regularly"
+    },
+    {
+      "id": "tatoeba-9193338",
+      "text": "they stopped meeting regularly"
+    },
+    {
+      "id": "tatoeba-9286057",
+      "text": "i kept watch in the hollow of the rock"
+    },
+    {
+      "id": "tatoeba-9365611",
+      "text": "i make just enough to scrape by"
+    },
+    {
+      "id": "tatoeba-9373259",
+      "text": "the book is in the public domain"
+    },
+    {
+      "id": "tatoeba-9373272",
+      "text": "all of that sounds great to me"
+    },
+    {
+      "id": "tatoeba-9399400",
+      "text": "everyone needs something like that"
+    },
+    {
+      "id": "tatoeba-9418830",
+      "text": "how many grams are there in a pound"
+    },
+    {
+      "id": "tatoeba-9431733",
+      "text": "it depends on how hungry you are"
+    },
+    {
+      "id": "tatoeba-9699450",
+      "text": "i regret not telling the truth"
+    },
+    {
+      "id": "tatoeba-9805629",
+      "text": "tell me about a time you made a mistake"
+    },
+    {
+      "id": "tatoeba-9805641",
+      "text": "why are you looking for a new job"
+    },
+    {
+      "id": "tatoeba-9805705",
+      "text": "when were you most satisfied in a previous job"
+    },
+    {
+      "id": "tatoeba-9805747",
+      "text": "what causes are you passionate about"
+    },
+    {
+      "id": "tatoeba-9805864",
+      "text": "is your glass half full or half empty"
+    },
+    {
+      "id": "tatoeba-9805908",
+      "text": "what is one thing you will never do again"
+    },
+    {
+      "id": "tatoeba-10017953",
+      "text": "did you buy something with my credit card"
+    },
+    {
+      "id": "tatoeba-10020988",
+      "text": "is everything alright in there"
+    },
+    {
+      "id": "tatoeba-10031180",
+      "text": "would you like to make a statement"
+    },
+    {
+      "id": "tatoeba-10054484",
+      "text": "who are they trying to impress anyway"
+    },
+    {
+      "id": "tatoeba-10082565",
+      "text": "how often would you guys call each other"
+    },
+    {
+      "id": "tatoeba-10094783",
+      "text": "you can have a snack in the meantime"
+    },
+    {
+      "id": "tatoeba-10107570",
+      "text": "we should have a contingency plan"
+    },
+    {
+      "id": "tatoeba-10110465",
+      "text": "i bought an external hard drive"
+    },
+    {
+      "id": "tatoeba-10110910",
+      "text": "i want to know more about your return policy"
+    },
+    {
+      "id": "tatoeba-10112172",
+      "text": "did he tell you where she lived"
+    },
+    {
+      "id": "tatoeba-10112488",
+      "text": "do you have permission to be here"
+    },
+    {
+      "id": "tatoeba-10114080",
+      "text": "could you bring me a cup of water"
+    },
+    {
+      "id": "tatoeba-10114094",
+      "text": "make sure the windows are rolled up"
+    },
+    {
+      "id": "tatoeba-10115969",
+      "text": "are we going to go swimming today"
+    },
+    {
+      "id": "tatoeba-10115979",
+      "text": "is it safe to go swimming there"
+    },
+    {
+      "id": "tatoeba-10116510",
+      "text": "we have next to nothing in common"
+    },
+    {
+      "id": "tatoeba-10126470",
+      "text": "when are you guys going to watch the movie"
+    },
+    {
+      "id": "tatoeba-10134477",
+      "text": "can you drop me off at my house"
+    },
+    {
+      "id": "tatoeba-10142079",
+      "text": "your shoes are by the front door"
+    },
+    {
+      "id": "tatoeba-10143793",
+      "text": "why do you insist on being right all the time"
+    },
+    {
+      "id": "tatoeba-10143808",
+      "text": "just get him a gift card or something"
+    },
+    {
+      "id": "tatoeba-10147144",
+      "text": "some people were trying to get inside"
+    },
+    {
+      "id": "tatoeba-10147167",
+      "text": "do you have any idea how fast you were going"
+    },
+    {
+      "id": "tatoeba-10147207",
+      "text": "maybe you left it in your room"
+    },
+    {
+      "id": "tatoeba-10147213",
+      "text": "i think the trial period is up"
+    },
+    {
+      "id": "tatoeba-10147450",
+      "text": "is that something you just heard somewhere"
+    },
+    {
+      "id": "tatoeba-10147454",
+      "text": "what do you use this thing for"
+    },
+    {
+      "id": "tatoeba-10152105",
+      "text": "i dropped the pen on the ground"
+    },
+    {
+      "id": "tatoeba-10152493",
+      "text": "were there a lot of people at the party"
+    },
+    {
+      "id": "tatoeba-10153061",
+      "text": "do whatever it takes to get it done"
+    },
+    {
+      "id": "tatoeba-10159530",
+      "text": "i regret wasting my time on that"
+    },
+    {
+      "id": "tatoeba-10164901",
+      "text": "this store sells everything in bulk"
+    },
+    {
+      "id": "tatoeba-10166810",
+      "text": "more than that is a bit too much"
+    },
+    {
+      "id": "tatoeba-10201298",
+      "text": "where did he get so much money from"
+    },
+    {
+      "id": "tatoeba-10205665",
+      "text": "are you finished with your plate"
+    },
+    {
+      "id": "tatoeba-10267713",
+      "text": "someone has to have seen something"
+    },
+    {
+      "id": "tatoeba-10289255",
+      "text": "we can negotiate with the owner"
+    },
+    {
+      "id": "tatoeba-10311962",
+      "text": "i remember you talking about her"
+    },
+    {
+      "id": "tatoeba-10320575",
+      "text": "how are you going to get out of there"
+    },
+    {
+      "id": "tatoeba-10349834",
+      "text": "how much is all that going to cost"
+    },
+    {
+      "id": "tatoeba-10522583",
+      "text": "she asked if the two words were cognates"
+    },
+    {
+      "id": "tatoeba-10539619",
+      "text": "there are a lot of languages like that"
+    },
+    {
+      "id": "tatoeba-10545352",
+      "text": "do you need anything from the grocery store"
+    },
+    {
+      "id": "tatoeba-10549857",
+      "text": "there were monkeys at the temple"
+    },
+    {
+      "id": "tatoeba-10602698",
+      "text": "i try not to drink too much caffeine"
+    },
+    {
+      "id": "tatoeba-10735788",
+      "text": "we would have made a good couple"
+    },
+    {
+      "id": "tatoeba-10735851",
+      "text": "the look in her eyes said everything"
+    },
+    {
+      "id": "tatoeba-10742720",
+      "text": "do you like shopping for clothes"
+    },
+    {
+      "id": "tatoeba-10755662",
+      "text": "i got a really weird text message"
+    },
+    {
+      "id": "tatoeba-10756426",
+      "text": "where did you hear about this job"
+    },
+    {
+      "id": "tatoeba-10795194",
+      "text": "that sounds like a solid investment"
+    },
+    {
+      "id": "tatoeba-10830178",
+      "text": "all the windows were boarded up"
+    },
+    {
+      "id": "tatoeba-10931070",
+      "text": "what brings you to our little town"
+    },
+    {
+      "id": "tatoeba-11009318",
+      "text": "do you even want to go anymore"
+    },
+    {
+      "id": "tatoeba-11018657",
+      "text": "i need to come here more often"
+    },
+    {
+      "id": "tatoeba-11037620",
+      "text": "i can pick it up for you if you want"
+    },
+    {
+      "id": "tatoeba-11079883",
+      "text": "you can be whatever you want to be"
+    },
+    {
+      "id": "tatoeba-11112549",
+      "text": "i can call them for you if you want"
+    },
+    {
+      "id": "tatoeba-11237463",
+      "text": "no one has been able to crack the code"
+    },
+    {
+      "id": "tatoeba-11265812",
+      "text": "learning a language is a social activity"
+    },
+    {
+      "id": "tatoeba-11431246",
+      "text": "everyone has their own problems"
+    },
+    {
+      "id": "tatoeba-11476332",
+      "text": "could you send me the schematic for this"
+    },
+    {
+      "id": "tatoeba-11555250",
+      "text": "this was the beginning of the end"
+    },
+    {
+      "id": "tatoeba-11558860",
+      "text": "we did the best we could for them"
+    },
+    {
+      "id": "tatoeba-11560790",
+      "text": "i mean that with no disrespect"
+    },
+    {
+      "id": "tatoeba-11573834",
+      "text": "your order has been dropped off"
+    },
+    {
+      "id": "tatoeba-11608984",
+      "text": "that was how they kept order back then"
+    },
+    {
+      "id": "tatoeba-11610661",
+      "text": "i regret not having learned this sooner"
+    },
+    {
+      "id": "tatoeba-11613797",
+      "text": "how many kinds of sonnet are there"
+    },
+    {
+      "id": "tatoeba-11670036",
+      "text": "i thought you were going places"
+    },
+    {
+      "id": "tatoeba-11690983",
+      "text": "i thought you said nothing was happening"
+    },
+    {
+      "id": "tatoeba-11692667",
+      "text": "we need to take care of each other"
+    },
+    {
+      "id": "tatoeba-11696336",
+      "text": "we were all swimming in the creek"
+    },
+    {
+      "id": "tatoeba-11699276",
+      "text": "did you clear your browsing history"
+    },
+    {
+      "id": "tatoeba-11845623",
+      "text": "you can probably read this without my help"
+    },
+    {
+      "id": "tatoeba-11885090",
+      "text": "i repurpose old newspaper racks"
+    },
+    {
+      "id": "tatoeba-11920940",
+      "text": "a hedgehog is born without spines"
+    },
+    {
+      "id": "tatoeba-12027144",
+      "text": "time goes faster the older you get"
+    },
+    {
+      "id": "tatoeba-12029088",
+      "text": "i should get a job walking dogs"
+    },
+    {
+      "id": "tatoeba-12029157",
+      "text": "i think we should give this one a try"
+    },
+    {
+      "id": "tatoeba-12031410",
+      "text": "the whole class broke into song"
+    },
+    {
+      "id": "tatoeba-12044265",
+      "text": "there are people who believe that"
+    },
+    {
+      "id": "tatoeba-12055741",
+      "text": "i was into them before they were cool"
+    },
+    {
+      "id": "tatoeba-12057192",
+      "text": "tell me a story in one sentence"
+    },
+    {
+      "id": "tatoeba-12064488",
+      "text": "i take full responsibility for everything"
+    },
+    {
+      "id": "tatoeba-12065636",
+      "text": "production came grinding to a halt"
+    },
+    {
+      "id": "tatoeba-12071396",
+      "text": "you should be able to find it in the system logs"
+    },
+    {
+      "id": "tatoeba-12110950",
+      "text": "i heard nothing back from them"
+    },
+    {
+      "id": "tatoeba-12129554",
+      "text": "what would your ideal future look like"
+    },
+    {
+      "id": "tatoeba-12129572",
+      "text": "who can help you reach your goals"
+    },
+    {
+      "id": "tatoeba-12131441",
+      "text": "what does the future look like to you"
+    },
+    {
+      "id": "tatoeba-12140213",
+      "text": "are you satisfied with your work"
+    },
+    {
+      "id": "tatoeba-12149001",
+      "text": "what do you want for your future"
+    },
+    {
+      "id": "tatoeba-12150640",
+      "text": "how did you bounce back from that"
+    },
+    {
+      "id": "tatoeba-12150957",
+      "text": "my script should be ready in half an hour"
+    },
+    {
+      "id": "tatoeba-12189622",
+      "text": "do you still not see the difference"
+    },
+    {
+      "id": "tatoeba-12192475",
+      "text": "i had no way of knowing why you were doing it"
+    },
+    {
+      "id": "tatoeba-12194517",
+      "text": "there are only so many of them"
+    },
+    {
+      "id": "tatoeba-12222430",
+      "text": "the cat escaped the coyote by climbing up a tree"
+    },
+    {
+      "id": "tatoeba-12286783",
+      "text": "some people like that kind of thing"
+    },
+    {
+      "id": "tatoeba-12315803",
+      "text": "i went back and finished my degree"
+    },
+    {
+      "id": "tatoeba-12316980",
+      "text": "this whole thing was your idea"
+    },
+    {
+      "id": "tatoeba-12338109",
+      "text": "did you overwrite my saved game"
+    },
+    {
+      "id": "tatoeba-12368199",
+      "text": "they came on time for a change"
+    },
+    {
+      "id": "tatoeba-12386550",
+      "text": "your sales are good this month"
+    },
+    {
+      "id": "tatoeba-12412112",
+      "text": "can you print this shipping label"
+    },
+    {
+      "id": "tatoeba-12421899",
+      "text": "it created a lot of problems for us"
+    },
+    {
+      "id": "tatoeba-12434462",
+      "text": "there are other ways of knowing things"
+    },
+    {
+      "id": "tatoeba-12486959",
+      "text": "think twice before you do that again"
+    },
+    {
+      "id": "tatoeba-12764839",
+      "text": "they explored ancient ruins hidden in the jungle"
+    },
+    {
+      "id": "tatoeba-12765482",
+      "text": "are the shops crowded during the weekend"
+    },
+    {
+      "id": "tatoeba-12765962",
+      "text": "is the market cheaper than last week"
+    },
+    {
+      "id": "tatoeba-12766135",
+      "text": "can the economy support further growth"
+    },
+    {
+      "id": "tatoeba-12766147",
+      "text": "can they export more goods this year"
+    },
+    {
+      "id": "tatoeba-12766645",
+      "text": "impressions are not always accurate"
+    },
+    {
+      "id": "tatoeba-12766758",
+      "text": "is there life beyond our solar system"
+    },
+    {
+      "id": "tatoeba-12767871",
+      "text": "what steps can we take to reduce pollution"
+    },
+    {
+      "id": "tatoeba-12768096",
+      "text": "was the movie better than the book"
+    },
+    {
+      "id": "tatoeba-12768098",
+      "text": "we need to rethink our strategy"
+    },
+    {
+      "id": "tatoeba-12768110",
+      "text": "have you ever seen such a thing"
+    },
+    {
+      "id": "tatoeba-12768124",
+      "text": "she spoke with such confidence"
+    },
+    {
+      "id": "tatoeba-12768145",
+      "text": "what time is the meeting tomorrow"
+    },
+    {
+      "id": "tatoeba-12768219",
+      "text": "have you finished your task yet"
+    },
+    {
+      "id": "tatoeba-12768244",
+      "text": "they looked at each other in surprise"
+    },
+    {
+      "id": "tatoeba-12768245",
+      "text": "is the meeting still happening"
+    },
+    {
+      "id": "tatoeba-12768263",
+      "text": "could you explain that in detail"
+    },
+    {
+      "id": "tatoeba-12768433",
+      "text": "they ran until they were breathless"
+    },
+    {
+      "id": "tatoeba-12768465",
+      "text": "the candle flickered in the dark"
+    },
+    {
+      "id": "tatoeba-12768478",
+      "text": "a single leaf floated to the ground"
+    },
+    {
+      "id": "tatoeba-12768485",
+      "text": "the old door slammed shut behind her"
+    },
+    {
+      "id": "tatoeba-12768534",
+      "text": "the morning dew glistened on the grass"
+    },
+    {
+      "id": "tatoeba-12768553",
+      "text": "he caught the ball just in time"
+    },
+    {
+      "id": "tatoeba-12769329",
+      "text": "she speaks with quiet authority"
+    },
+    {
+      "id": "tatoeba-12769351",
+      "text": "she finds beauty in the smallest details"
+    },
+    {
+      "id": "tatoeba-12770941",
+      "text": "this must be handled carefully"
+    },
+    {
+      "id": "tatoeba-12770961",
+      "text": "would you have acted differently"
+    },
+    {
+      "id": "tatoeba-12771010",
+      "text": "have you ever seen something like this"
+    },
+    {
+      "id": "tatoeba-12771191",
+      "text": "nothing felt right in that moment"
+    },
+    {
+      "id": "tatoeba-12771268",
+      "text": "nothing prepared them for this"
+    },
+    {
+      "id": "tatoeba-12771275",
+      "text": "what more could they have done"
+    },
+    {
+      "id": "tatoeba-12771309",
+      "text": "could they have prevented this outcome"
+    },
+    {
+      "id": "tatoeba-12771324",
+      "text": "could you explain it differently"
+    },
+    {
+      "id": "tatoeba-12771346",
+      "text": "how could they have missed that"
+    },
+    {
+      "id": "tatoeba-12772558",
+      "text": "where else could they have gone"
+    },
+    {
+      "id": "tatoeba-12772590",
+      "text": "not once did they ask for help"
+    },
+    {
+      "id": "tatoeba-12772610",
+      "text": "not a single moment was wasted"
+    },
+    {
+      "id": "tatoeba-12772617",
+      "text": "could we have prepared better for this"
+    },
+    {
+      "id": "tatoeba-12772635",
+      "text": "was this all just a coincidence"
+    },
+    {
+      "id": "tatoeba-12772664",
+      "text": "not a single thing went as planned"
+    },
+    {
+      "id": "tatoeba-12773200",
+      "text": "would you ever have guessed the truth"
+    },
+    {
+      "id": "tatoeba-12773213",
+      "text": "call out for help if you need it"
+    },
+    {
+      "id": "tatoeba-12773450",
+      "text": "do you think they were aware of the risks"
+    },
+    {
+      "id": "tatoeba-12773453",
+      "text": "let them make their own choices"
+    },
+    {
+      "id": "tatoeba-12773476",
+      "text": "what makes you so sure of the outcome"
+    },
+    {
+      "id": "tatoeba-12773484",
+      "text": "could it be that we missed something important"
+    },
+    {
+      "id": "tatoeba-12773489",
+      "text": "could you have imagined it ending this way"
+    },
+    {
+      "id": "tatoeba-12773498",
+      "text": "could this be the turning point"
+    },
+    {
+      "id": "tatoeba-12773524",
+      "text": "what more can be done to resolve this"
+    },
+    {
+      "id": "tatoeba-12773534",
+      "text": "could we have avoided this altogether"
+    },
+    {
+      "id": "tatoeba-12773646",
+      "text": "what more is there to consider"
+    },
+    {
+      "id": "tatoeba-12773736",
+      "text": "could we have planned any better"
+    },
+    {
+      "id": "tatoeba-12773793",
+      "text": "could we have done more to prevent this"
+    },
+    {
+      "id": "tatoeba-12773832",
+      "text": "could this have been the plan all along"
+    },
+    {
+      "id": "tatoeba-12773845",
+      "text": "what else could have been done"
+    },
+    {
+      "id": "tatoeba-12774738",
+      "text": "we should prepare for negotiations"
+    },
+    {
+      "id": "tatoeba-12774838",
+      "text": "are you confident in the outcome"
+    },
+    {
+      "id": "tatoeba-12774884",
+      "text": "the sky cleared after the storm"
+    },
+    {
+      "id": "tatoeba-12774898",
+      "text": "the rescue team arrived quickly"
+    },
+    {
+      "id": "tatoeba-12774904",
+      "text": "the plan covered all the risks"
+    },
+    {
+      "id": "tatoeba-12774926",
+      "text": "they explored the ocean depths"
+    },
+    {
+      "id": "tatoeba-12774998",
+      "text": "they prepared for the spacewalk"
+    },
+    {
+      "id": "tatoeba-12775019",
+      "text": "she trained for deep sea diving"
+    },
+    {
+      "id": "tatoeba-12775091",
+      "text": "they want to improve their abilities"
+    },
+    {
+      "id": "tatoeba-12775120",
+      "text": "they challenge each other to improve"
+    },
+    {
+      "id": "tatoeba-12775136",
+      "text": "they work hard to reach their goals"
+    },
+    {
+      "id": "tatoeba-12775177",
+      "text": "they motivate each other to succeed"
+    },
+    {
+      "id": "tatoeba-12775196",
+      "text": "do you learn from your experiences"
+    },
+    {
+      "id": "tatoeba-12775214",
+      "text": "she finds inspiration everywhere"
+    },
+    {
+      "id": "tatoeba-12775228",
+      "text": "he enjoys experimenting with new ideas"
+    },
+    {
+      "id": "tatoeba-12775242",
+      "text": "he tipped his hat to the stranger"
+    },
+    {
+      "id": "tatoeba-12775275",
+      "text": "she rode beside him through the valley"
+    },
+    {
+      "id": "tatoeba-12775296",
+      "text": "he found a map in the abandoned mine"
+    },
+    {
+      "id": "tatoeba-12775329",
+      "text": "they found gold buried in the desert"
+    },
+    {
+      "id": "tatoeba-12775351",
+      "text": "he watched the vultures circle in the sky"
+    },
+    {
+      "id": "tatoeba-12775701",
+      "text": "he spotted movement in the trees"
+    },
+    {
+      "id": "tatoeba-12775732",
+      "text": "she heard the rattle of the snake"
+    },
+    {
+      "id": "tatoeba-12775747",
+      "text": "she spotted movement in the distance"
+    },
+    {
+      "id": "tatoeba-12775786",
+      "text": "they disappeared into the dust cloud"
+    },
+    {
+      "id": "tatoeba-12775800",
+      "text": "do you value creativity in your work"
+    },
+    {
+      "id": "tatoeba-12775979",
+      "text": "the banquet table was set with the finest china"
+    },
+    {
+      "id": "tatoeba-12776609",
+      "text": "are you free for dinner tomorrow"
+    },
+    {
+      "id": "tatoeba-12776619",
+      "text": "he caught her eye from across the bar"
+    },
+    {
+      "id": "tatoeba-12776625",
+      "text": "she leaned in to hear him better"
+    },
+    {
+      "id": "tatoeba-12776626",
+      "text": "would you like to join me for a walk"
+    },
+    {
+      "id": "tatoeba-12776642",
+      "text": "would you care to take a walk with me"
+    },
+    {
+      "id": "tatoeba-12776663",
+      "text": "would you care to join me for a drink"
+    },
+    {
+      "id": "tatoeba-12776702",
+      "text": "would you care for another drink"
+    },
+    {
+      "id": "tatoeba-12776707",
+      "text": "she smiled at the thought of him"
+    },
+    {
+      "id": "tatoeba-12776721",
+      "text": "would you care for a walk after this"
+    },
+    {
+      "id": "tatoeba-12776734",
+      "text": "she found his laughter contagious"
+    },
+    {
+      "id": "tatoeba-12776739",
+      "text": "would you like to meet for coffee"
+    },
+    {
+      "id": "tatoeba-12776813",
+      "text": "they encourage each other to take risks"
+    },
+    {
+      "id": "tatoeba-12776917",
+      "text": "is the printer working properly"
+    },
+    {
+      "id": "tatoeba-12776925",
+      "text": "he prepares the office for the audit"
+    },
+    {
+      "id": "tatoeba-12776934",
+      "text": "they delegate tasks to their team"
+    },
+    {
+      "id": "tatoeba-12777013",
+      "text": "do they review the business plan"
+    },
+    {
+      "id": "tatoeba-12777229",
+      "text": "she loves playing in a jazz band"
+    },
+    {
+      "id": "tatoeba-12777301",
+      "text": "she writes poetry in her free time"
+    },
+    {
+      "id": "tatoeba-12777357",
+      "text": "do you think art can change the world"
+    },
+    {
+      "id": "tatoeba-12777433",
+      "text": "he knew she would never let him down"
+    },
+    {
+      "id": "tatoeba-12777457",
+      "text": "he knew he could depend on her"
+    },
+    {
+      "id": "tatoeba-12777566",
+      "text": "does everything happen for a reason"
+    },
+    {
+      "id": "tatoeba-13142327",
+      "text": "the culvert was clogged with debris"
+    }
+  ],
+  "pairs": {
+    "ac": [],
+    "ad": [],
+    "ai": [],
+    "al": [],
+    "an": [],
+    "ar": [],
+    "as": [],
+    "at": [],
+    "av": [],
+    "ay": [],
+    "be": [],
+    "ca": [],
+    "ce": [],
+    "ch": [],
+    "co": [],
+    "de": [],
+    "di": [],
+    "do": [],
+    "ea": [],
+    "ec": [],
+    "ed": [],
+    "ee": [],
+    "el": [],
+    "en": [],
+    "er": [
+      10153061
+    ],
+    "es": [],
+    "et": [],
+    "ey": [],
+    "fe": [],
+    "fo": [],
+    "ge": [],
+    "gh": [],
+    "ha": [],
+    "he": [
+      8736674,
+      12772558,
+      10201298,
+      12775747,
+      12775242,
+      12772590,
+      12768553,
+      9152496,
+      11608984,
+      12774926,
+      10126470,
+      12768096,
+      12768485,
+      12775091,
+      12776707,
+      12776625,
+      12222430,
+      12776934,
+      11558860,
+      12775120,
+      12777433,
+      10522583,
+      12766135,
+      12775177,
+      12775275,
+      8822600,
+      10152105,
+      10147450,
+      12031410,
+      12777457,
+      10112172,
+      12768124,
+      11237463,
+      11431246,
+      10742720,
+      12027144,
+      12775228,
+      12368199,
+      12771275,
+      12776619,
+      12768478,
+      9110479,
+      10112488,
+      11112549,
+      11920940,
+      12768145
+    ],
+    "hi": [],
+    "ho": [],
+    "ic": [],
+    "ie": [],
+    "ig": [],
+    "il": [],
+    "in": [
+      10116510,
+      12065636,
+      12775019,
+      10147144,
+      12777229,
+      10143793,
+      12773498,
+      12286783,
+      12071396,
+      12776663,
+      12776917,
+      8790698,
+      12412112,
+      12486959,
+      12769351,
+      12772664,
+      12773489,
+      9805908,
+      10602698,
+      12771191,
+      11555250,
+      9373259,
+      10164901,
+      12775214,
+      12768245,
+      10020988,
+      10115969,
+      11696336,
+      12192475,
+      12768263,
+      10735851,
+      11690983,
+      12764839,
+      12775296,
+      5047261,
+      12775979,
+      618397,
+      12434462,
+      10349834,
+      8433409,
+      10107570,
+      10143808,
+      10267713,
+      10795194,
+      11265812,
+      12029088,
+      12057192,
+      12768110,
+      12772610,
+      12772635
+    ],
+    "io": [],
+    "is": [],
+    "it": [],
+    "ke": [],
+    "la": [],
+    "ld": [],
+    "le": [],
+    "li": [],
+    "ll": [],
+    "lo": [],
+    "ly": [],
+    "ma": [],
+    "me": [],
+    "nd": [],
+    "ne": [],
+    "ng": [],
+    "no": [],
+    "ns": [],
+    "nt": [],
+    "of": [],
+    "om": [],
+    "on": [],
+    "oo": [],
+    "or": [],
+    "ot": [],
+    "ou": [
+      10114080,
+      10134477,
+      12773476,
+      12773213,
+      10082565,
+      12776626,
+      12776642,
+      12776702,
+      12776721,
+      12150640,
+      11670036,
+      12776734,
+      12770961,
+      10735788,
+      12771324,
+      10311962,
+      10756426,
+      10320575,
+      10147167,
+      12129572,
+      12768219,
+      12775800,
+      10205665,
+      11699276,
+      12140213,
+      12775196,
+      9805705,
+      9805747,
+      9805629,
+      11845623,
+      10147207,
+      12129554,
+      10031180,
+      12150957,
+      12774838,
+      12776739,
+      8357331,
+      10931070,
+      11037620,
+      11079883,
+      12149001,
+      9365611,
+      9805864,
+      10110465,
+      11009318,
+      11573834,
+      12338109,
+      12773736,
+      12773845
+    ],
+    "ow": [],
+    "pa": [],
+    "pe": [],
+    "pl": [],
+    "ra": [],
+    "re": [
+      11018657,
+      12773524,
+      10114094,
+      11613797,
+      9418830,
+      12772617,
+      10054484,
+      12766645,
+      9699450,
+      10539619,
+      12044265,
+      12773793,
+      11610661,
+      10159530,
+      12773646,
+      12774738,
+      12776609,
+      10110910,
+      12055741,
+      12771268,
+      12773450,
+      12776925,
+      12194517,
+      10549857,
+      10152493,
+      12768433,
+      12774998,
+      12777566,
+      11692667,
+      12315803,
+      10830178,
+      12768098,
+      12421899,
+      9805641,
+      10142079,
+      12131441,
+      9431733,
+      11885090,
+      9193337,
+      9193338,
+      10755662,
+      12770941,
+      12774898,
+      12767871,
+      12064488,
+      10115979,
+      12189622,
+      12766758,
+      12777301,
+      12775701
+    ],
+    "ri": [],
+    "ro": [],
+    "rs": [],
+    "rt": [],
+    "se": [],
+    "sh": [],
+    "si": [],
+    "so": [],
+    "st": [],
+    "ta": [],
+    "te": [],
+    "th": [
+      8638780,
+      12386550,
+      12773484,
+      13142327,
+      8805533,
+      11560790,
+      12774884,
+      12775351,
+      12110950,
+      12765962,
+      12768534,
+      12775732,
+      12776813,
+      12765482,
+      9286057,
+      12775786,
+      12771346,
+      12774904,
+      8988051,
+      10147454,
+      10166810,
+      12029157,
+      12316980,
+      12768244,
+      12769329,
+      12775329,
+      12777013,
+      10545352,
+      12773200,
+      12773832,
+      12775136,
+      12777357,
+      9399400,
+      10289255,
+      11476332,
+      12768465,
+      12773453,
+      12766147,
+      10147213,
+      10017953,
+      12771010,
+      12771309,
+      12773534,
+      7849043,
+      9190927,
+      9373272,
+      10094783
+    ],
+    "ti": [],
+    "to": [],
+    "ts": [],
+    "ul": [],
+    "un": [],
+    "ur": [],
+    "us": [],
+    "ut": [],
+    "ve": [],
+    "wa": [],
+    "we": [],
+    "wh": [],
+    "wi": [],
+    "wo": [],
+    "yo": []
+  },
+  "coverage": {
+    "ac": {
+      "available": false,
+      "occurrences": 0
+    },
+    "ad": {
+      "available": false,
+      "occurrences": 0
+    },
+    "ai": {
+      "available": false,
+      "occurrences": 0
+    },
+    "al": {
+      "available": false,
+      "occurrences": 0
+    },
+    "an": {
+      "available": false,
+      "occurrences": 0
+    },
+    "ar": {
+      "available": false,
+      "occurrences": 0
+    },
+    "as": {
+      "available": false,
+      "occurrences": 0
+    },
+    "at": {
+      "available": false,
+      "occurrences": 0
+    },
+    "av": {
+      "available": false,
+      "occurrences": 0
+    },
+    "ay": {
+      "available": false,
+      "occurrences": 0
+    },
+    "be": {
+      "available": false,
+      "occurrences": 0
+    },
+    "ca": {
+      "available": false,
+      "occurrences": 0
+    },
+    "ce": {
+      "available": false,
+      "occurrences": 0
+    },
+    "ch": {
+      "available": false,
+      "occurrences": 0
+    },
+    "co": {
+      "available": false,
+      "occurrences": 0
+    },
+    "de": {
+      "available": false,
+      "occurrences": 0
+    },
+    "di": {
+      "available": false,
+      "occurrences": 0
+    },
+    "do": {
+      "available": false,
+      "occurrences": 0
+    },
+    "ea": {
+      "available": false,
+      "occurrences": 0
+    },
+    "ec": {
+      "available": false,
+      "occurrences": 0
+    },
+    "ed": {
+      "available": false,
+      "occurrences": 0
+    },
+    "ee": {
+      "available": false,
+      "occurrences": 0
+    },
+    "el": {
+      "available": false,
+      "occurrences": 0
+    },
+    "en": {
+      "available": false,
+      "occurrences": 0
+    },
+    "er": {
+      "available": false,
+      "occurrences": 1
+    },
+    "es": {
+      "available": false,
+      "occurrences": 0
+    },
+    "et": {
+      "available": false,
+      "occurrences": 0
+    },
+    "ey": {
+      "available": false,
+      "occurrences": 0
+    },
+    "fe": {
+      "available": false,
+      "occurrences": 0
+    },
+    "fo": {
+      "available": false,
+      "occurrences": 0
+    },
+    "ge": {
+      "available": false,
+      "occurrences": 0
+    },
+    "gh": {
+      "available": false,
+      "occurrences": 0
+    },
+    "ha": {
+      "available": false,
+      "occurrences": 0
+    },
+    "he": {
+      "available": true,
+      "occurrences": 80
+    },
+    "hi": {
+      "available": false,
+      "occurrences": 0
+    },
+    "ho": {
+      "available": false,
+      "occurrences": 0
+    },
+    "ic": {
+      "available": false,
+      "occurrences": 0
+    },
+    "ie": {
+      "available": false,
+      "occurrences": 0
+    },
+    "ig": {
+      "available": false,
+      "occurrences": 0
+    },
+    "il": {
+      "available": false,
+      "occurrences": 0
+    },
+    "in": {
+      "available": true,
+      "occurrences": 88
+    },
+    "io": {
+      "available": false,
+      "occurrences": 0
+    },
+    "is": {
+      "available": false,
+      "occurrences": 0
+    },
+    "it": {
+      "available": false,
+      "occurrences": 0
+    },
+    "ke": {
+      "available": false,
+      "occurrences": 0
+    },
+    "la": {
+      "available": false,
+      "occurrences": 0
+    },
+    "ld": {
+      "available": false,
+      "occurrences": 0
+    },
+    "le": {
+      "available": false,
+      "occurrences": 0
+    },
+    "li": {
+      "available": false,
+      "occurrences": 0
+    },
+    "ll": {
+      "available": false,
+      "occurrences": 0
+    },
+    "lo": {
+      "available": false,
+      "occurrences": 0
+    },
+    "ly": {
+      "available": false,
+      "occurrences": 0
+    },
+    "ma": {
+      "available": false,
+      "occurrences": 0
+    },
+    "me": {
+      "available": false,
+      "occurrences": 0
+    },
+    "nd": {
+      "available": false,
+      "occurrences": 0
+    },
+    "ne": {
+      "available": false,
+      "occurrences": 0
+    },
+    "ng": {
+      "available": false,
+      "occurrences": 0
+    },
+    "no": {
+      "available": false,
+      "occurrences": 0
+    },
+    "ns": {
+      "available": false,
+      "occurrences": 0
+    },
+    "nt": {
+      "available": false,
+      "occurrences": 0
+    },
+    "of": {
+      "available": false,
+      "occurrences": 0
+    },
+    "om": {
+      "available": false,
+      "occurrences": 0
+    },
+    "on": {
+      "available": false,
+      "occurrences": 0
+    },
+    "oo": {
+      "available": false,
+      "occurrences": 0
+    },
+    "or": {
+      "available": false,
+      "occurrences": 0
+    },
+    "ot": {
+      "available": false,
+      "occurrences": 0
+    },
+    "ou": {
+      "available": true,
+      "occurrences": 90
+    },
+    "ow": {
+      "available": false,
+      "occurrences": 0
+    },
+    "pa": {
+      "available": false,
+      "occurrences": 0
+    },
+    "pe": {
+      "available": false,
+      "occurrences": 0
+    },
+    "pl": {
+      "available": false,
+      "occurrences": 0
+    },
+    "ra": {
+      "available": false,
+      "occurrences": 0
+    },
+    "re": {
+      "available": true,
+      "occurrences": 77
+    },
+    "ri": {
+      "available": false,
+      "occurrences": 0
+    },
+    "ro": {
+      "available": false,
+      "occurrences": 0
+    },
+    "rs": {
+      "available": false,
+      "occurrences": 0
+    },
+    "rt": {
+      "available": false,
+      "occurrences": 0
+    },
+    "se": {
+      "available": false,
+      "occurrences": 0
+    },
+    "sh": {
+      "available": false,
+      "occurrences": 0
+    },
+    "si": {
+      "available": false,
+      "occurrences": 0
+    },
+    "so": {
+      "available": false,
+      "occurrences": 0
+    },
+    "st": {
+      "available": false,
+      "occurrences": 0
+    },
+    "ta": {
+      "available": false,
+      "occurrences": 0
+    },
+    "te": {
+      "available": false,
+      "occurrences": 0
+    },
+    "th": {
+      "available": true,
+      "occurrences": 90
+    },
+    "ti": {
+      "available": false,
+      "occurrences": 0
+    },
+    "to": {
+      "available": false,
+      "occurrences": 0
+    },
+    "ts": {
+      "available": false,
+      "occurrences": 0
+    },
+    "ul": {
+      "available": false,
+      "occurrences": 0
+    },
+    "un": {
+      "available": false,
+      "occurrences": 0
+    },
+    "ur": {
+      "available": false,
+      "occurrences": 0
+    },
+    "us": {
+      "available": false,
+      "occurrences": 0
+    },
+    "ut": {
+      "available": false,
+      "occurrences": 0
+    },
+    "ve": {
+      "available": false,
+      "occurrences": 0
+    },
+    "wa": {
+      "available": false,
+      "occurrences": 0
+    },
+    "we": {
+      "available": false,
+      "occurrences": 0
+    },
+    "wh": {
+      "available": false,
+      "occurrences": 0
+    },
+    "wi": {
+      "available": false,
+      "occurrences": 0
+    },
+    "wo": {
+      "available": false,
+      "occurrences": 0
+    },
+    "yo": {
+      "available": false,
+      "occurrences": 0
+    }
+  }
+}

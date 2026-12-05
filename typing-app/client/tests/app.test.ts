@@ -513,14 +513,15 @@ test('the initial engine uses its selected bank and a Suggested request starts o
   for (const [mode, kind, expected] of [
     ['practice', 'general', practicePrompts],
     ['practice', 'recommended', practicePrompts],
-    ['practice', 'manual', selectPairPrompts('at')],
+    ['practice', 'manual', selectPairPrompts('at', () => 0.37)],
     ['assessment', null, selectAssessmentPrompts([])],
   ] as const) {
     type Options = ConstructorParameters<typeof TypingEngine>[0];
     let configuration!: Options;
     const makeEngine = runInNewContext(`${setup}; makeEngine`, {
       ...practiceContext(), mode, params: new URLSearchParams(kind ? { practice: kind, pair: 'at' } : {}),
-      manualPairs, selectAssessmentPrompts, selectPairPrompts, selectPrompts, excluded: [], sourceAssessmentId: undefined,
+      manualPairs, selectAssessmentPrompts, selectPairPrompts: (pair: string) => selectPairPrompts(pair, () => 0.37),
+      selectPrompts, excluded: [], sourceAssessmentId: undefined,
       crypto: { randomUUID: () => 'new-run' }, durationMs: 30000, CORPUS_VERSION,
       TypingEngine: class { constructor(options: Options) { configuration = options; } },
     });

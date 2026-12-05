@@ -109,7 +109,7 @@ async function finishBlock(page, duration) {
 
 // Layout at three widths: no horizontal overflow, no undefined/NaN copy, plus a capture.
 const shots = [];
-async function capture(page, name, source, widths = WIDTHS) {
+async function capture(page, name, source, widths = WIDTHS, fullPage = false) {
   const original = page.viewportSize();
   for (const [width, height] of widths) {
     await page.setViewportSize({ width, height });
@@ -146,7 +146,7 @@ async function capture(page, name, source, widths = WIDTHS) {
       if (width === 320 && controls.practiceRail) assert.equal(controls.rows, 2, 'the 320px practice rail occupies two rows');
     }
     const file = `${name}-${width}.png`;
-    await page.screenshot({ path: path.join(SHOTS, file), fullPage: PHASE === 'stage' });
+    await page.screenshot({ path: path.join(SHOTS, file), fullPage: fullPage || PHASE === 'stage' });
     shots.push({ file, source, width });
     check(`layout ${name} @${width}: no horizontal overflow, clipped coach text or invalid copy`, source, layout.overflow <= 0 && !BAD.test(layout.text) && !layout.clipped.length, { overflow: layout.overflow, bad: layout.text.match(BAD)?.[0], clipped: layout.clipped });
   }
@@ -310,7 +310,8 @@ async function realFlows() {
   check('Suggested issues th at the selected 15 seconds from General alone', 'real',
     (await label.textContent()).includes('15') && /Underlined: th[\s\S]*Your th takes/.test(await warning.textContent()));
   const suggestedIds = await page.locator('#stage').getAttribute('data-prompt-ids');
-  await capture(page, 'pair', 'real');
+  check('issued Suggested starts on the v3 warm-up', 'real', suggestedIds.startsWith('warmup-v3-th-'));
+  await capture(page, 'pair', 'real', WIDTHS, true);
   await page.getByRole('button', { name: 'why?', exact: true }).click();
   await page.locator('#coach-why').waitFor();
   check('Why explains the measured gap and extrapolated speed', 'real', /timings[\s\S]*32–150 WPM[\s\S]*extrapolated/i.test(await page.locator('#coach-why').textContent()));
@@ -351,13 +352,25 @@ async function realFlows() {
   check('actual Suggested result has model source and selected duration', 'real', suggested.practiceFocus?.source === 'model' && suggested.practiceFocus.pair === 'th' && !suggested.manualDrill && suggested.settings.durationMs === 15000 && suggested.sentences[0].eligible);
   await goto('manual&pair=th', 15);
   await label.filter({ hasText: /Pair practice/ }).waitFor();
-  check('manual Pair and Suggested use exactly the same v2 dense bank', 'real', (await page.locator('#stage').getAttribute('data-prompt-ids')) === suggestedIds);
+  check('manual Pair and Suggested use the same v3 warm-up and sentences with the same random input', 'real', (await page.locator('#stage').getAttribute('data-prompt-ids')) === suggestedIds);
   await typeSentences(page, 1, () => 80);
   const manual = await finishBlock(page, 15000);
   check('manual result retains its own source', 'real', manual.manualDrill?.source === 'manual' && !manual.practiceFocus && manual.sentences[0].eligible);
   await page.goto(BASE + '/lab.html');
   await page.locator('.coach-readout').waitFor();
   check('neither drill changes any evidence shown by the Lab', 'real', await page.locator('.coach-readout').innerText() === afterTimeout);
+  await goto('manual&pair=ou', 30);
+  await label.filter({hasText: /Pair practice/}).waitFor();
+  await page.locator('#typing-input').focus();
+  const warmup = (await page.locator('#target-description').textContent()).replace('Passage to copy: ', '');
+  check('manual ou starts on 5–7 distinct target words', 'real',
+    new Set(warmup.split(' ')).size === warmup.split(' ').length && /^[a-z]+(?: [a-z]+){4,6}$/.test(warmup)
+    && warmup.split(' ').every(w => w.includes('ou')));
+  await capture(page, 'pair-warmup', 'real', WIDTHS, true);
+  await typeSentences(page, 1, () => 65);
+  const dense = (await page.locator('#target-description').textContent()).replace('Passage to copy: ', '');
+  check('Space advances from the warm-up to a dense ou sentence', 'real', (dense.match(/ou/g) ?? []).length >= 2);
+  await capture(page, 'pair-sentence', 'real', WIDTHS, true);
   await goto('general', 120);
   await typeSentences(page, 16, (_pair, i) => i % 2 ? 225 : 12);
   await finishBlock(page, 120000);

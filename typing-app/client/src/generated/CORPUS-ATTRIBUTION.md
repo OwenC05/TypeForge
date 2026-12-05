@@ -1,10 +1,16 @@
-# TypeForge English sentence banks v2
+# TypeForge English sentence banks
 
 The practice and assessment sentences come from the English entries that Tatoeba contributors dedicated to the public domain under CC0 1.0 Universal. The dedication permits copying, editing and redistribution on the public website and in this repository, including commercial use. [Tatoeba downloads](https://tatoeba.org/en/downloads) [CC0 deed](https://creativecommons.org/publicdomain/zero/1.0/)
 
 TypeForge selected whole sentences, removed a single terminal sentence mark where present, and lowercased the text. Each `tatoeba-<number>` ID retains the original Tatoeba sentence number. For example, `tatoeba-2804844` links to [sentence 2804844](https://tatoeba.org/en/sentences/show/2804844).
 
 The English CC0 export was published on 21 November 2026 at 06:31:37 UTC and retrieved on 24 November 2026. Its compressed size is 1,288,689 bytes and its SHA-256 is `c2e2edd063a31cbbc8e416a4858225e934bbb0afff485031821e59f230ccf1ca`. The `sha256` field in each bank identifies those source bytes. [English CC0 export](https://downloads.tatoeba.org/exports/per_language/eng/eng_sentences_CC0.tsv.bz2)
+
+Pair drills and experiment measurements use version 3 of the same export. Each whole sentence retains its `tatoeba-<number>` ID. The numeric lists in each bank refer to those IDs. No measurement sentence appears in a workout, assessment or other pair’s measurement set.
+
+Each Pair or issued Suggested block begins with five to seven different words drawn from the CC0 practice and drill sentences. The selector shuffles common words containing the target, with the opening word drawn from the four most frequent. A saved ID beginning with `warmup-v3-ou-` records the bank version and target, followed by the words in their exact order. TypeForge assembles the warm-up word list. The whole sentences that follow retain their source wording.
+
+To rebuild from the repository root, put the pinned compressed export in `ml/corpus/.cache/` and run `python ml/corpus/build_pair_banks.py`. The builder verifies its size and SHA-256 before reading it. Run `python ml/corpus/report_pair_density.py` for the comparison with v2. The additional editorial IDs are recorded one per line under their targets. [V3 editorial selection](../../../../ml/corpus/everyday-ids-v3.txt) · [Density and measurement coverage](../../../../ml/corpus/pair-density-v3.md)
 
 ## Real text
 
