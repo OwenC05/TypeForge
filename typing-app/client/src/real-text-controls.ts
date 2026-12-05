@@ -86,6 +86,8 @@ export function mountRealTextControls(assessment: boolean, getSaved: () => Saved
     toggle.disabled = !available;
     toggle.setAttribute('aria-disabled', String(!available));
     toggle.title = available ? '' : 'Real text is for General practice and assessments.';
+    // The explanation belongs with the key: Pair and Suggested can't use real text.
+    why.hidden = !available;
     why.querySelector<HTMLElement>('.real-text-actions')!.hidden = !kind;
     why.querySelector<HTMLElement>('#real-text-prediction')!.hidden = !assessment || !kind;
     edit.textContent = kind === 'custom' ? 'edit your text…' : 'use your own text…';

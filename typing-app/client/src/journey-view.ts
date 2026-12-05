@@ -44,10 +44,12 @@ function journeyChart(j: Journey) {
 }
 
 function card(j: Journey, current?: string, level: 3 | 4 = 3) {
+  // A caught-up pair leads only when Suggested has nothing to issue, so its next step is General practice.
+  const done = level === 3 && j.state === 'caught up';
   return `<article class="journey-card" data-journey="${j.start.id}" tabindex="-1" aria-labelledby="journey-${j.start.id}">
     <header><h${level} class="journey-glyph" id="journey-${j.start.id}">${j.pair}</h${level}><span class="micro journey-state">${j.state}</span></header>
-    <p class="journey-summary">${journeySummary(j)}</p><p class="insight-note journey-meta">${journeyMeta(j)}</p>
-    ${journeyChart(j)}${action(j.pair, current)}
+    <p class="journey-summary">${journeySummary(j)}${done ? ' Suggested will look for your next pair.' : ''}</p><p class="insight-note journey-meta">${journeyMeta(j)}</p>
+    ${journeyChart(j)}${done ? `<a class="go journey-action" href="${general}">Practise General →</a>` : action(j.pair, current)}
     <p class="insight-note journey-note">${note}${j.before.outside || j.after.outside ? ' ' + extrapolationNote : ''}</p></article>`;
 }
 

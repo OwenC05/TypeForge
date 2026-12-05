@@ -208,6 +208,8 @@ test('graduation freezes; the next suggestion leads and older journeys remain re
   const page = await fresh(t, finished());
   await progress(page);
   assert.equal(await lead(page).locator('.journey-state').textContent(), 'caught up');
+  assert.match(await lead(page).locator('.journey-summary').textContent(), /Suggested will look for your next pair\.$/);
+  assert.match(await lead(page).getByRole('link', { name: 'Practise General →' }).getAttribute('href'), /practice=general/);
   await capture(page, 'caught-up', 'Fifty post-start timings satisfy both ordinary windows, with no next pair issued.');
   await add(page, [ordinary(12, 10, 1, 'practice', 4)]);
   await progress(page);
