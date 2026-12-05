@@ -42,7 +42,7 @@ test('a midnight closing time names the last full local day and other deadlines 
 
 test('the progress card is quiet when unavailable and has one stage-specific step', () => {
   const testCases = [
-    [{kind:'unavailable'},''], [{kind:'ready-to-start',pairs:[{pair:'ou'},{pair:'ed'}]},'one-week test'],
+    [{kind:'unavailable'},''], [{kind:'ready-to-start',pairs:[{pair:'ou'},{pair:'ed'}]},'ou and ed, before and after five practice days'],
     [{kind:'baseline-due',canReveal:false},'First check'],[{kind:'baseline-due',canReveal:true},'flip the coin'],
     [{kind:'practice',today:3,todayBlocks:1,allocation:{practised:'ou'}},'1 of 2 blocks'],
     [{kind:'practice',today:3,todayBlocks:3,allocation:{practised:'ou'}},'practice is done'],
