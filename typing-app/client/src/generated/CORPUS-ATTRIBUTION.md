@@ -6,6 +6,12 @@ TypeForge selected whole sentences, removed a single terminal sentence mark wher
 
 The English CC0 export was published on 21 November 2026 at 06:31:37 UTC and retrieved on 24 November 2026. Its compressed size is 1,288,689 bytes and its SHA-256 is `c2e2edd063a31cbbc8e416a4858225e934bbb0afff485031821e59f230ccf1ca`. The `sha256` field in each bank identifies those source bytes. [English CC0 export](https://downloads.tatoeba.org/exports/per_language/eng/eng_sentences_CC0.tsv.bz2)
 
+## Real text
+
+`real-text-v1.json` contains 450 English sentences from the same pinned CC0 export, with their original capitals and punctuation. Each `tatoeba-<number>` identifies its original sentence. TypeForge dedicates the 150 everyday task passages in `ml/corpus/real-text-tasks.txt` (`task-001` to `task-150`) to the public domain under CC0 1.0 Universal. Sample addresses in those passages are fictional.
+
+Practice and assessment each have 225 Tatoeba sentences and 75 authored passages, with no shared lines. Place the pinned export in `ml/corpus/.cache/` and run `python ml/corpus/build_real_text.py`. The builder checks the source SHA-256, preserves the reviewed sentences listed in `ml/corpus/real-text-ids.txt`, and checks every passage against the English blocklist and the 49-character printable ASCII limit.
+
 ## CC0 1.0 Universal
 
 The following is the Creative Commons legal text. [Original plain text](https://creativecommons.org/publicdomain/zero/1.0/legalcode.txt)

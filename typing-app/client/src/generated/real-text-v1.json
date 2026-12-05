@@ -1,0 +1,2408 @@
+{
+  "version": 1,
+  "sha256": "c2e2edd063a31cbbc8e416a4858225e934bbb0afff485031821e59f230ccf1ca",
+  "practice": [
+    {
+      "id": "tatoeba-12424704",
+      "text": "We've still got some lasagna left."
+    },
+    {
+      "id": "tatoeba-8573046",
+      "text": "You don't have to take your shoes off."
+    },
+    {
+      "id": "tatoeba-10096220",
+      "text": "There's no money in the cash register."
+    },
+    {
+      "id": "tatoeba-10159597",
+      "text": "The book is really dense."
+    },
+    {
+      "id": "tatoeba-11550948",
+      "text": "We rescued our dog."
+    },
+    {
+      "id": "tatoeba-10349834",
+      "text": "How much is all that going to cost?"
+    },
+    {
+      "id": "tatoeba-12774998",
+      "text": "They prepared for the spacewalk."
+    },
+    {
+      "id": "tatoeba-10114129",
+      "text": "Who sent you these texts?"
+    },
+    {
+      "id": "tatoeba-11519651",
+      "text": "No one has ever gone there before."
+    },
+    {
+      "id": "tatoeba-9418830",
+      "text": "How many grams are there in a pound?"
+    },
+    {
+      "id": "tatoeba-9286057",
+      "text": "I kept watch in the hollow of the rock."
+    },
+    {
+      "id": "tatoeba-7983650",
+      "text": "I don't like hot coffee."
+    },
+    {
+      "id": "tatoeba-10452417",
+      "text": "Do you sing to your cat?"
+    },
+    {
+      "id": "tatoeba-11843294",
+      "text": "It's 2:30 on a Monday."
+    },
+    {
+      "id": "tatoeba-12154398",
+      "text": "It's what's for dinner."
+    },
+    {
+      "id": "tatoeba-12424681",
+      "text": "We've got about twenty minutes left."
+    },
+    {
+      "id": "tatoeba-10099745",
+      "text": "When I finished reading that book, I hugged it."
+    },
+    {
+      "id": "tatoeba-7104386",
+      "text": "I will leave next week!"
+    },
+    {
+      "id": "tatoeba-11099825",
+      "text": "Do you want to wrap this up soon?"
+    },
+    {
+      "id": "tatoeba-11037620",
+      "text": "I can pick it up for you if you want."
+    },
+    {
+      "id": "tatoeba-10115979",
+      "text": "Is it safe to go swimming there?"
+    },
+    {
+      "id": "tatoeba-10719768",
+      "text": "They could be right, but I remember otherwise."
+    },
+    {
+      "id": "tatoeba-12147767",
+      "text": "That song is so bad, it's good."
+    },
+    {
+      "id": "tatoeba-9373259",
+      "text": "The book is in the public domain."
+    },
+    {
+      "id": "tatoeba-8791305",
+      "text": "It was at the front door."
+    },
+    {
+      "id": "tatoeba-9506455",
+      "text": "People are always going to talk."
+    },
+    {
+      "id": "tatoeba-12777258",
+      "text": "He composes music for video games."
+    },
+    {
+      "id": "tatoeba-10218888",
+      "text": "I figured out what I did wrong last time."
+    },
+    {
+      "id": "tatoeba-10142079",
+      "text": "Your shoes are by the front door."
+    },
+    {
+      "id": "tatoeba-12277697",
+      "text": "I'm off to the library to use the copier."
+    },
+    {
+      "id": "tatoeba-12348418",
+      "text": "In first grade, we took a field trip to the zoo."
+    },
+    {
+      "id": "tatoeba-12777188",
+      "text": "She learned to play the guitar."
+    },
+    {
+      "id": "tatoeba-11570787",
+      "text": "Can you show me how to make coffee cake?"
+    },
+    {
+      "id": "tatoeba-8805550",
+      "text": "It's a two-way street."
+    },
+    {
+      "id": "tatoeba-10107580",
+      "text": "This bridge is a famous tourist attraction."
+    },
+    {
+      "id": "tatoeba-11220133",
+      "text": "I need to write a paper on the topic."
+    },
+    {
+      "id": "tatoeba-12486870",
+      "text": "We need to take the 30 bus."
+    },
+    {
+      "id": "tatoeba-12381277",
+      "text": "That cat looks ready to pounce!"
+    },
+    {
+      "id": "tatoeba-10927926",
+      "text": "I don't know if I'm the right person for that."
+    },
+    {
+      "id": "tatoeba-10139332",
+      "text": "The cat came to cuddle."
+    },
+    {
+      "id": "tatoeba-10542564",
+      "text": "I have no time for that."
+    },
+    {
+      "id": "tatoeba-12774806",
+      "text": "We can work together."
+    },
+    {
+      "id": "tatoeba-11573834",
+      "text": "Your order has been dropped off."
+    },
+    {
+      "id": "tatoeba-11855892",
+      "text": "The phone usually wakes me up."
+    },
+    {
+      "id": "tatoeba-11081031",
+      "text": "Have you fed the porch cats?"
+    },
+    {
+      "id": "tatoeba-12776626",
+      "text": "Would you like to join me for a walk?"
+    },
+    {
+      "id": "tatoeba-12325223",
+      "text": "They're really comfortable shoes."
+    },
+    {
+      "id": "tatoeba-10205665",
+      "text": "Are you finished with your plate?"
+    },
+    {
+      "id": "tatoeba-10129635",
+      "text": "Wales is called \"Cymru\" in Welsh."
+    },
+    {
+      "id": "tatoeba-11018657",
+      "text": "I need to come here more often."
+    },
+    {
+      "id": "tatoeba-9517303",
+      "text": "I love the cadence of your poem."
+    },
+    {
+      "id": "tatoeba-9229476",
+      "text": "The line is about 25 minutes long."
+    },
+    {
+      "id": "tatoeba-10114117",
+      "text": "You'll come back, right?"
+    },
+    {
+      "id": "tatoeba-12775211",
+      "text": "They develop new ideas together."
+    },
+    {
+      "id": "tatoeba-11855896",
+      "text": "We were just on our way home."
+    },
+    {
+      "id": "tatoeba-12777301",
+      "text": "She writes poetry in her free time."
+    },
+    {
+      "id": "tatoeba-10117068",
+      "text": "Did I lock the front door?"
+    },
+    {
+      "id": "tatoeba-10117056",
+      "text": "Take your phone with you."
+    },
+    {
+      "id": "tatoeba-12768560",
+      "text": "He tossed the coin into the fountain."
+    },
+    {
+      "id": "tatoeba-12334121",
+      "text": "I always buy short-grain rice."
+    },
+    {
+      "id": "tatoeba-12000228",
+      "text": "Take a book or leave a book."
+    },
+    {
+      "id": "tatoeba-12475215",
+      "text": "There's no right way to dance."
+    },
+    {
+      "id": "tatoeba-12776917",
+      "text": "Is the printer working properly?"
+    },
+    {
+      "id": "tatoeba-11505194",
+      "text": "I started, but I didn't finish."
+    },
+    {
+      "id": "tatoeba-12386565",
+      "text": "Our sales are high this month."
+    },
+    {
+      "id": "tatoeba-12245402",
+      "text": "Give the dog some treats."
+    },
+    {
+      "id": "tatoeba-10117078",
+      "text": "Did I leave the hall light on?"
+    },
+    {
+      "id": "tatoeba-11216009",
+      "text": "That file is off-limits."
+    },
+    {
+      "id": "tatoeba-12777254",
+      "text": "He directs the school choir."
+    },
+    {
+      "id": "tatoeba-10142074",
+      "text": "The pen is in the box."
+    },
+    {
+      "id": "tatoeba-10057788",
+      "text": "You can always call me."
+    },
+    {
+      "id": "tatoeba-9871003",
+      "text": "That was my cat typing."
+    },
+    {
+      "id": "tatoeba-12475590",
+      "text": "I wrote a book about it."
+    },
+    {
+      "id": "tatoeba-10164641",
+      "text": "The painting is in an ornate frame."
+    },
+    {
+      "id": "tatoeba-12776692",
+      "text": "She laughed at his clever remarks."
+    },
+    {
+      "id": "tatoeba-12488810",
+      "text": "There are three people in the pool."
+    },
+    {
+      "id": "tatoeba-12031410",
+      "text": "The whole class broke into song."
+    },
+    {
+      "id": "tatoeba-10159504",
+      "text": "You didn't wash your plate."
+    },
+    {
+      "id": "tatoeba-11258012",
+      "text": "You have 30 days left in your 30-day free trial."
+    },
+    {
+      "id": "tatoeba-11469326",
+      "text": "Could you hold this open for me?"
+    },
+    {
+      "id": "tatoeba-9801075",
+      "text": "When do you serve breakfast?"
+    },
+    {
+      "id": "tatoeba-11986397",
+      "text": "He was singing a song."
+    },
+    {
+      "id": "tatoeba-8988051",
+      "text": "I think you did talk about this."
+    },
+    {
+      "id": "tatoeba-9940543",
+      "text": "It should be arriving Friday."
+    },
+    {
+      "id": "tatoeba-9146166",
+      "text": "Make sure you clean the litter box twice a day."
+    },
+    {
+      "id": "tatoeba-9003984",
+      "text": "I placed my cup on the place mat in front of me."
+    },
+    {
+      "id": "tatoeba-12467700",
+      "text": "A shark swam past the porthole."
+    },
+    {
+      "id": "tatoeba-7974867",
+      "text": "Five factorial equals one hundred and twenty."
+    },
+    {
+      "id": "tatoeba-11134477",
+      "text": "It's a three-day weekend."
+    },
+    {
+      "id": "tatoeba-12777228",
+      "text": "He composed a symphony last month."
+    },
+    {
+      "id": "tatoeba-10205663",
+      "text": "Can I take your plate?"
+    },
+    {
+      "id": "tatoeba-10114094",
+      "text": "Make sure the windows are rolled up."
+    },
+    {
+      "id": "tatoeba-10545360",
+      "text": "We want to start a housing co-op."
+    },
+    {
+      "id": "tatoeba-9819687",
+      "text": "\"Good morning.\" \"Coffee.\""
+    },
+    {
+      "id": "tatoeba-8791334",
+      "text": "I see it as being like a book club."
+    },
+    {
+      "id": "tatoeba-11036489",
+      "text": "What times are available on Monday?"
+    },
+    {
+      "id": "tatoeba-11266914",
+      "text": "I made some oatmeal if you want some."
+    },
+    {
+      "id": "tatoeba-10129630",
+      "text": "Catalonia is called \"Catalunya\" in Catalan."
+    },
+    {
+      "id": "tatoeba-12418463",
+      "text": "What can you buy at this kiosk?"
+    },
+    {
+      "id": "tatoeba-10169690",
+      "text": "Why is the floor covered in water?"
+    },
+    {
+      "id": "tatoeba-8737603",
+      "text": "He walked past the door at half-past one."
+    },
+    {
+      "id": "tatoeba-12090623",
+      "text": "I need more sugar."
+    },
+    {
+      "id": "tatoeba-12775708",
+      "text": "He dusted off his boots."
+    },
+    {
+      "id": "tatoeba-9005173",
+      "text": "I'll get them some milk."
+    },
+    {
+      "id": "tatoeba-11266872",
+      "text": "Does my cat love me?"
+    },
+    {
+      "id": "tatoeba-8736671",
+      "text": "The cat's lying next to me."
+    },
+    {
+      "id": "tatoeba-11358471",
+      "text": "It's important work that you do."
+    },
+    {
+      "id": "tatoeba-12248984",
+      "text": "I can't get the wi-fi to work."
+    },
+    {
+      "id": "tatoeba-12768465",
+      "text": "The candle flickered in the dark."
+    },
+    {
+      "id": "tatoeba-11817820",
+      "text": "You can park at the trailhead."
+    },
+    {
+      "id": "tatoeba-10082554",
+      "text": "Do you know where she goes to school?"
+    },
+    {
+      "id": "tatoeba-10110286",
+      "text": "Can we use our notes?"
+    },
+    {
+      "id": "tatoeba-9712474",
+      "text": "Is salsa a type of fruit salad?"
+    },
+    {
+      "id": "tatoeba-11607369",
+      "text": "I won the game a long time ago."
+    },
+    {
+      "id": "tatoeba-8895472",
+      "text": "I like basmati rice."
+    },
+    {
+      "id": "tatoeba-11358467",
+      "text": "\"Smile.\" \"No thanks; I'm trying to quit.\""
+    },
+    {
+      "id": "tatoeba-10545352",
+      "text": "Do you need anything from the grocery store?"
+    },
+    {
+      "id": "tatoeba-12774878",
+      "text": "How do they predict hurricanes?"
+    },
+    {
+      "id": "tatoeba-12777369",
+      "text": "Do you support emerging artists?"
+    },
+    {
+      "id": "tatoeba-11101056",
+      "text": "I drink 1-2 cups of coffee a day."
+    },
+    {
+      "id": "tatoeba-11520742",
+      "text": "What floor are you on?"
+    },
+    {
+      "id": "tatoeba-10017770",
+      "text": "He left the beef out on the counter to thaw."
+    },
+    {
+      "id": "tatoeba-12776708",
+      "text": "Do you want to meet for a coffee tomorrow?"
+    },
+    {
+      "id": "tatoeba-9110480",
+      "text": "What time does the sun set?"
+    },
+    {
+      "id": "tatoeba-10116182",
+      "text": "Can you help me install this program?"
+    },
+    {
+      "id": "tatoeba-10093028",
+      "text": "Thanks for letting me use your phone."
+    },
+    {
+      "id": "tatoeba-12154354",
+      "text": "You've got a green light."
+    },
+    {
+      "id": "tatoeba-12361558",
+      "text": "I need new clothes."
+    },
+    {
+      "id": "tatoeba-12772663",
+      "text": "Shall we make the call now?"
+    },
+    {
+      "id": "tatoeba-12768531",
+      "text": "The bicycle chain clinked as he pedaled."
+    },
+    {
+      "id": "tatoeba-11554989",
+      "text": "Can I see that book?"
+    },
+    {
+      "id": "tatoeba-10114141",
+      "text": "Who sent you this picture?"
+    },
+    {
+      "id": "tatoeba-10545927",
+      "text": "Can we stop at the next rest stop?"
+    },
+    {
+      "id": "tatoeba-12110987",
+      "text": "What time did school get out?"
+    },
+    {
+      "id": "tatoeba-10243723",
+      "text": "Where did you get that spatula?"
+    },
+    {
+      "id": "tatoeba-10756426",
+      "text": "Where did you hear about this job?"
+    },
+    {
+      "id": "tatoeba-9671810",
+      "text": "I'm glad I'm not the only one who wore a hat."
+    },
+    {
+      "id": "tatoeba-12140213",
+      "text": "Are you satisfied with your work?"
+    },
+    {
+      "id": "tatoeba-12770737",
+      "text": "She watches the stars with wonder."
+    },
+    {
+      "id": "tatoeba-8612871",
+      "text": "What grocery stores are nearby?"
+    },
+    {
+      "id": "tatoeba-10147210",
+      "text": "My phone was very expensive."
+    },
+    {
+      "id": "tatoeba-9432826",
+      "text": "You don't have the key to this door."
+    },
+    {
+      "id": "tatoeba-11688329",
+      "text": "Everybody knows everybody around here."
+    },
+    {
+      "id": "tatoeba-11105353",
+      "text": "The cat ran under the table."
+    },
+    {
+      "id": "tatoeba-11608877",
+      "text": "I've got three cats around me."
+    },
+    {
+      "id": "tatoeba-12774816",
+      "text": "Are we open to collaboration?"
+    },
+    {
+      "id": "tatoeba-12057192",
+      "text": "Tell me a story in one sentence."
+    },
+    {
+      "id": "tatoeba-12262057",
+      "text": "This is a prose poem, right?"
+    },
+    {
+      "id": "tatoeba-11987668",
+      "text": "Who left all these books here?"
+    },
+    {
+      "id": "tatoeba-9805641",
+      "text": "Why are you looking for a new job?"
+    },
+    {
+      "id": "tatoeba-5047265",
+      "text": "Turn it off, then turn it back on."
+    },
+    {
+      "id": "tatoeba-10093115",
+      "text": "You need to register for the event in advance."
+    },
+    {
+      "id": "tatoeba-12496478",
+      "text": "That thing starts at 2:30."
+    },
+    {
+      "id": "tatoeba-12773987",
+      "text": "What else is left to be considered?"
+    },
+    {
+      "id": "tatoeba-12486758",
+      "text": "What ever happened to station wagons?"
+    },
+    {
+      "id": "tatoeba-10244531",
+      "text": "Look at that little hummingbird."
+    },
+    {
+      "id": "tatoeba-11163288",
+      "text": "Cats need a lot of \"me time.\""
+    },
+    {
+      "id": "tatoeba-12777233",
+      "text": "She arranges music for orchestras."
+    },
+    {
+      "id": "tatoeba-10109965",
+      "text": "He did well enough in school."
+    },
+    {
+      "id": "tatoeba-8822600",
+      "text": "The mouse dreams of catching the cat."
+    },
+    {
+      "id": "tatoeba-6671292",
+      "text": "I'm a vegan, but my cat isn't."
+    },
+    {
+      "id": "tatoeba-9004040",
+      "text": "We're going to take a small ad out in the paper."
+    },
+    {
+      "id": "tatoeba-11005638",
+      "text": "I want to visit every country in the world."
+    },
+    {
+      "id": "tatoeba-12775055",
+      "text": "They found new life in the ocean."
+    },
+    {
+      "id": "tatoeba-11630462",
+      "text": "If you put in the work, things happen."
+    },
+    {
+      "id": "tatoeba-10286811",
+      "text": "We're going to get coffee."
+    },
+    {
+      "id": "tatoeba-12775095",
+      "text": "They need more time to study."
+    },
+    {
+      "id": "tatoeba-10653981",
+      "text": "\"Hello!\" \"Hello, how are you?\""
+    },
+    {
+      "id": "tatoeba-11885091",
+      "text": "I repurpose old phone booths."
+    },
+    {
+      "id": "tatoeba-11705392",
+      "text": "It may not come until Monday."
+    },
+    {
+      "id": "tatoeba-8433409",
+      "text": "I wish you a year of peace and happiness."
+    },
+    {
+      "id": "tatoeba-11531555",
+      "text": "Good morning, sunshine!"
+    },
+    {
+      "id": "tatoeba-9110479",
+      "text": "What time does the sun go down?"
+    },
+    {
+      "id": "tatoeba-10159534",
+      "text": "It was a huge waste of time."
+    },
+    {
+      "id": "tatoeba-10218906",
+      "text": "I think it would work this time."
+    },
+    {
+      "id": "tatoeba-11021342",
+      "text": "This is the right lane to be in."
+    },
+    {
+      "id": "tatoeba-12777277",
+      "text": "They study the psychology of music."
+    },
+    {
+      "id": "tatoeba-9441086",
+      "text": "How much is 300 euros in dollars?"
+    },
+    {
+      "id": "tatoeba-12116553",
+      "text": "How do remote controls work?"
+    },
+    {
+      "id": "tatoeba-11979045",
+      "text": "We got home around 2:30."
+    },
+    {
+      "id": "tatoeba-11885749",
+      "text": "I left my water in there."
+    },
+    {
+      "id": "tatoeba-12775749",
+      "text": "He kept his eyes on the horizon."
+    },
+    {
+      "id": "tatoeba-9193338",
+      "text": "They stopped meeting regularly."
+    },
+    {
+      "id": "tatoeba-10129638",
+      "text": "Cornwall is called \"Kernow\" in Cornish."
+    },
+    {
+      "id": "tatoeba-10107444",
+      "text": "I'm carrying a pail of water."
+    },
+    {
+      "id": "tatoeba-11857219",
+      "text": "Do elephants climb trees?"
+    },
+    {
+      "id": "tatoeba-10166810",
+      "text": "More than that is a bit too much."
+    },
+    {
+      "id": "tatoeba-9805710",
+      "text": "What is the best job you ever had?"
+    },
+    {
+      "id": "tatoeba-12486875",
+      "text": "The next 30 bus should be here at 2:30."
+    },
+    {
+      "id": "tatoeba-11554992",
+      "text": "I'd like to order food."
+    },
+    {
+      "id": "tatoeba-12194517",
+      "text": "There are only so many of them."
+    },
+    {
+      "id": "tatoeba-11596197",
+      "text": "We have all night."
+    },
+    {
+      "id": "tatoeba-11920940",
+      "text": "A hedgehog is born without spines."
+    },
+    {
+      "id": "tatoeba-11749162",
+      "text": "She stayed out all day."
+    },
+    {
+      "id": "tatoeba-12777312",
+      "text": "He captures street scenes with his camera."
+    },
+    {
+      "id": "tatoeba-10152106",
+      "text": "I put the notebook in my backpack."
+    },
+    {
+      "id": "tatoeba-12308111",
+      "text": "What magazine was this published in?"
+    },
+    {
+      "id": "tatoeba-12043479",
+      "text": "The jokes write themselves."
+    },
+    {
+      "id": "tatoeba-12777227",
+      "text": "Does music help you relax?"
+    },
+    {
+      "id": "tatoeba-9524065",
+      "text": "Would anybody like more soup?"
+    },
+    {
+      "id": "tatoeba-12325228",
+      "text": "These shoes are really comfortable."
+    },
+    {
+      "id": "tatoeba-11817660",
+      "text": "The guitar is a portable instrument."
+    },
+    {
+      "id": "tatoeba-12768161",
+      "text": "They left without saying goodbye."
+    },
+    {
+      "id": "tatoeba-11239639",
+      "text": "Do you like cranberry juice?"
+    },
+    {
+      "id": "tatoeba-12768478",
+      "text": "A single leaf floated to the ground."
+    },
+    {
+      "id": "tatoeba-9997935",
+      "text": "Our oldest cat turned 18."
+    },
+    {
+      "id": "tatoeba-10094921",
+      "text": "I guess it was just a lucky guess."
+    },
+    {
+      "id": "tatoeba-12777370",
+      "text": "He paints in a minimalist style."
+    },
+    {
+      "id": "tatoeba-9086067",
+      "text": "I asked about the music."
+    },
+    {
+      "id": "tatoeba-9937695",
+      "text": "The song has an interesting melodic line."
+    },
+    {
+      "id": "tatoeba-12029157",
+      "text": "I think we should give this one a try."
+    },
+    {
+      "id": "tatoeba-10031149",
+      "text": "Everything about this story is true."
+    },
+    {
+      "id": "tatoeba-10109933",
+      "text": "Is the garage door open?"
+    },
+    {
+      "id": "tatoeba-8424581",
+      "text": "My mother has worked most of her life."
+    },
+    {
+      "id": "tatoeba-8723333",
+      "text": "I'd have another cup of coffee if I were you."
+    },
+    {
+      "id": "tatoeba-10349821",
+      "text": "Does the paper need to be double spaced?"
+    },
+    {
+      "id": "tatoeba-12765412",
+      "text": "Are you going to the market today?"
+    },
+    {
+      "id": "tatoeba-12139867",
+      "text": "How would your best friend describe you?"
+    },
+    {
+      "id": "tatoeba-11681327",
+      "text": "Would you like a spot of tea with your scone?"
+    },
+    {
+      "id": "tatoeba-12775275",
+      "text": "She rode beside him through the valley."
+    },
+    {
+      "id": "tatoeba-10110345",
+      "text": "I can't open it because it's locked."
+    },
+    {
+      "id": "tatoeba-10020988",
+      "text": "Is everything alright in there?"
+    },
+    {
+      "id": "tatoeba-11885079",
+      "text": "I studied basket weaving."
+    },
+    {
+      "id": "tatoeba-10348421",
+      "text": "Take what you need and give what you can."
+    },
+    {
+      "id": "tatoeba-10147454",
+      "text": "What do you use this thing for?"
+    },
+    {
+      "id": "task-103",
+      "text": "Save as minutes-02.txt before closing."
+    },
+    {
+      "id": "task-053",
+      "text": "Wash the berries just before serving."
+    },
+    {
+      "id": "task-129",
+      "text": "Allow 10 minutes to set up the tables."
+    },
+    {
+      "id": "task-036",
+      "text": "Shopping list: bread, pears, tea and rice."
+    },
+    {
+      "id": "task-019",
+      "text": "There are 3 seats left in the front row."
+    },
+    {
+      "id": "task-096",
+      "text": "Send the sample to 1 Example Quay."
+    },
+    {
+      "id": "task-069",
+      "text": "Pencil in the first Saturday of July."
+    },
+    {
+      "id": "task-051",
+      "text": "I'll take the 500 g pack, please."
+    },
+    {
+      "id": "task-062",
+      "text": "Reminder: clocks go back this weekend."
+    },
+    {
+      "id": "task-080",
+      "text": "Label the lid \"spare buttons\"."
+    },
+    {
+      "id": "task-033",
+      "text": "Ticket desk hours: 09:00 to 17:30."
+    },
+    {
+      "id": "task-026",
+      "text": "The next ferry leaves in half an hour."
+    },
+    {
+      "id": "task-076",
+      "text": "Leave the porch light on until 9."
+    },
+    {
+      "id": "task-003",
+      "text": "Subject: notes from Tuesday's meeting"
+    },
+    {
+      "id": "task-040",
+      "text": "Bake for 18 minutes, then cool on a rack."
+    },
+    {
+      "id": "task-072",
+      "text": "The earlier slot is 10:20 am."
+    },
+    {
+      "id": "task-087",
+      "text": "Note to self: pack the long cable."
+    },
+    {
+      "id": "task-037",
+      "text": "We need 2 lemons and a bag of flour."
+    },
+    {
+      "id": "task-017",
+      "text": "Put the receipt in the blue folder."
+    },
+    {
+      "id": "task-001",
+      "text": "Can we move Friday's call to 3:30 pm?"
+    },
+    {
+      "id": "task-048",
+      "text": "One bag of lentils should do."
+    },
+    {
+      "id": "task-016",
+      "text": "Reply by 5 pm if you'd like a place."
+    },
+    {
+      "id": "task-071",
+      "text": "Set a timer for 7 minutes."
+    },
+    {
+      "id": "task-140",
+      "text": "Could you hold the door for a moment?"
+    },
+    {
+      "id": "task-008",
+      "text": "Re: the spare set of keys"
+    },
+    {
+      "id": "task-013",
+      "text": "Thanks, that time works for me."
+    },
+    {
+      "id": "task-034",
+      "text": "Which stop comes after the town hall?"
+    },
+    {
+      "id": "task-137",
+      "text": "The 3:40 tour starts in the courtyard."
+    },
+    {
+      "id": "task-075",
+      "text": "The spare towels are on the top shelf."
+    },
+    {
+      "id": "task-107",
+      "text": "Rename the folder to \"Spring plans\"."
+    },
+    {
+      "id": "task-124",
+      "text": "I'll bring the pencils; you bring the paper."
+    },
+    {
+      "id": "task-102",
+      "text": "Open the file named \"June notes\"."
+    },
+    {
+      "id": "task-029",
+      "text": "Take the second left after the bridge."
+    },
+    {
+      "id": "task-066",
+      "text": "Can we finish by 4 pm today?"
+    },
+    {
+      "id": "task-138",
+      "text": "Book club: chapters 4 to 6 this week."
+    },
+    {
+      "id": "task-023",
+      "text": "Please use the door marked \"Deliveries\"."
+    },
+    {
+      "id": "task-005",
+      "text": "Could you send page 4 again?"
+    },
+    {
+      "id": "task-119",
+      "text": "Both photos fit on one sheet."
+    },
+    {
+      "id": "task-014",
+      "text": "I'll send the final list on Wednesday."
+    },
+    {
+      "id": "task-136",
+      "text": "Please tidy the brushes after use."
+    },
+    {
+      "id": "task-070",
+      "text": "Let me know by midday on the 8th."
+    },
+    {
+      "id": "task-089",
+      "text": "Bring 2 clips for the picnic blanket."
+    },
+    {
+      "id": "task-134",
+      "text": "The seed swap is next Saturday at 11."
+    },
+    {
+      "id": "task-056",
+      "text": "Could you put the kettle on at 10?"
+    },
+    {
+      "id": "task-064",
+      "text": "I'm free from 2:15 until half past three."
+    },
+    {
+      "id": "task-020",
+      "text": "My train gets in at 08:45."
+    },
+    {
+      "id": "task-065",
+      "text": "The room is booked for 45 minutes."
+    },
+    {
+      "id": "task-098",
+      "text": "Test address: 24 Imaginary Gardens."
+    },
+    {
+      "id": "task-045",
+      "text": "Two loaves for $4.50 until Saturday."
+    },
+    {
+      "id": "task-021",
+      "text": "Meet me by platform 2, near the lift."
+    },
+    {
+      "id": "task-025",
+      "text": "Gate B opens 20 minutes before departure."
+    },
+    {
+      "id": "task-035",
+      "text": "I'll save you a seat by the window."
+    },
+    {
+      "id": "task-104",
+      "text": "Print pages 2-5, on both sides."
+    },
+    {
+      "id": "task-038",
+      "text": "There's soup in the fridge for tomorrow."
+    },
+    {
+      "id": "task-018",
+      "text": "The top copy is yours to keep."
+    },
+    {
+      "id": "task-073",
+      "text": "Please date both pages before filing."
+    },
+    {
+      "id": "task-084",
+      "text": "Charge the torch before the walk."
+    },
+    {
+      "id": "task-028",
+      "text": "Bring a day ticket and a light jacket."
+    },
+    {
+      "id": "task-022",
+      "text": "Bus 14 stops across from the library."
+    },
+    {
+      "id": "task-042",
+      "text": "Freeze the extra portions for next week."
+    },
+    {
+      "id": "task-146",
+      "text": "Set the stitch length to 3 mm."
+    },
+    {
+      "id": "task-106",
+      "text": "The code on the sample card is Q7B."
+    },
+    {
+      "id": "task-050",
+      "text": "The price includes a returnable jar."
+    },
+    {
+      "id": "task-121",
+      "text": "File this under \"Household\"."
+    },
+    {
+      "id": "task-061",
+      "text": "Move the 11 am slot to Thursday."
+    },
+    {
+      "id": "task-115",
+      "text": "There's a blank line after item 3."
+    },
+    {
+      "id": "task-116",
+      "text": "The label should read \"Handle with care\"."
+    },
+    {
+      "id": "task-012",
+      "text": "Keep the subject line under 40 characters."
+    },
+    {
+      "id": "task-097",
+      "text": "Sample map: turn into Paper Moon Way."
+    },
+    {
+      "id": "task-006",
+      "text": "I'll reply after lunch, around 1 pm."
+    },
+    {
+      "id": "task-030",
+      "text": "The bike rack is beside the main door."
+    },
+    {
+      "id": "task-101",
+      "text": "Label the sample box \"Pretend Street\"."
+    },
+    {
+      "id": "task-024",
+      "text": "Last entry is at 5:15 pm."
+    },
+    {
+      "id": "task-093",
+      "text": "Demo delivery: Unit 2, Make-Believe Row."
+    },
+    {
+      "id": "task-078",
+      "text": "Please water the herbs on Sunday."
+    }
+  ],
+  "assessment": [
+    {
+      "id": "tatoeba-10114070",
+      "text": "This sentence is too difficult to translate."
+    },
+    {
+      "id": "tatoeba-11685455",
+      "text": "Should I stay up or go to bed?"
+    },
+    {
+      "id": "tatoeba-11885090",
+      "text": "I repurpose old newspaper racks."
+    },
+    {
+      "id": "tatoeba-12776118",
+      "text": "He finds inspiration in nature."
+    },
+    {
+      "id": "tatoeba-11265812",
+      "text": "Learning a language is a social activity."
+    },
+    {
+      "id": "tatoeba-12768534",
+      "text": "The morning dew glistened on the grass."
+    },
+    {
+      "id": "tatoeba-12486926",
+      "text": "I live on beans and rice."
+    },
+    {
+      "id": "tatoeba-10114080",
+      "text": "Could you bring me a cup of water?"
+    },
+    {
+      "id": "tatoeba-12090626",
+      "text": "I have to turn in some paperwork."
+    },
+    {
+      "id": "tatoeba-11696336",
+      "text": "We were all swimming in the creek."
+    },
+    {
+      "id": "tatoeba-10225172",
+      "text": "The water was tepid."
+    },
+    {
+      "id": "tatoeba-12001994",
+      "text": "This is a private conversation."
+    },
+    {
+      "id": "tatoeba-12775041",
+      "text": "He created a map of the stars."
+    },
+    {
+      "id": "tatoeba-12331417",
+      "text": "You're supposed to eat it with a fork."
+    },
+    {
+      "id": "tatoeba-12389909",
+      "text": "There's light rain."
+    },
+    {
+      "id": "tatoeba-12773674",
+      "text": "What do you think happens next?"
+    },
+    {
+      "id": "tatoeba-12768178",
+      "text": "Have you checked your messages?"
+    },
+    {
+      "id": "tatoeba-8507083",
+      "text": "\"Thanks.\" \"No, thank YOU!\""
+    },
+    {
+      "id": "tatoeba-11888514",
+      "text": "One of our cats is long-haired."
+    },
+    {
+      "id": "tatoeba-11237513",
+      "text": "That's a clever trick, but it won't work on me."
+    },
+    {
+      "id": "tatoeba-12418917",
+      "text": "I've never been on a double-decker bus."
+    },
+    {
+      "id": "tatoeba-11696266",
+      "text": "This call may be recorded for quality assurance."
+    },
+    {
+      "id": "tatoeba-10139359",
+      "text": "I wanted to go back home."
+    },
+    {
+      "id": "tatoeba-12765460",
+      "text": "Did the market prices go up again?"
+    },
+    {
+      "id": "tatoeba-11761154",
+      "text": "The whole dandelion plant is edible."
+    },
+    {
+      "id": "tatoeba-10096231",
+      "text": "I'm headed to work."
+    },
+    {
+      "id": "tatoeba-12131443",
+      "text": "What do you bring to the table?"
+    },
+    {
+      "id": "tatoeba-12773361",
+      "text": "Do you think they were right after all?"
+    },
+    {
+      "id": "tatoeba-12774880",
+      "text": "Is the weather changing soon?"
+    },
+    {
+      "id": "tatoeba-12154358",
+      "text": "You can't turn right on red here."
+    },
+    {
+      "id": "tatoeba-10462094",
+      "text": "She filled the jug with orange juice."
+    },
+    {
+      "id": "tatoeba-10142076",
+      "text": "The bottle is in the fridge."
+    },
+    {
+      "id": "tatoeba-11736170",
+      "text": "I stood the table upright."
+    },
+    {
+      "id": "tatoeba-12772689",
+      "text": "Is there anything left to discuss?"
+    },
+    {
+      "id": "tatoeba-11613797",
+      "text": "How many kinds of sonnet are there?"
+    },
+    {
+      "id": "tatoeba-12775228",
+      "text": "He enjoys experimenting with new ideas."
+    },
+    {
+      "id": "tatoeba-12128441",
+      "text": "I think we'll be able to finish it tonight."
+    },
+    {
+      "id": "tatoeba-9868446",
+      "text": "I haven't seen a single cat this whole trip."
+    },
+    {
+      "id": "tatoeba-10247763",
+      "text": "Write your name and phone number on the list."
+    },
+    {
+      "id": "tatoeba-10114126",
+      "text": "Who are these messages from?"
+    },
+    {
+      "id": "tatoeba-12774916",
+      "text": "Is there time to prepare?"
+    },
+    {
+      "id": "tatoeba-10114101",
+      "text": "Could you shut the window?"
+    },
+    {
+      "id": "tatoeba-10112163",
+      "text": "The bowl is filled with water."
+    },
+    {
+      "id": "tatoeba-12774926",
+      "text": "They explored the ocean depths."
+    },
+    {
+      "id": "tatoeba-10094816",
+      "text": "I'll send you the link when I get home."
+    },
+    {
+      "id": "tatoeba-12775242",
+      "text": "He tipped his hat to the stranger."
+    },
+    {
+      "id": "tatoeba-10068145",
+      "text": "You can't go in the castle at night."
+    },
+    {
+      "id": "tatoeba-11216012",
+      "text": "Are there any cool caves around here?"
+    },
+    {
+      "id": "tatoeba-10323935",
+      "text": "I put it here to hide it from the cats."
+    },
+    {
+      "id": "tatoeba-4982433",
+      "text": "That's the right attitude."
+    },
+    {
+      "id": "tatoeba-11691987",
+      "text": "Weigh out 15 grams of coffee beans."
+    },
+    {
+      "id": "tatoeba-10147189",
+      "text": "The phone is in my bag."
+    },
+    {
+      "id": "tatoeba-11400782",
+      "text": "There were chickens everywhere."
+    },
+    {
+      "id": "tatoeba-12777247",
+      "text": "Do you enjoy writing your own songs?"
+    },
+    {
+      "id": "tatoeba-10134477",
+      "text": "Can you drop me off at my house?"
+    },
+    {
+      "id": "tatoeba-9992914",
+      "text": "Does this bread seem stale to you?"
+    },
+    {
+      "id": "tatoeba-11574195",
+      "text": "It's just down the street from here."
+    },
+    {
+      "id": "tatoeba-11265752",
+      "text": "You see it too, right?"
+    },
+    {
+      "id": "tatoeba-10775010",
+      "text": "The key broke off in the lock."
+    },
+    {
+      "id": "tatoeba-11419221",
+      "text": "What time is the social?"
+    },
+    {
+      "id": "tatoeba-11923154",
+      "text": "The spider hung on a thread and danced."
+    },
+    {
+      "id": "tatoeba-12197746",
+      "text": "You can always call or text me."
+    },
+    {
+      "id": "tatoeba-9431733",
+      "text": "It depends on how hungry you are."
+    },
+    {
+      "id": "tatoeba-12286783",
+      "text": "Some people like that kind of thing."
+    },
+    {
+      "id": "tatoeba-10077685",
+      "text": "That was a very long time ago."
+    },
+    {
+      "id": "tatoeba-12775970",
+      "text": "The grand ballroom was filled with light."
+    },
+    {
+      "id": "tatoeba-12487312",
+      "text": "The original was more accurate."
+    },
+    {
+      "id": "tatoeba-10142077",
+      "text": "The book is on my desk."
+    },
+    {
+      "id": "tatoeba-8573050",
+      "text": "Please don't take off your shoes."
+    },
+    {
+      "id": "tatoeba-10101824",
+      "text": "I can't stand the taste of milk."
+    },
+    {
+      "id": "tatoeba-12764860",
+      "text": "The warm sand felt amazing under their feet."
+    },
+    {
+      "id": "tatoeba-13403774",
+      "text": "All workers must wear steel-toe boots."
+    },
+    {
+      "id": "tatoeba-10931070",
+      "text": "What brings you to our little town?"
+    },
+    {
+      "id": "tatoeba-12774696",
+      "text": "Is it time to act?"
+    },
+    {
+      "id": "tatoeba-11573843",
+      "text": "Your account still has a balance of 30 dollars."
+    },
+    {
+      "id": "tatoeba-9399384",
+      "text": "Can you feed the cats while we're away?"
+    },
+    {
+      "id": "tatoeba-12776931",
+      "text": "He schedules meetings for the week."
+    },
+    {
+      "id": "tatoeba-12776739",
+      "text": "Would you like to meet for coffee?"
+    },
+    {
+      "id": "tatoeba-11477349",
+      "text": "\"It is a city of light,\" he said to himself."
+    },
+    {
+      "id": "tatoeba-12773622",
+      "text": "Could this be the start of something new?"
+    },
+    {
+      "id": "tatoeba-11980603",
+      "text": "This is the best campsite here."
+    },
+    {
+      "id": "tatoeba-11817677",
+      "text": "Make sure you're well equipped for your trip."
+    },
+    {
+      "id": "tatoeba-10349817",
+      "text": "Can we change the font?"
+    },
+    {
+      "id": "tatoeba-10288743",
+      "text": "I'm thinking of taking some time off."
+    },
+    {
+      "id": "tatoeba-8433422",
+      "text": "I wish him a year of peace and happiness."
+    },
+    {
+      "id": "tatoeba-8969685",
+      "text": "There is absolutely nothing left!"
+    },
+    {
+      "id": "tatoeba-12386550",
+      "text": "Your sales are good this month."
+    },
+    {
+      "id": "tatoeba-12110950",
+      "text": "I heard nothing back from them."
+    },
+    {
+      "id": "tatoeba-12775732",
+      "text": "She heard the rattle of the snake."
+    },
+    {
+      "id": "tatoeba-11112549",
+      "text": "I can call them for you if you want."
+    },
+    {
+      "id": "tatoeba-12029088",
+      "text": "I should get a job walking dogs."
+    },
+    {
+      "id": "tatoeba-7492431",
+      "text": "It's raining cats and dogs!"
+    },
+    {
+      "id": "tatoeba-10164901",
+      "text": "This store sells everything in bulk."
+    },
+    {
+      "id": "tatoeba-9816340",
+      "text": "I must've lost the key on the way."
+    },
+    {
+      "id": "tatoeba-12777296",
+      "text": "He manages a band full-time."
+    },
+    {
+      "id": "tatoeba-11018559",
+      "text": "It's been one week."
+    },
+    {
+      "id": "tatoeba-8612877",
+      "text": "Where can I buy toilet paper?"
+    },
+    {
+      "id": "tatoeba-11571062",
+      "text": "The cat chased the laser."
+    },
+    {
+      "id": "tatoeba-11350669",
+      "text": "\"Banh mi\" means bread in Vietnamese."
+    },
+    {
+      "id": "tatoeba-12768550",
+      "text": "The doorbell rang unexpectedly."
+    },
+    {
+      "id": "tatoeba-11978834",
+      "text": "I know just as little as you do."
+    },
+    {
+      "id": "tatoeba-12770908",
+      "text": "He watches the stars, dreaming of a new day."
+    },
+    {
+      "id": "tatoeba-10984777",
+      "text": "\"Are you ready?\" \"I was born ready.\""
+    },
+    {
+      "id": "tatoeba-9233530",
+      "text": "I really love coffee."
+    },
+    {
+      "id": "tatoeba-12315803",
+      "text": "I went back and finished my degree."
+    },
+    {
+      "id": "tatoeba-12771376",
+      "text": "At the time, nothing else mattered."
+    },
+    {
+      "id": "tatoeba-12775285",
+      "text": "The campfire crackled in the night."
+    },
+    {
+      "id": "tatoeba-11903395",
+      "text": "I'm sitting and drinking coffee."
+    },
+    {
+      "id": "tatoeba-9452954",
+      "text": "Can dogs eat bananas?"
+    },
+    {
+      "id": "tatoeba-12196593",
+      "text": "Do you want to listen to something?"
+    },
+    {
+      "id": "tatoeba-11080958",
+      "text": "Can we talk this week?"
+    },
+    {
+      "id": "tatoeba-12335761",
+      "text": "I was saved by the bell."
+    },
+    {
+      "id": "tatoeba-9872126",
+      "text": "Glass is an important material."
+    },
+    {
+      "id": "tatoeba-11970269",
+      "text": "I'm afraid your dog is thirsty."
+    },
+    {
+      "id": "tatoeba-12771003",
+      "text": "They arrived just in time."
+    },
+    {
+      "id": "tatoeba-10101832",
+      "text": "I've already had a cup of coffee today."
+    },
+    {
+      "id": "tatoeba-11855206",
+      "text": "Which of these trees are native?"
+    },
+    {
+      "id": "tatoeba-12412112",
+      "text": "Can you print this shipping label?"
+    },
+    {
+      "id": "tatoeba-10152105",
+      "text": "I dropped the pen on the ground."
+    },
+    {
+      "id": "tatoeba-9935668",
+      "text": "He bought a mini fridge for his dorm room."
+    },
+    {
+      "id": "tatoeba-11476332",
+      "text": "Could you send me the schematic for this?"
+    },
+    {
+      "id": "tatoeba-10227328",
+      "text": "I can't eat bran cereal without fruit."
+    },
+    {
+      "id": "tatoeba-10735785",
+      "text": "Thankfully, the drive-thru was open 24/7."
+    },
+    {
+      "id": "tatoeba-12773453",
+      "text": "Let them make their own choices."
+    },
+    {
+      "id": "tatoeba-8994249",
+      "text": "I need coffee before I can deal with that."
+    },
+    {
+      "id": "tatoeba-10499074",
+      "text": "The coffee isn't helping."
+    },
+    {
+      "id": "tatoeba-11046607",
+      "text": "There's still a whole other box, isn't there?"
+    },
+    {
+      "id": "tatoeba-10112466",
+      "text": "Who touched my books?"
+    },
+    {
+      "id": "tatoeba-8502926",
+      "text": "That's a pen, not a pencil."
+    },
+    {
+      "id": "tatoeba-12016164",
+      "text": "Where are all the blue markers?"
+    },
+    {
+      "id": "tatoeba-12765482",
+      "text": "Are the shops crowded during the weekend?"
+    },
+    {
+      "id": "tatoeba-9518129",
+      "text": "Does this look like confidence?"
+    },
+    {
+      "id": "tatoeba-10141937",
+      "text": "The clothes aren't dry."
+    },
+    {
+      "id": "tatoeba-10719735",
+      "text": "That's a topic I think I could write a lot about."
+    },
+    {
+      "id": "tatoeba-10114076",
+      "text": "Do you know what's inside the box?"
+    },
+    {
+      "id": "tatoeba-12075912",
+      "text": "October 20th is coming up fast. Are you ready?"
+    },
+    {
+      "id": "tatoeba-10101829",
+      "text": "I ate cereal for breakfast."
+    },
+    {
+      "id": "tatoeba-9764372",
+      "text": "The cat is snoring in my lap."
+    },
+    {
+      "id": "tatoeba-12777229",
+      "text": "She loves playing in a jazz band."
+    },
+    {
+      "id": "tatoeba-12262066",
+      "text": "\"I wrote this poem when...\" \"Just read it!\""
+    },
+    {
+      "id": "tatoeba-12251366",
+      "text": "It's not quite time yet."
+    },
+    {
+      "id": "tatoeba-11166729",
+      "text": "In the U.S. and Canada, we call petrol \"gas.\""
+    },
+    {
+      "id": "tatoeba-12777328",
+      "text": "Do you use art to communicate messages?"
+    },
+    {
+      "id": "tatoeba-11021149",
+      "text": "I always took the non-toll route."
+    },
+    {
+      "id": "tatoeba-8786963",
+      "text": "\"I love stale bread.\" \"That's weird.\""
+    },
+    {
+      "id": "tatoeba-12777225",
+      "text": "She attends music school full-time."
+    },
+    {
+      "id": "tatoeba-11032608",
+      "text": "I didn't know you were left-handed."
+    },
+    {
+      "id": "tatoeba-11692004",
+      "text": "What time did you say?"
+    },
+    {
+      "id": "tatoeba-10116994",
+      "text": "Do you wear jeans to work?"
+    },
+    {
+      "id": "tatoeba-12334893",
+      "text": "I figured that out a long time ago."
+    },
+    {
+      "id": "tatoeba-10926404",
+      "text": "You were in my dream last night."
+    },
+    {
+      "id": "tatoeba-9441088",
+      "text": "How much is 300 euros in U.S. dollars?"
+    },
+    {
+      "id": "tatoeba-12777208",
+      "text": "He listens to jazz every night."
+    },
+    {
+      "id": "tatoeba-10176394",
+      "text": "I got upgraded to first class."
+    },
+    {
+      "id": "tatoeba-10428258",
+      "text": "You were right about that."
+    },
+    {
+      "id": "tatoeba-10288779",
+      "text": "Where did you say you were going?"
+    },
+    {
+      "id": "tatoeba-12155290",
+      "text": "I'll be there in 45 minutes."
+    },
+    {
+      "id": "tatoeba-11979586",
+      "text": "I left my phone in here."
+    },
+    {
+      "id": "tatoeba-10187292",
+      "text": "It was 23 dollars."
+    },
+    {
+      "id": "tatoeba-12768572",
+      "text": "The rain left puddles on the ground."
+    },
+    {
+      "id": "tatoeba-11557288",
+      "text": "No, I don't think we have too many cats."
+    },
+    {
+      "id": "tatoeba-10830104",
+      "text": "Do you need to be tall to be good at basketball?"
+    },
+    {
+      "id": "tatoeba-8805533",
+      "text": "I think the picture is gorgeous."
+    },
+    {
+      "id": "tatoeba-10005493",
+      "text": "What happened to the book I lent you?"
+    },
+    {
+      "id": "tatoeba-12771233",
+      "text": "Is it too late to change the plan?"
+    },
+    {
+      "id": "tatoeba-9805663",
+      "text": "What gets you up in the morning?"
+    },
+    {
+      "id": "tatoeba-9399400",
+      "text": "Everyone needs something like that."
+    },
+    {
+      "id": "tatoeba-12774884",
+      "text": "The sky cleared after the storm."
+    },
+    {
+      "id": "tatoeba-12775800",
+      "text": "Do you value creativity in your work?"
+    },
+    {
+      "id": "tatoeba-10735756",
+      "text": "So, how'd the date go?"
+    },
+    {
+      "id": "tatoeba-11751708",
+      "text": "Did you complete your homework?"
+    },
+    {
+      "id": "tatoeba-10156687",
+      "text": "I decided to call you."
+    },
+    {
+      "id": "tatoeba-10128031",
+      "text": "If you run into a problem, just give me a call."
+    },
+    {
+      "id": "tatoeba-12775287",
+      "text": "He adjusted his cowboy hat."
+    },
+    {
+      "id": "tatoeba-10094783",
+      "text": "You can have a snack in the meantime."
+    },
+    {
+      "id": "tatoeba-12093725",
+      "text": "You don't have to do this every day."
+    },
+    {
+      "id": "tatoeba-11669489",
+      "text": "Error 404. Page not found."
+    },
+    {
+      "id": "tatoeba-12776625",
+      "text": "She leaned in to hear him better."
+    },
+    {
+      "id": "tatoeba-11986405",
+      "text": "I was doing homework at my bedroom desk."
+    },
+    {
+      "id": "tatoeba-12777218",
+      "text": "They released their first album last year."
+    },
+    {
+      "id": "tatoeba-11006310",
+      "text": "Let me know next time you're in town."
+    },
+    {
+      "id": "tatoeba-12765962",
+      "text": "Is the market cheaper than last week?"
+    },
+    {
+      "id": "tatoeba-9146162",
+      "text": "I cleaned the litter box."
+    },
+    {
+      "id": "tatoeba-10110301",
+      "text": "Can you send me your notes?"
+    },
+    {
+      "id": "tatoeba-11264612",
+      "text": "Do you want to start?"
+    },
+    {
+      "id": "tatoeba-10112470",
+      "text": "Give me my book back."
+    },
+    {
+      "id": "tatoeba-11885113",
+      "text": "I stock items and take inventory."
+    },
+    {
+      "id": "tatoeba-9737417",
+      "text": "I haven't had homemade chips in a long time."
+    },
+    {
+      "id": "tatoeba-11202764",
+      "text": "Let's go to the botanical garden."
+    },
+    {
+      "id": "tatoeba-12111981",
+      "text": "I finished another book."
+    },
+    {
+      "id": "tatoeba-10311962",
+      "text": "I remember you talking about her."
+    },
+    {
+      "id": "tatoeba-12128606",
+      "text": "The night was very dark."
+    },
+    {
+      "id": "tatoeba-12488889",
+      "text": "She had an incredible singing voice."
+    },
+    {
+      "id": "tatoeba-12776609",
+      "text": "Are you free for dinner tomorrow?"
+    },
+    {
+      "id": "tatoeba-12768200",
+      "text": "The meeting went better than expected."
+    },
+    {
+      "id": "tatoeba-11479358",
+      "text": "I walked into the room."
+    },
+    {
+      "id": "tatoeba-10349824",
+      "text": "The most important words are in bold."
+    },
+    {
+      "id": "tatoeba-12768537",
+      "text": "She tucked her hair behind her ear."
+    },
+    {
+      "id": "tatoeba-9146135",
+      "text": "The cat's already been fed."
+    },
+    {
+      "id": "tatoeba-12775771",
+      "text": "They rode into town just after dark."
+    },
+    {
+      "id": "tatoeba-11613804",
+      "text": "I mostly write free verse."
+    },
+    {
+      "id": "tatoeba-12768145",
+      "text": "What time is the meeting tomorrow?"
+    },
+    {
+      "id": "tatoeba-10110465",
+      "text": "I bought an external hard drive."
+    },
+    {
+      "id": "tatoeba-11855956",
+      "text": "The office's air conditioning works now."
+    },
+    {
+      "id": "tatoeba-12768256",
+      "text": "Are you ready for the next step?"
+    },
+    {
+      "id": "tatoeba-12768213",
+      "text": "The sky darkened as the storm approached."
+    },
+    {
+      "id": "tatoeba-10110958",
+      "text": "I still haven't received your letter."
+    },
+    {
+      "id": "tatoeba-12391120",
+      "text": "We're near the bridge."
+    },
+    {
+      "id": "tatoeba-10593970",
+      "text": "We split a plate of vegan chili cheese fries."
+    },
+    {
+      "id": "tatoeba-10205661",
+      "text": "Can you turn the fan on?"
+    },
+    {
+      "id": "tatoeba-12768553",
+      "text": "He caught the ball just in time."
+    },
+    {
+      "id": "tatoeba-10156686",
+      "text": "I decided to stay home."
+    },
+    {
+      "id": "tatoeba-10115969",
+      "text": "Are we going to go swimming today?"
+    },
+    {
+      "id": "tatoeba-11559380",
+      "text": "If you lived here, you'd be home by now."
+    },
+    {
+      "id": "tatoeba-10110312",
+      "text": "Our teacher made us work in groups."
+    },
+    {
+      "id": "tatoeba-8612873",
+      "text": "Are there any grocery stores near me?"
+    },
+    {
+      "id": "tatoeba-12774834",
+      "text": "They resolved their differences."
+    },
+    {
+      "id": "tatoeba-12056966",
+      "text": "I bought bread from that stand over there."
+    },
+    {
+      "id": "tatoeba-10194924",
+      "text": "When's the cutoff for the summer issue?"
+    },
+    {
+      "id": "tatoeba-10742725",
+      "text": "I buy all my clothes online."
+    },
+    {
+      "id": "tatoeba-12150957",
+      "text": "My script should be ready in half an hour."
+    },
+    {
+      "id": "tatoeba-11558860",
+      "text": "We did the best we could for them."
+    },
+    {
+      "id": "tatoeba-9805773",
+      "text": "What is your proudest accomplishment?"
+    },
+    {
+      "id": "tatoeba-12338123",
+      "text": "The song was a crossover hit."
+    },
+    {
+      "id": "tatoeba-12759598",
+      "text": "One day, humans may live on other planets."
+    },
+    {
+      "id": "task-046",
+      "text": "The total comes to $12.75."
+    },
+    {
+      "id": "task-063",
+      "text": "Save 24 July for the summer picnic."
+    },
+    {
+      "id": "task-143",
+      "text": "Send a sketch with the new measurements."
+    },
+    {
+      "id": "task-067",
+      "text": "Doors open at 18:30; music starts at 19:00."
+    },
+    {
+      "id": "task-077",
+      "text": "There's a parcel inside the cupboard."
+    },
+    {
+      "id": "task-141",
+      "text": "I'm by the bench with the striped bag."
+    },
+    {
+      "id": "task-009",
+      "text": "The attachment is on its way."
+    },
+    {
+      "id": "task-068",
+      "text": "The class runs from 6 May to 10 June."
+    },
+    {
+      "id": "task-126",
+      "text": "Please stack the chairs in groups of 4."
+    },
+    {
+      "id": "task-060",
+      "text": "The swap starts on 09/06 at noon."
+    },
+    {
+      "id": "task-085",
+      "text": "Fold the map along the dotted line."
+    },
+    {
+      "id": "task-090",
+      "text": "Return the folding chairs by Friday."
+    },
+    {
+      "id": "task-092",
+      "text": "Sample address: 8 Imaginary Lane."
+    },
+    {
+      "id": "task-144",
+      "text": "We need a 2-metre length of ribbon."
+    },
+    {
+      "id": "task-130",
+      "text": "Drop the returns into the box marked \"Books\"."
+    },
+    {
+      "id": "task-091",
+      "text": "We still need a lid for this tin."
+    },
+    {
+      "id": "task-058",
+      "text": "Friday, 14 August: bring a notebook."
+    },
+    {
+      "id": "task-105",
+      "text": "Choose \"Fit to page\" in the print menu."
+    },
+    {
+      "id": "task-147",
+      "text": "I've put the offcuts in a paper bag."
+    },
+    {
+      "id": "task-027",
+      "text": "Return trip: Sunday at 16:20."
+    },
+    {
+      "id": "task-112",
+      "text": "Draft 2 is ready for comments."
+    },
+    {
+      "id": "task-044",
+      "text": "Please get the plain oats, not the sweet ones."
+    },
+    {
+      "id": "task-015",
+      "text": "Are both copies ready for collection?"
+    },
+    {
+      "id": "task-032",
+      "text": "Pick-up point: the covered walkway."
+    },
+    {
+      "id": "task-086",
+      "text": "The spare lamp takes a 6 W bulb."
+    },
+    {
+      "id": "task-127",
+      "text": "Sign-up closes at noon on Friday."
+    },
+    {
+      "id": "task-148",
+      "text": "One more coat of paint should do."
+    },
+    {
+      "id": "task-150",
+      "text": "Measure twice before you cut the card."
+    },
+    {
+      "id": "task-114",
+      "text": "Page 7 needs a shorter heading."
+    },
+    {
+      "id": "task-002",
+      "text": "Order #4471 ships on 12 May."
+    },
+    {
+      "id": "task-007",
+      "text": "Please add \"Draft\" to the file name."
+    },
+    {
+      "id": "task-043",
+      "text": "Recipe note: use the smaller tin."
+    },
+    {
+      "id": "task-120",
+      "text": "Open the latest copy, dated 12 May."
+    },
+    {
+      "id": "task-145",
+      "text": "Cut along the line marked \"Fold\"."
+    },
+    {
+      "id": "task-128",
+      "text": "The poster needs an A4 frame."
+    },
+    {
+      "id": "task-039",
+      "text": "Add 250 ml of water to the bowl."
+    },
+    {
+      "id": "task-100",
+      "text": "Address line 2: Flat C, Example Court."
+    },
+    {
+      "id": "task-082",
+      "text": "The watering can is behind the shed."
+    },
+    {
+      "id": "task-132",
+      "text": "Pick a colour for the new noticeboard."
+    },
+    {
+      "id": "task-099",
+      "text": "Demo return: Box 9, Fictional Wharf."
+    },
+    {
+      "id": "task-117",
+      "text": "Use the arrow key to select row 5."
+    },
+    {
+      "id": "task-149",
+      "text": "Store the spare tiles under the stairs."
+    },
+    {
+      "id": "task-049",
+      "text": "Which shelf has the loose tea?"
+    },
+    {
+      "id": "task-094",
+      "text": "Test parcel for 3 Fictional Mews."
+    },
+    {
+      "id": "task-122",
+      "text": "Could you return the book by Tuesday?"
+    },
+    {
+      "id": "task-052",
+      "text": "One blue mug, two spoons and a tray."
+    },
+    {
+      "id": "task-139",
+      "text": "The meeting point is beside the clock."
+    },
+    {
+      "id": "task-041",
+      "text": "Half a teaspoon of salt is enough."
+    },
+    {
+      "id": "task-054",
+      "text": "Set aside 3 cups for the picnic."
+    },
+    {
+      "id": "task-074",
+      "text": "List for tomorrow: keys, bag, lunch."
+    },
+    {
+      "id": "task-110",
+      "text": "Please check row 12 for a missing price."
+    },
+    {
+      "id": "task-113",
+      "text": "Use a new tab for the second list."
+    },
+    {
+      "id": "task-031",
+      "text": "We can walk there in 12 minutes."
+    },
+    {
+      "id": "task-004",
+      "text": "Thanks for the update. I'll bring a copy."
+    },
+    {
+      "id": "task-079",
+      "text": "Two boxes go upstairs; one stays here."
+    },
+    {
+      "id": "task-088",
+      "text": "I'll leave the basket by the door."
+    },
+    {
+      "id": "task-081",
+      "text": "Check the windows before heading out."
+    },
+    {
+      "id": "task-109",
+      "text": "Column A holds the dates; B holds the totals."
+    },
+    {
+      "id": "task-118",
+      "text": "Set the margins to 2 cm."
+    },
+    {
+      "id": "task-123",
+      "text": "The workshop has room for 6 more people."
+    },
+    {
+      "id": "task-057",
+      "text": "Calendar: book the hall for 7 June."
+    },
+    {
+      "id": "task-095",
+      "text": "Practice label: Flat A, 7 Pretend Place."
+    },
+    {
+      "id": "task-131",
+      "text": "Is there a quiet table for two?"
+    },
+    {
+      "id": "task-142",
+      "text": "The wheel is 28 cm across."
+    },
+    {
+      "id": "task-010",
+      "text": "Shall we meet at the side entrance?"
+    },
+    {
+      "id": "task-108",
+      "text": "Copy the total into cell B4."
+    },
+    {
+      "id": "task-011",
+      "text": "I've added two notes to the first draft."
+    },
+    {
+      "id": "task-125",
+      "text": "The knitting group meets in room 3B."
+    },
+    {
+      "id": "task-111",
+      "text": "The spare drive has 8 GB of space."
+    },
+    {
+      "id": "task-135",
+      "text": "Each bundle has 5 sheets of paper."
+    },
+    {
+      "id": "task-047",
+      "text": "Save 15% when you buy a full box."
+    },
+    {
+      "id": "task-133",
+      "text": "We've put the lost scarf on the counter."
+    },
+    {
+      "id": "task-059",
+      "text": "Next collection: Monday 2 March."
+    },
+    {
+      "id": "task-083",
+      "text": "We've run out of the small envelopes."
+    },
+    {
+      "id": "task-055",
+      "text": "Lunch for four: rolls, salad and fruit."
+    }
+  ]
+}
