@@ -1,5 +1,7 @@
 import './style.css';
 import './insights.css';
+import './drill-focus.css';
+import { completedLabel, drillTarget, mountDrillFocus } from './drill-focus.ts';
 import { keysMethod, mountResultKeys, summarizeResultKeys } from './result-keys.ts';
 import { renderFindings, runFindings } from './findings.ts';
 import { drawLineChart } from './chart.ts';
@@ -631,7 +633,14 @@ async function practice(requested: URLSearchParams = new URLSearchParams(locatio
     const again = document.getElementById('again');
     if (again) again.onclick = () => { repeatRequested = true; void $('#restart').onclick?.(new PointerEvent('click')); };
     // The primary action takes focus only from neutral focus (the disabled input hands focus to body).
-    if (mayFocusInput()) document.querySelector<HTMLElement>('#result-actions .key-primary')?.focus();
+    if (mayFocusInput()) {
+      const action = document.querySelector<HTMLElement>('#result-actions .key-primary');
+      const focus = document.getElementById('drill-focus');
+      action?.focus({ preventScroll: !!focus });
+      if (focus && action && (focus.getBoundingClientRect().top < 0 || action.getBoundingClientRect().bottom > innerHeight)) {
+        $('#completion .result-label').scrollIntoView({ block: 'start' });
+      }
+    }
   }
   function actionKeys(primary: { id: string; label: string; href?: string }, secondary: { id: string; label: string; href?: string } | null, note = '') {
     const key = (action: { id: string; label: string; href?: string }, className: string, enter: boolean) => action.href
@@ -647,7 +656,8 @@ async function practice(requested: URLSearchParams = new URLSearchParams(locatio
       $('#result-actions').innerHTML = actionKeys({ id: 'practice-next', label: 'practise', href: `./index.html?mode=practice&${query}${source.eligibleForProgress && source.settings.qwerty ? `&from=${source.id}` : ''}` },
         { id: 'retest-next', label: fresh ? 'fresh retest' : 'new assessment', href: `./practice.html?${fresh ? `retest=${source.id}&` : ''}${query}` });
     } else {
-      const note = source.wordDrill ? source.wordDrill.passageCount === 1 ? 'repeat this passage' : 'same word, matching passages' : 'same settings, new sentences';
+      const target = drillTarget(source);
+      const note = target ? `keep practising ${target.kind === 'word' ? `“${target.word}”` : target.pair}` : 'same settings, new sentences';
       $('#result-actions').innerHTML = actionKeys({ id: 'again', label: 'again' }, null, note);
     }
   }
@@ -1066,19 +1076,21 @@ function resultSections(source: SavedSource, level: 2 | 3) {
 }
 
 function mountResultInsights(source: SavedSource, saved = true, level: 2 | 3 = 3) {
+  const target = drillTarget(source);
+  if (target) mountDrillFocus($('#drill-focus'), source, target, level);
   const keys = summarizeResultKeys(source);
   const patterns = mountPatternResult($('#result-patterns'), source, { practiceHref, level });
   mountResultKeys($('#letter-inspector'), source, { confusions: patterns.trackedPassages ? patterns.confusions : [] });
-  renderFindings($('#key-observation'), keys, runFindings(keys, patterns, practiceHref));
+  renderFindings($('#key-observation'), keys, runFindings(keys, patterns, practiceHref, 3, target));
   return mountResultPairInsights($('#result-pairs'), source, saved, level);
 }
 
-const figuresHtml = (source: SavedSource) => `<dl class="result-figures"><div><dt>wpm</dt><dd>${format(source.metrics.wpm)}</dd></div><div><dt>accuracy</dt><dd>${accuracy(source.metrics.accuracy)}</dd></div></dl>`;
+const focusHost = '<section class="drill-focus" id="drill-focus" aria-labelledby="focus-glyph"></section>';
+const figuresHtml = (source: SavedSource) => `${drillTarget(source) ? focusHost : ''}<dl class="result-figures"><div><dt>wpm</dt><dd>${format(source.metrics.wpm)}</dd></div><div><dt>accuracy</dt><dd>${accuracy(source.metrics.accuracy)}</dd></div></dl>`;
 
 function resultPanel(source: SessionResult, identity: { label: string }) {
-  const seconds = source.settings.durationMs / 1000;
   const flagged = !source.eligibleForProgress;
-  const label = `${identity.label} · ${seconds} s · complete`;
+  const label = completedLabel(source, identity.label);
   const timedFlag = flagged ? `<p class="result-flag">${source.metrics.accuracy === null ? 'Excluded from progress: Undo or an unsupported edit was used, so accuracy is unavailable.' : flaggedLine}</p>` : '';
   const body = `${figuresHtml(source)}<div class="findings" id="key-observation"></div>${source.settings.qwerty ? '' : `<p class="result-flag">${keyboardResultLine}</p>`}${timedFlag}`;
   return `<h2 class="micro result-label">${esc(label)}</h2>
@@ -1186,7 +1198,8 @@ async function results() {
     result.manualDrill ? `manual&pair=${encodeURIComponent(result.manualDrill.pair)}` :
     result.practiceFocus?.source === 'model' ? 'recommended' : 'general';
   // Findings first, then the actions, then the same ledger as the in-place result, its pace and the model check.
-  shell(`<div class="page-heading"><div><p class="eyebrow" id="result-date"></p><h1>${esc(runTitle(result))}</h1></div></div>
+  const target = drillTarget(result);
+  shell(`<div class="page-heading${target ? ' saved-drill-heading' : ''}"><div><p class="eyebrow" id="result-date"></p><h1>${esc(target ? completedLabel(result, runTitle(result)) : runTitle(result))}</h1></div></div>
     ${result.eligibleForProgress ? '' : '<p class="notice">This run includes interrupted or unsupported input. It is saved here and excluded from headline progress.</p>'}
     ${result.settings.qwerty ? '' : `<p class="notice">${keyboardResultLine}</p>`}
     <div class="result-page-figures">${figuresHtml(result)}<div class="findings" id="key-observation"></div></div>
@@ -1235,8 +1248,8 @@ async function results() {
 // A saved early-ended Suggested block: readable and exportable as itself, never cast to a timed result.
 function finiteResultPage(result: FinitePracticeResult) {
   const flagged = result.qualityFlags.length > 0;
-  shell(`<div class="page-heading"><div><p class="eyebrow" id="result-date"></p><h1 id="finite-title"></h1></div></div>
-    ${flagged ? `<p class="notice">${flaggedLine}</p>` : `<div class="result-page-figures">${figuresHtml(result)}<div class="findings" id="key-observation"></div></div><p class="small" id="finite-figures"></p>`}
+  shell(`<div class="page-heading saved-drill-heading"><div><p class="eyebrow" id="result-date"></p><h1 id="finite-title"></h1></div></div>
+    ${flagged ? `<p class="notice">${flaggedLine}</p>${focusHost}` : `<div class="result-page-figures">${figuresHtml(result)}<div class="findings" id="key-observation"></div></div><p class="small" id="finite-figures"></p>`}
     <div class="actions result-page-actions"><a class="button" href="./index.html?mode=practice&practice=recommended&duration=30">Suggested again</a><a class="button secondary" href="./index.html?mode=practice&practice=general">General practice</a>
       <span class="actions-end"><button class="key key-small" id="export-result" type="button">export</button><button class="key key-small danger" id="delete-result" type="button">delete</button></span></div>
     <p id="result-status" class="status" role="status"></p>

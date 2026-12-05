@@ -5,6 +5,7 @@ import { stripTypeScriptTypes } from 'node:module';
 import { runInNewContext } from 'node:vm';
 import { qwertyKeydown } from './physical-key.ts';
 import { TypingEngine } from '../src/engine.ts';
+import { drillTarget } from '../src/drill-focus.ts';
 import { parseModelArtifact, predictSentence } from '../src/model.ts';
 import { buildHistory, appendHistory } from '../src/profile.ts';
 import { UnsavedResults, newSaveRecord, applyOutcome, unsavedLine } from '../src/unsaved.ts';
@@ -41,7 +42,7 @@ function continuationHost() {
     engine: null, resultPanel: () => '<result>', mountResultInsights: () => () => {}, mayFocusInput: () => false, esc: (text: string) => text,
     document: { getElementById: (id: string) => node(`#${id}`), querySelector: () => null }, $: node,
     download: (value: unknown) => { downloads.push(value); }, restartGeneration: 0, disposed: false, repeatRequested: false,
-    saveSource, newSaveRecord, applyOutcome, unsavedLine,
+    saveSource, newSaveRecord, applyOutcome, unsavedLine, drillTarget,
     frozen: null, freezeRun: () => (context.frozen = { label: 'General practice' }),
     todayActivity: () => new Promise(() => {}), PointerEvent: class {}, stage: {}, restarting: false,
     paint: () => ({ state: 'completed' }), composing: false, settings: () => ({}), durationMs: 30000,

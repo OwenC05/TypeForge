@@ -10,6 +10,7 @@ import { isFiniteSource } from '../src/finite-practice-result.ts';
 import { FIT_MIN_SENTENCES } from '../src/coach.ts';
 import { TypingEngine } from '../src/engine.ts';
 import { wordDrillLabel } from '../src/word-drill.ts';
+import { completedLabel, drillTarget } from '../src/drill-focus.ts';
 import { CORPUS_VERSION, practicePrompts, selectPrompts } from '../src/corpus.ts';
 import { manualPairs, selectAssessmentPrompts, selectPairPrompts } from '../src/corpus-v2.ts';
 
@@ -557,7 +558,7 @@ test('optional corrupt or deleted origins retain current results, export/delete 
    getResult:async(id:string)=>{assert.notEqual(id,result.id,'the current record comes from the source union');if(state==='corrupt')throw Error('corrupt origin');return undefined;},
    isFiniteSource,finiteResultPage:()=>assert.fail('a timed result is never shown as finite'),getStorageDiagnostics:()=>[],assessmentPrompts:[{id:'fresh',text:'cat'}],
    settings:(durationMs:number)=>({...settings(true),durationMs,inputMode:'flow-v1'}),resolveRetest,shell:(value:string)=>{html=value;},figuresHtml:(value:SessionResult)=>`metrics:${value.metrics.wpm}`,
-   runTitle:()=> 'title',esc:String,resultSections:()=>'',format:String,date:(value:string)=>value,accuracy:String,storageNotice:()=>{},renderPredictionComparison:()=>{},renderResultDetails:()=>{},encodeURIComponent,
+   runTitle:()=> 'title',completedLabel,drillTarget,esc:String,resultSections:()=>'',format:String,date:(value:string)=>value,accuracy:String,storageNotice:()=>{},renderPredictionComparison:()=>{},renderResultDetails:()=>{},encodeURIComponent,
    $:(selector:string)=>{if(!nodes.has(selector))nodes.set(selector,{});return nodes.get(selector);},download:(value:unknown)=>{exported=value;},
    window:{confirm:()=>true},deleteResult:async(id:string)=>{deleted=id;},location:{assign:()=>{}},
   };
@@ -661,6 +662,6 @@ test('timed result headings use only the mode and explicit stored practice metad
   ];
   for (const [metadata, expected] of cases) assert.equal(runTitle({ ...fixture(), ...metadata }), expected);
   // The saved page and the session table both name the run with it.
-  assert.ok(sliceBetween('async function results()', 'function finiteResultPage(').includes('<h1>${esc(runTitle(result))}</h1>'));
+  assert.ok(sliceBetween('async function results()', 'function finiteResultPage(').includes('completedLabel(result, runTitle(result)) : runTitle(result)'));
   assert.ok(sliceBetween('async function progress()', 'async function renderCoachReadout()').includes('[runTitle(result),'));
 });

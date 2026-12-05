@@ -215,7 +215,7 @@ for (const { name, url, stage, tag } of timedCases) {
     assert.equal(Object.hasOwn(result, 'manualDrill'), name === 'manual');
     const href = await page.locator('#full-result').getAttribute('href');
     await page.goto(new URL(href, base).href);
-    assert.equal(await page.locator('.page-heading h1').textContent(), tag);
+    assert.equal(await page.locator('.page-heading h1').textContent(), result.practiceFocus || result.manualDrill ? tag + ' · 30 s · complete' : tag);
     if (url === suggested) await page.screenshot({ path: `${screenshots}/timer-ended-suggested-result.png` });
   });
 }
@@ -225,7 +225,8 @@ test('an older result with explicit focus retains its recommended title', async 
   legacy.mode = 'practice';
   legacy.practiceFocus = { pair: 'th', evidenceCount: 8, source: 'baseline', baselineVersion: 'v1', score: 1 };
   const page = await openPractice(t, [legacy], `/results.html?id=${legacy.id}`);
-  assert.equal(await page.locator('.page-heading h1').textContent(), 'Recommended practice');
+  assert.equal(await page.locator('.page-heading h1').textContent(), 'Recommended practice · 60 s · complete');
+  assert.equal(await page.locator('#focus-glyph').textContent(), 'th');
   await page.locator('.letter-list summary').click();
   const letter = page.locator('.letter-list tbody tr').filter({has: page.getByRole('rowheader', {name: 'A', exact: true})});
   assert.deepEqual(await letter.evaluate(tr => [...tr.cells].map(cell => cell.textContent)), ['A', '0', '1', '100% sparse', '100 ms · 1 interval · sparse']);

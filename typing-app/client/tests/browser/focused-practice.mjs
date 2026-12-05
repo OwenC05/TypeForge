@@ -72,7 +72,7 @@ async function completeDrill(page, name, kind) {
   assert.equal(await prompt(page), ids.get(plan[1] ?? plan[0]));
   await finish(page);
   assert.match(await page.locator('.result-label').innerText(), new RegExp(name, 'i'));
-  if (repeat) assert.match(await page.locator('#result-actions').innerText(), /repeat this passage/i);
+  assert.equal(await page.locator('#result-actions .action-note').textContent(), `keep practising ${kind === 'word' ? `“${name}”` : name}`);
   await page.locator('#full-result').click();
   const row = await readSaved(page);
   assert.deepEqual(row.qualityFlags, []);

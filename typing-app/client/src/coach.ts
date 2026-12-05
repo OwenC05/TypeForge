@@ -15,8 +15,9 @@ const LEGACY_SUGGESTED_PLANS = Object.freeze([
   '002 072 053 003 036 054 034 047 074 077 058 062',
 ].map(plan => Object.freeze(plan.split(' ').map(number => `practice-${number}`))));
 
-type Evidence = Pick<SentenceSummary, 'submitted' | 'eligible' | 'pairs'>;
+type Evidence = Pick<SentenceSummary, 'submitted' | 'eligible' | 'pairs'> & { mode?: SessionResult['mode'] };
 type Model = Awaited<ReturnType<typeof loadCoachModel>>;
+type ResultCursor = Pick<SessionResult, 'completedAt' | 'id'>;
 
 function hasCurrentPairs(sentence: unknown): sentence is { pairs: SentenceSummary['pairs'] } {
   if (!sentence || typeof sentence !== 'object' || !('pairs' in sentence)) return false;
@@ -43,7 +44,8 @@ export function coachSentences(source: SessionResult, savedSentences: readonly u
 }
 
 export function evaluateCoach(model: Model, sentences: readonly Evidence[]) {
-  const history = foldCoachHistory(sentences.slice(-HISTORY_LIMIT));
+  const recent = sentences.slice(-HISTORY_LIMIT);
+  const history = foldCoachHistory(recent);
   const state = update(model, history);
   let checks = 0, inside = 0, checkedSentences = 0;
   // Only the latest checked sentences affect coverage. Each prediction sees strictly earlier evidence.
@@ -71,8 +73,17 @@ export function evaluateCoach(model: Model, sentences: readonly Evidence[]) {
   const gaps = Array.from(history.counts, (_, index) => personalGap(index))
     .filter(g => g.count >= 2 && g.gap > 0).sort((a, b) => b.gap - a.gap).slice(0, 3);
   const speed = history.counts.some(n => n > 0) ? state.speed : null;
+  const outside = speed !== null && (speed < model.low || speed > model.high);
   return {
-    hasEvidence: sentences.length > 0, speed, outside: speed !== null && (speed < model.low || speed > model.high),
+    hasEvidence: sentences.length > 0, speed, outside,
+    pairTiming(pair: string) {
+      if (speed === null || !/^[a-z]{2}$/.test(pair)) return null;
+      const p = (pair.charCodeAt(0) - 97) * 26 + pair.charCodeAt(1) - 97;
+      const count = history.counts[p]!;
+      const modes = new Set(recent.filter(s => s.eligible && s.submitted && s.pairs[pair]).map(s => s.mode ?? 'practice'));
+      const from = modes.size === 2 ? 'General practice and assessments' : modes.has('assessment') ? 'assessments' : 'General practice';
+      return { usual: count ? { count, logSum: history.logSums[p]!, from } : null, typicalMs: Math.exp(state.expected[p]!), outside };
+    },
     focus: pair ? personalGap((pair.charCodeAt(0) - 97) * 26 + pair.charCodeAt(1) - 97) : null,
     gaps, fit: { inside, checks, sentences: checkedSentences, coverage, stopped },
   };
@@ -80,7 +91,7 @@ export function evaluateCoach(model: Model, sentences: readonly Evidence[]) {
 
 export type CoachReadout = ReturnType<typeof evaluateCoach>;
 
-export async function readCoach(signal?: AbortSignal): Promise<CoachReadout> {
+export async function readCoach(signal?: AbortSignal, before: ResultCursor | null = null, readPage = listResultsPage): Promise<CoachReadout> {
   const model = await loadCoachModel();
   const newestFirst: Evidence[] = [];
   const savedOrders = new WeakMap<object, readonly unknown[]>();
@@ -91,17 +102,17 @@ export async function readCoach(signal?: AbortSignal): Promise<CoachReadout> {
     return true;
   };
   let checked = 0, prior = 0;
-  let cursor: { completedAt: string; id: string } | null = null;
+  let cursor = before;
   // Keep enough warm-up for even the oldest of the 20 fit checks. Empty pair maps
   // occupy an evidence sentence but supply no check.
   while (prior < HISTORY_LIMIT) {
     signal?.throwIfAborted();
-    const page = await listResultsPage(cursor, 100, keepSentence);
+    const page = await readPage(cursor, 100, keepSentence);
     for (const result of page) {
       const [first] = result.sentences;
       if (!first) continue;
       for (const sentence of coachSentences(result, savedOrders.get(first)).reverse()) {
-        newestFirst.push(sentence);
+        newestFirst.push({ ...sentence, mode: result.mode });
         if (checked < FIT_WINDOW) checked += Number(Object.keys(sentence.pairs).length > 0);
         else prior++;
         if (prior === HISTORY_LIMIT) break;
