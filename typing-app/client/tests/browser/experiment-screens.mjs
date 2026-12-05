@@ -55,9 +55,16 @@ async function saveReaderExample(page,selector,file) {
   });
   writeFileSync(path.join(shots,file),content);
 }
-async function setup() {
+async function setup(seed = 1) {
   const ctx = await browser.newContext({timezoneId:'Europe/London',viewport:{width:1280,height:900},reducedMotion:'reduce'});
   await ctx.addInitScript(installSyntheticDatabase,'typeforge-u9-'+randomUUID());
+  await ctx.addInitScript(lastByte => {
+    const original = Crypto.prototype.getRandomValues;
+    Crypto.prototype.getRandomValues = function(bytes) {
+      if (bytes instanceof Uint8Array && bytes.length === 8) { bytes.fill(0); bytes[7] = lastByte; return bytes; }
+      return original.call(this, bytes);
+    };
+  },seed);
   const page = await ctx.newPage(); page.setDefaultTimeout(15000);
   await page.clock.install({time:new Date('2026-12-01T12:00:00Z')});
   await page.goto(base+'/u9-fixture');
@@ -146,6 +153,7 @@ test('keyboard round: opt in, fresh checks, resume, stable flip, protected drill
     await page.evaluate(async()=>{const db=await import('/src/storage.ts');for(const r of await db.listResults())await db.deleteResult(r.id);});
     await seedCoach(page);await go(page,'progress.html');await card(page);await capture(page,'progress-ready');
     await activate(page,page.locator('#experiment-progress a'));await page.getByRole('heading',{name:'Does practising a slow pair help you?'}).waitFor();
+    assert.match(await page.locator('.exp-note').first().innerText(),/enough for 1 round\. A firm answer needs 6\./);
     assert.equal(await page.locator('nav [aria-current]').count(),0);await capture(page,'ready');
     const other=await ctx.newPage();await go(other);await other.locator('#exp-primary').waitFor();
     await primary(page,/Start the experiment/i);await page.getByRole('heading',{name:'Check 1 of 2'}).waitFor();
@@ -173,7 +181,11 @@ test('keyboard round: opt in, fresh checks, resume, stable flip, protected drill
     await page.clock.fastForward(30100);await page.locator('#save-state').filter({hasText:'Saved'}).waitFor();
     await go(page,'index.html?practice=recommended');await page.locator('#experiment-why').filter({hasText:'set aside'}).waitFor({state:'attached'});
     await activate(page,page.locator('#why button').first(),'Shift+Tab');
-    await page.locator('#experiment-why:not([hidden])').waitFor();await capture(page,'suggested-why');
+    await page.locator('#experiment-why:not([hidden])').waitFor();
+    assert.match(await page.locator('#experiment-why').innerText(),/until the second check, by Thu 10 Dec\./);
+    const watching=await page.locator('#coach-why, #exercise-warning').allTextContents();
+    for(const pair of [practised,heldBack])assert.doesNotMatch(watching.join(' '),new RegExp('\\b'+pair+'\\b'));
+    await capture(page,'suggested-why');
     await go(page,'index.html?practice=general');await page.locator('#experiment-notice:not([hidden])').waitFor();await capture(page,'practice-notice');
     await go(page,'progress.html');await card(page);await capture(page,'progress-practice');
     for (const [i,day] of [1,2,4,5,7].entries()){
@@ -207,7 +219,9 @@ test('keyboard round: opt in, fresh checks, resume, stable flip, protected drill
     await page.waitForFunction(async()=>!(await (await import('/src/experiment-context.ts')).experiment.exportExperiment()).rounds.length);
     const blocks=await page.evaluate(async()=>(await (await import('/src/storage.ts')).listResults()).filter(r=>r.manualDrill));
     assert.equal(blocks.length,11);assert.ok(blocks.every(r=>!r.experiment));
-    await go(page);await primary(page,/Start the experiment/);await activate(page,page.locator('.exp-data summary'));
+    await go(page);await primary(page,/Start the experiment/);
+    await page.getByRole('heading',{name:'Check 1 of 2'}).waitFor();
+    await activate(page,page.locator('.exp-data summary'));
     page.once('dialog',d=>d.accept());await activate(page,page.locator('#exp-cancel'));await page.getByText(/You cancelled this round/).waitFor();
   }finally{await ctx.close();}
 });
@@ -222,13 +236,15 @@ async function fixtureRound(page,index,shape,stop='result') {
     const start=Date.UTC(2026,5,1+index*12,12);
     const at=(days,mins=0)=>new Date(start+days*86400000+mins*60000).toISOString();
     const {roundId:id}=await api.startRound(coach,{optIn:true,now:at(0)});
+    if(shape==='withdrawn'){await api.cancelRound(id,at(0));return {at:at(0),id};}
     async function visit(role,when,allocation) {
       const {plan,progress}=await api.planCheck(id,role,when);let cursor=progress;
       while(!cursor.done){
         const cp=fx.checkpoint(cursor.next);
         if(role==='follow-up'){
+          if(shape==='partial' && cursor.typed===1)cp.activeMs=900000-cursor.activeMs;
           const row=cp.sentence.pairs[allocation.practised];
-          if(row)row.logSum+=row.count*(shape==='helped'?-.16:shape==='slower'?.12:0);
+          if(row)row.logSum+=row.count*(shape==='helped'?-.18:shape==='slower'?.075:0);
           for(const [pair,row] of Object.entries(cp.sentence.pairs))if(names.includes(pair))row.logSum+=row.count*((plan.passages.findIndex(p=>p.id===cursor.next.id)%3)-1)*.018;
         }
         cursor=await api.savePassage(id,role,cp,when);
@@ -276,18 +292,93 @@ test('failed checkpoint retains typing, unsupported input speaks immediately, in
     await activate(page,page.getByRole('button',{name:'finish check'}));
     await page.getByRole('heading',{name:'This round is incomplete.'}).waitFor();await capture(page,'result-incomplete');
     const s=await state(page);assert.equal(s.allocation,null);assert.equal(s.pooled.k,0);
+    assert.doesNotMatch(await page.locator('main').innerText(),/one round is a hint/i);
+    assert.match(await page.locator('main').innerText(),/6 completed rounds \(6 more\)/);
+  }finally{await ctx.close();}
+});
+test('an incomplete second check keeps its counts and omits partial estimates',async()=>{
+  const {ctx,page}=await setup();
+  try{
+    const r=await fixtureRound(page,0,'partial');
+    await page.clock.setSystemTime(new Date(r.at));await go(page);
+    await page.getByRole('heading',{name:'This round is incomplete.'}).waitFor();
+    const s=await state(page);
+    assert.equal(s.outcome.verdict,'incomplete');assert.notEqual(s.outcome.shortening,null);
+    assert.equal(await page.locator('.exp-range, .exp-rounds').count(),0);
+    assert.doesNotMatch(await page.locator('main').textContent(),/likely range|one round is a hint|available timings/i);
+    assert.match(await page.locator('.exp-verdict').innerText(),/second check ended before both pairs/);
+    await activate(page,page.getByText('Round details',{exact:true}));
+    assert.match(await page.getByRole('table',{name:'Clean timings used'}).innerText(),/10 timings/);
+  }finally{await ctx.close();}
+});
+test('the next-round note distinguishes one unused pair from a ready new match',async()=>{
+  const {ctx,page}=await setup();
+  try{
+    await fixtureRound(page,0,'helped');
+    await seedCoach(page,['ou']);await go(page);
+    const note=page.locator('.exp-note');
+    await note.filter({hasText:'One slow pair is ready for a new round.'}).waitFor();
+    assert.equal(await note.count(),1);
+    await seedCoach(page);await go(page);
+    await page.getByRole('button',{name:'Start round 2'}).waitFor();
+    assert.match(await note.innerText(),/enough for 1 more round\. A firm answer needs 5 more/);
+    assert.equal(await note.count(),1);
   }finally{await ctx.close();}
 });
 for(const expected of ['helped','slower','unclear','pooled'])test('result pictures and accessible values: '+expected,async()=>{
-  const {ctx,page}=await setup();
+  const {ctx,page}=await setup(2);
   try{
     let round;
-    for(let i=0;i<(expected==='pooled'?6:1);i++)round=await fixtureRound(page,i,expected==='pooled'?'helped':expected);
+    const shapes=expected==='pooled'?['helped','slower','helped','slower','helped','unclear']:[expected];
+    for(const [i,shape] of shapes.entries()){
+      if(i===2)await fixtureRound(page,i,'withdrawn');
+      round=await fixtureRound(page,i,shape);
+      if(i===1){
+        await page.clock.setSystemTime(new Date(round.at));await go(page);
+        await page.getByRole('heading',{name:'Across 2 completed rounds'}).waitFor();
+        assert.equal(await page.locator('.exp-round-dot').count(),2);
+      }
+    }
     await page.clock.setSystemTime(new Date(round.at));await go(page);await page.locator('.exp-verdict').waitFor();
-    const s=await state(page);assert.equal(s.outcome.verdict,expected==='pooled'?'helped':expected);
-    if(expected==='pooled'){assert.equal(s.pooled.k,6);assert.equal(s.pooled.verdict,'helped');assert.equal(await page.locator('.exp-range').count(),2);}
+    const s=await state(page);assert.equal(s.outcome.verdict,shapes.at(-1));
+    const {practised,heldBack}=s.allocation;
+    const lead=await page.getByRole('heading',{level:1}).innerText();
+    const action={helped:'sped up',slower:'slowed',unclear:'No clear difference'};
+    assert.ok(lead.includes('“'+practised+'”') && lead.includes('“'+heldBack+'”') && lead.includes(action[s.outcome.verdict]));
+    assert.doesNotMatch(await page.locator('main').innerText(),/Right now it has|too few unused slow pairs/);
+    assert.equal(await page.getByText(/A new round needs two more slow pairs/).count(),1);
+    if(s.outcome.verdict==='unclear'){
+      assert.match(await page.locator('.exp-range + .exp-verdict').innerText(),/changed .*The range includes no change/);
+    }
+    if(expected==='pooled'){
+      assert.equal(s.pooled.k,6);assert.equal(s.pooled.verdict,'unclear');
+      assert.equal(await page.locator('.exp-range').count(),1);
+      assert.equal(await page.locator('.exp-round-dot').count(),6);
+      await page.getByText('The combined answer is still unclear.').waitFor();
+    }
     await capture(page,'result-'+(expected==='pooled'?'six-rounds':expected));
     assert.match(await page.locator('main').ariaSnapshot(),/One round is a hint, not proof/);
+    if(expected==='pooled'){
+      const strip=page.locator('.exp-rounds');
+      await activate(page,strip.getByText('Round estimates',{exact:true}));
+      const table=strip.getByRole('table',{name:'Practice effect by round'});
+      const exported=await page.evaluate(async()=>(await import('/src/experiment-context.ts')).experiment.exportExperiment());
+      const complete=exported.outcomes.rounds.flatMap((r,i)=>r.verdict==='incomplete'?[]:[{number:exported.rounds[i].number,value:r.shortening}]);
+      assert.deepEqual(complete.map(r=>r.number),[1,2,4,5,6,7]);
+      const label=v=>v===0?'no difference':(Math.abs(v)<.5?'less than 1%':Math.round(Math.abs(v))+'%')+(v>0?' quicker':' slower');
+      for(const r of complete){
+        const row=table.getByRole('row',{name:'Round '+r.number+' '+label(r.value),exact:true});
+        assert.equal(await row.count(),1);
+      }
+      assert.equal(await strip.locator('figcaption strong').innerText(),label(s.pooled.shortening));
+      const accessible=await strip.ariaSnapshot();
+      assert.match(accessible,/table "Practice effect by round"/);
+      assert.match(accessible,/Round 1, .*Round 7,/);
+      if(shots)writeFileSync(path.join(shots,'pooled-accessibility.txt'),accessible);
+      await capture(page,'result-round-estimates');
+      await saveReaderExample(page,'.exp-rounds','pooled-reader.html');
+      await activate(page,strip.getByText('Round estimates',{exact:true}));
+    }
     await activate(page,page.locator('.exp-slope summary'));
     const tree=await page.locator('.exp-slope table').ariaSnapshot();
     assert.match(tree,/table "Typical time between letters"/);assert.match(tree,/rowheader ".*held back"/);assert.match(tree,/cell "\d+ ms"/);
