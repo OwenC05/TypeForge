@@ -25,7 +25,7 @@ const run = (...rest: JourneyBlock[]) => pairJourneys(model, [base, start, ...re
 test('a compact ratio change shares a unit only when both readings use it', () => {
   assert.equal(journeyChange(Math.log(2.2), Math.log(1.6)), 'about 2.2× → 1.6× as long');
   assert.equal(journeyChange(Math.log(1.4), Math.log(1.2)), 'about 40% → 20% longer');
-  assert.equal(journeyChange(Math.log(2.2), Math.log(1.2)), 'about 2.2× as long → about 20% longer');
+  assert.equal(journeyChange(Math.log(2.2), Math.log(1.2)), 'about 2.2× → 1.2× as long');
   assert.equal(journeyChange(null, 0), 'no longer');
 });
 
@@ -81,9 +81,9 @@ test('measuring changes to no clear change at 20, and improvement requires both 
   assert.equal(small.state, 'practising'); // significant but less than 10%
   const improving = run(block(3, 24, 1.40), block(4, 10, 1.40));
   assert.equal(improving.state, 'improving');
-  assert.match(journeySummary(improving), /takes about 40% longer than expected.*2.1× as long as expected/);
-  assert.match(journeySummary(improving), /about 34% less time \(likely 1[45]–49% less\)/);
-  assert.match(drillJourneyLine('ou', improving), /improving, about 2.1× as long → about 40% longer since 2 Dec/);
+  assert.match(journeySummary(improving), /takes about 1\.4× as long as expected.*2\.1× as long as expected/);
+  assert.match(journeySummary(improving), /Allowing for your speed, that’s about 34% less time than on 2 Dec \(likely 1[45]–49% less\)/);
+  assert.match(drillJourneyLine('ou', improving), /improving, about 2\.1× → 1\.4× as long since 2 Dec/);
   const coach = evaluateCoach(model, base.sentences);
   assert.equal(suggestedReadiness(coach, false, improving).slot, suggestedReadiness(coach).slot);
   assert.ok(suggestedReadiness(coach, false, improving).why.endsWith(journeyWhy(improving)));
