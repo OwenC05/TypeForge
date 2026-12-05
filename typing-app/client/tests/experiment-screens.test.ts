@@ -1,16 +1,18 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { checkMinutes, dayText, minuteText, progressLine, type CheckReady, type ExperimentState } from '../src/experiment-context.ts';
-import { describeRange, percentRange, rangeBar, slopeChart } from '../src/experiment-chart.ts';
+import { checkDeadline, checkMinutes, dayText, minuteText, progressLine, type CheckReady, type ExperimentState } from '../src/experiment-context.ts';
+import { axisLimit, describeRange, percentRange, rangeBar, roundDotStrip, slopeChart } from '../src/experiment-chart.ts';
 import { unavailableReason } from '../src/experiment-page.ts';
-import { pooledSentenceRange, type RoundEvidence } from '../src/experiment-stats.ts';
 import { checkProgress } from '../src/experiment.ts';
 import { TypingEngine } from '../src/engine.ts';
 
 test('likely ranges name both directions when they include zero', () => {
-  assert.equal(describeRange([3,25]),'between 3% and 25% quicker');
-  assert.equal(describeRange([-25,-3]),'between 3% and 25% slower');
-  assert.equal(describeRange([-3,4]),'from 3% slower to 4% quicker');
+  assert.equal(describeRange([13,18]),'13–18% quicker');
+  assert.equal(describeRange([-18,-13]),'13–18% slower');
+  assert.equal(describeRange([-4,2]),'4% slower to 2% quicker');
+  assert.equal(describeRange([-1.3,-.7]),'1% slower');
+  assert.equal(describeRange([0,0]),'no difference');
+  assert.equal(describeRange([-.2,.2]),'less than 1% slower to less than 1% quicker');
 });
 
 test('check duration uses remaining passages, counted opportunities and the active-time cap', () => {
@@ -29,6 +31,13 @@ test('day labels use local calendar keys including across a clock change', () =>
   assert.equal(dayText('2026-03-29','2026-03-28'),'tomorrow');
   assert.equal(dayText('2026-12-05','2026-12-05'),'today');
   assert.equal(dayText('2026-12-12','2026-12-05'),'Sat 12 Dec');
+});
+
+test('a midnight closing time names the last full local day and other deadlines keep their time', () => {
+  const local = (day: number, hour: number, minute = 0) => new Date(2026, 11, day, hour, minute).toISOString();
+  assert.equal(checkDeadline(local(11, 0), '2026-12-11', '2026-12-01'), 'Thu 10 Dec');
+  assert.equal(checkDeadline(local(11, 15, 40), '2026-12-11', '2026-12-10'), 'tomorrow 15:40');
+  assert.equal(checkDeadline(local(11, 0, 1), '2026-12-11', '2026-12-11'), 'today 00:01');
 });
 
 test('the progress card is quiet when unavailable and has one stage-specific step', () => {
@@ -56,19 +65,22 @@ test('ranges reverse log endpoints into ordered shortening percentages; the dot 
   assert.match(rangeBar(0,[0,0],'Likely range'),/no difference/);
   assert.match(rangeBar(5,null,'Likely range'),/Range unavailable/);
 });
-test('combined range uses equally weighted complete assigned rounds and ignores withdrawals', () => {
-  function make(shift:number): RoundEvidence {
-    const visit = (after:boolean) => ({qwerty:true,qualityFlags:[],correctCharacters:40,activeMs:2000,sentences:[
-      {passageId:'x',clean:true,pairs:{ou:{count:20,logSum:20*(5+(after?shift:0))},ed:{count:20,logSum:100}}}]});
-    return {pairs:['ou','ed'],seed:'1234567890abcdef',allocation:{practised:'ou',heldBack:'ed'},baseline:visit(false),
-      followUp:visit(true),extrapolated:false,window:null,late:false,deviations:[],cancelled:false};
-  }
-  const a=make(-.2), b=make(-.4);
-  assert.equal(pooledSentenceRange([a,{...b,cancelled:true}]),null);
-  const range=pooledSentenceRange([a,b])!;
-  assert.ok(range.every(v=>Math.abs(v+100*Math.expm1(-.3))<1e-9));
-  const chart=slopeChart(a as Parameters<typeof slopeChart>[0]);
-  assert.match(chart,/149?8? ms|148 ms/); assert.match(chart,/First check/); assert.match(chart,/scope="row">ed · held back/);
+test('pooled dots use the same scale as the round range, stack ties and name every round', () => {
+  const limit = axisLimit([-15, 30]);
+  const rounds = [{number: 2, estimate: 10}, {number: 4, estimate: -15}, {number: 5, estimate: 10}];
+  const strip = roundDotStrip(rounds, 1.2, limit);
+  const point = rangeBar(10, [-15, 30], 'Likely range', limit).match(/class="exp-point" style="left:([^"]+)"/)![1];
+  assert.ok(strip.includes('left:' + point + ';bottom:12px') && strip.includes('left:' + point + ';bottom:22px'));
+  assert.equal((strip.match(/class="exp-round-dot"/g) ?? []).length, 3);
+  assert.match(strip, /diamond marks the average · <strong>1% quicker/);
+  assert.match(strip, /Round 2, 10% quicker. Round 4, 15% slower. Round 5, 10% quicker/);
+  assert.match(strip, /scope="row">Round 4<\/th><td>15% slower/);
+});
+test('the slope chart labels both checks and gives each pair a table row', () => {
+  const visit = {qwerty:true,qualityFlags:[],activeMs:5000,correctCharacters:80,
+    sentences:[{passageId:'a',clean:true,pairs:{ou:{count:20,logSum:100},ed:{count:20,logSum:100}}}]};
+  const chart = slopeChart({ allocation:{practised:'ou',heldBack:'ed'},baseline:visit,followUp:visit });
+  assert.match(chart,/148 ms/); assert.match(chart,/First check/); assert.match(chart,/scope="row">ed · held back/);
 });
 test('checks expose the actual unfinished sentence and preserve real input intervals after time away', () => {
   const e=new TypingEngine({id:'test',prompts:[{id:'p',text:'ou ed'}],experimentCheck:true,inputMode:'flow-v1',mode:'assessment'});

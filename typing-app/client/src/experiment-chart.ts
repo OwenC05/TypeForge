@@ -1,38 +1,60 @@
-import type { ExportedRound } from './experiment.ts';
-import { cell, counted } from './experiment-stats.ts';
+import { cell, counted, type RoundEvidence, type VisitEvidence } from './experiment-stats.ts';
 
 export const percent = (value: number) => Math.round(Math.abs(value)) + '%';
-const direction = (value: number) => value === 0 ? 'no difference' : percent(value) + (value > 0 ? ' quicker' : ' slower');
+const magnitude = (value: number) => value !== 0 && Math.abs(value) < .5 ? 'less than 1%' : percent(value);
+const direction = (value: number) => value === 0 ? 'no difference' : magnitude(value) + (value > 0 ? ' quicker' : ' slower');
 export const percentRange = ([low, high]: readonly [number, number]): [number, number] =>
   [-100 * Math.expm1(high), -100 * Math.expm1(low)];
 
 export function describeRange([low, high]: readonly [number, number]) {
-  if (low > 0) return 'between ' + percent(low) + ' and ' + percent(high) + ' quicker';
-  if (high < 0) return 'between ' + percent(high) + ' and ' + percent(low) + ' slower';
-  return 'from ' + direction(low) + ' to ' + direction(high);
+  if (low <= 0 && high >= 0) return low === high ? 'no difference' : direction(low) + ' to ' + direction(high);
+  const [near, far] = low > 0 ? [low, high] : [-high, -low];
+  const from = magnitude(near), to = magnitude(far);
+  const amount = from === to ? to : near < .5 ? from + ' to ' + to : Math.round(near) + '–' + to;
+  return amount + (low > 0 ? ' quicker' : ' slower');
 }
 
-export function typicalTime(visit: ExportedRound['baseline'], pair: string) {
+export function typicalTime(visit: VisitEvidence | null, pair: string) {
   const mean = counted(visit) ? cell(visit.sentences, pair).mean : null;
   return mean === null ? null : Math.exp(mean);
 }
 export const displayTime = (ms: number | null) => ms === null ? 'Unavailable' : Math.round(ms) + ' ms';
 
-export function rangeBar(estimate: number, range: [number, number] | null, label: string) {
+export const axisLimit = (values: number[]) => Math.max(5, ...values.map(Math.abs)) * 1.12;
+const position = (value: number, limit: number) => 50 + 50 * value / limit;
+const ticks = '<div class="exp-ticks" aria-hidden="true"><span>Slower</span><span>0</span><span>Quicker</span></div>';
+
+export function rangeBar(estimate: number, range: [number, number] | null, label: string, limit = axisLimit([estimate, ...(range ?? [])])) {
   const [low, high] = range ?? [estimate, estimate];
-  const limit = Math.max(5, Math.abs(low), Math.abs(high), Math.abs(estimate)) * 1.12;
-  const position = (n: number) => 50 + 50 * n / limit;
-  const wording = range ? direction(low) + ' to ' + direction(high) : 'Range unavailable';
+  const wording = range ? describeRange(range) : 'Range unavailable';
   return `<figure class="exp-range" aria-label="${label}. Estimate ${direction(estimate)}. ${wording}.">
     <div class="exp-range-axis" aria-hidden="true"><span class="exp-zero"></span>
-      ${range ? `<span class="exp-interval" style="left:${position(low)}%;width:${position(high) - position(low)}%"></span>` : ''}
-      <span class="exp-point" style="left:${position(estimate)}%"></span></div>
-    <div class="exp-ticks" aria-hidden="true"><span>Slower</span><span>0</span><span>Quicker</span></div>
+      ${range ? `<span class="exp-interval" style="left:${position(low, limit)}%;width:${position(high, limit) - position(low, limit)}%"></span>` : ''}
+      <span class="exp-point" style="left:${position(estimate, limit)}%"></span></div>${ticks}
     <figcaption>${label} · ${wording}</figcaption></figure>`;
 }
 
+export function roundDotStrip(rounds: { number: number; estimate: number }[], average: number, limit: number) {
+  // Stack nearby marks vertically so equal estimates remain countable at the narrowest viewport.
+  const ends: number[] = [];
+  const dots = rounds.map(r => position(r.estimate, limit)).sort((a, b) => a - b).map(x => {
+    let lane = ends.findIndex(last => x - last >= 4);
+    if (lane === -1) lane = ends.length;
+    ends[lane] = x;
+    return `<span class="exp-round-dot" style="left:${x}%;bottom:${12 + 10 * lane}px"></span>`;
+  }).join('');
+  const values = rounds.map(r => ({ label: 'Round ' + r.number, text: direction(r.estimate) }));
+  return `<div class="exp-rounds"><figure><div class="exp-range-axis" style="height:${24 + 10 * ends.length}px" aria-hidden="true">
+    <span class="exp-zero"></span>${dots}<span class="exp-average" style="left:${position(average, limit)}%"></span></div>${ticks}
+    <p class="sr-only">${values.map(v => v.label + ', ' + v.text + '.').join(' ')}</p>
+    <figcaption>Each dot is one round. The diamond marks the average · <strong>${direction(average)}</strong>.</figcaption></figure>
+    <details><summary>Round estimates</summary><table class="insight-table"><caption>Practice effect by round</caption>
+    <thead><tr><th scope="col">Round</th><th scope="col">Practised vs held back</th></tr></thead>
+    <tbody>${values.map(v => `<tr><th scope="row">${v.label}</th><td>${v.text}</td></tr>`).join('')}</tbody></table></details></div>`;
+}
+
 // Fixed label lanes at each endpoint keep equal or crossing times legible on narrow screens.
-export function slopeChart(round: ExportedRound) {
+export function slopeChart(round: Pick<RoundEvidence, 'allocation' | 'baseline' | 'followUp'>) {
   if (!round.allocation) return '';
   const { practised, heldBack } = round.allocation;
   const pairs = [practised, heldBack];

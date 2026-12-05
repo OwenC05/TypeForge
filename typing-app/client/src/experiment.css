@@ -23,7 +23,7 @@
 .exp-slots i { height: 14px; width: 28px; border: 1px solid var(--graphite); border-radius: 3px; }
 .exp-days i { width: 12px; height: 12px; border-radius: 50%; }
 .exp-slots .filled { background: var(--ink); }
-.exp-range { margin: 22px 0 16px; max-width: 32rem; }
+.exp-range, .exp-rounds { margin: 22px 0 16px; max-width: 32rem; }
 .exp-range-axis { height: 30px; position: relative; }
 .exp-range-axis::before, .exp-zero, .exp-interval, .exp-point { content: ''; position: absolute; }
 .exp-range-axis::before { inset: 50% 0 auto; border-top: 1px solid var(--graphite); }
@@ -32,7 +32,13 @@
 .exp-point { top: 50%; transform: translate(-50%, -50%); width: 14px; height: 14px; border-radius: 50%; background: var(--ink); border: 2px solid var(--paper); }
 .exp-ticks { display: grid; grid-template-columns: 1fr auto 1fr; font: .8rem var(--mono); }
 .exp-ticks span:last-child { text-align: right; }
-.exp-range figcaption, .exp-slope .small { margin-top: 8px; font-size: .88rem; color: var(--muted); }
+.exp-range figcaption, .exp-rounds figcaption, .exp-slope .small { margin-top: 8px; font-size: .88rem; color: var(--muted); }
+.exp-rounds > figure { margin: 0; }
+.exp-rounds table { margin-top: 8px; }
+.exp-rounds .exp-range-axis::before { top: auto; bottom: 5px; }
+.exp-round-dot, .exp-average { position: absolute; background: var(--ink); }
+.exp-round-dot { width: 8px; height: 8px; border-radius: 50%; transform: translateX(-50%); background: var(--graphite); }
+.exp-average { width: 12px; height: 12px; bottom: 0; transform: translateX(-50%) rotate(45deg); border: 1px solid var(--paper); }
 .exp-slope { margin: 24px 0; padding: 16px 0; max-width: 32rem; border-block: 1px solid var(--rule); }
 .exp-slope figcaption { font-weight: 600; }
 .exp-slope svg { display: block; width: 100%; max-height: 180px; margin-top: 8px; font: 12px var(--mono); fill: var(--ink); }
