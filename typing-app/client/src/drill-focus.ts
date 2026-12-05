@@ -5,6 +5,8 @@ import { intervalLabel, observedPairTimes } from './pair-insights-data.ts';
 import { progressHref } from './pair-insights.ts';
 import type { PatternSource, PracticeIntent } from './pattern-stats.ts';
 import { listResultsPage } from './storage.ts';
+import { readJourneys } from './journey-history.ts';
+import { drillJourneyLine } from './journey-copy.ts';
 
 export function drillTarget(source: SavedSource): PracticeIntent | undefined {
   if (isFiniteSource(source)) return { kind: 'pair', pair: source.plan.pair };
@@ -136,7 +138,11 @@ export function mountDrillFocus(host: HTMLElement, source: SavedSource, target: 
   const drill = source.settings.qwerty ? observedPairTimes(source.sentences).get(pair) : undefined;
   values.innerHTML = pairReadings(drill, 'loading');
   if (drill) {
-    host.insertAdjacentHTML('beforeend', `<p class="drill-caveat">Drill passages repeat ${pair}, so they aren't a like-for-like comparison.<br>Your progress on ${pair} is measured in General practice. <a class="go" href="${progressHref(pair)}">${pair} in Progress →</a></p>`);
+    host.insertAdjacentHTML('beforeend', `<p class="drill-caveat">Drill passages repeat ${pair}, so they aren't a like-for-like comparison.<br><span class="drill-journey">Reading your General practice…</span> <a class="go" href="${progressHref(pair)}">${pair} in Progress →</a></p>`);
+    const sentence = host.querySelector('.drill-journey')!;
+    void readJourneys(source).then(journeys => {
+      sentence.textContent = drillJourneyLine(pair, journeys.find(j => j.pair === pair));
+    }, () => { sentence.textContent = 'General practice history could not be read.'; });
   }
   void readCoach(undefined, source).then(
     coach => { values.innerHTML = pairReadings(drill, coach.pairTiming(pair)); },

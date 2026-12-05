@@ -1,9 +1,11 @@
 import { FIT_MIN_SENTENCES, HISTORY_LIMIT, readCoach, type CoachReadout } from './coach.ts';
 import { drawLineChart } from './chart.ts';
 import { isFiniteSource, type SavedSource } from './finite-practice-result.ts';
-import { exampleWords, exerciseWords, intervalLabel, observedPairTimes, ordinaryPairHistory, pairTrend } from './pair-insights-data.ts';
+import { exampleWords, exerciseWords, intervalLabel, observedPairTimes, ordinaryPairHistory, pairTrend, practiceHref } from './pair-insights-data.ts';
 import { insightSection } from './pattern-insights.ts';
 import { gapPhrase } from './gap-wording.ts';
+import { readJourneys } from './journey-history.ts';
+import { focusJourney, showJourneys } from './journey-view.ts';
 import { scanHistory, type HistoryRead } from './storage.ts';
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, text?: string, className?: string) {
@@ -32,6 +34,7 @@ const meanMs = (stats: { count: number; logSum: number }) => Math.exp(stats.logS
 function picker(label: string, choices: string[], initial: string, change: (value: string) => void) {
   const field = el('label', label, 'insight-picker');
   const select = el('select');
+  select.setAttribute('aria-label', label);
   for (const pair of choices) select.append(new Option(pair, pair));
   select.value = initial;
   select.addEventListener('change', () => change(select.value));
@@ -47,7 +50,7 @@ function pairPractice(pair: string) {
   return line;
 }
 
-/** The coach's current pair: one quiet block shared by the result and Progress. */
+/** Current coach context in the result's timing details. */
 function showFocus(host: HTMLElement, coach: CoachReadout | null) {
   host.replaceChildren(el('p', 'Suggested focus', 'micro'));
   if (!coach) {
@@ -239,36 +242,65 @@ function renderTrendSessions(host: HTMLElement, pair: string, sessions: ReturnTy
 
 /** Progress uses a bounded scan for its observations. The coach retains its own evidence window. */
 export async function mountPairProgress(host: HTMLElement, sources: readonly SavedSource[], query: URLSearchParams) {
-  const { section, body } = insightSection('Pair timing', 2, 'pair-progress-title');
-  const focus = el('div', undefined, 'pair-focus');
-  focus.append(el('p', 'Reading the current coach focus…', 'insight-note'));
+  const { section, body } = insightSection('Pairs', 2, 'pair-progress-title');
+  const cards = el('div', 'Reading your pair journeys…');
+  const lookup = el('details', undefined, 'pair-lookup');
+  lookup.append(el('summary', 'Look up a pair'));
   const followUp = el('div', undefined, 'insight-stack');
-  followUp.append(el('p', 'Reading saved pair timings…', 'insight-note'));
-  body.append(focus, followUp);
+  lookup.append(followUp);
+  body.append(cards, lookup);
   host.replaceChildren(section);
-  const [read, coach] = await Promise.all([scanHistory(), readCoach().catch(() => null)]);
-  showFocus(focus, coach);
-  const history = ordinaryPairHistory(read.results);
+  const [journeys, coach] = await Promise.all([readJourneys(undefined, sources).catch(() => null), readCoach().catch(() => null)]);
+  if (journeys) showJourneys(cards, journeys, coach, sources.find(s => !s.settings.text)?.settings.qwerty === false);
+  else cards.textContent = 'Your pair journeys could not be read. Reopen Progress to try again.';
   const originId = query.get('after');
   const after = sources.find(source => source.id === originId && !source.settings.text);
   const requested = query.get('pair') ?? '';
   const pair = /^[a-z]{2}$/.test(requested) ? requested : null;
-  followUp.replaceChildren(el('h3', 'Follow a pair'));
+  const target = journeys?.find(j => j.pair === pair);
+  if (target && !originId) focusJourney(cards, target, coach?.focus?.pair);
+  else if (pair || originId) lookup.open = true;
   if (originId && !after) {
     const missing = el('p', 'The starting result is unavailable in saved history. ', 'insight-note');
     missing.append(link('See all dates →', pair ? progressHref(pair) : './progress.html#pair-progress'));
     followUp.append(missing);
     return;
   }
-  const choices = new Set(history.flatMap(run => [...run.pairs.keys()]));
-  if (pair) choices.add(pair);
-  if (coach?.focus) choices.add(coach.focus.pair);
-  followUp.append(el('p', 'Physical QWERTY timings from clean passages in General practice and assessments. Flagged runs and targeted practice are excluded.', 'insight-note'));
+  const loadLookup = () => showPairLookup(followUp, journeys?.map(j => j.pair) ?? [], coach?.focus?.pair, pair, after)
+    .catch(() => { followUp.textContent = 'Saved pair timings could not be read.'; });
+  if (lookup.open) {
+    await loadLookup();
+    if (pair && !originId && document.activeElement === document.body) followUp.querySelector('select')?.focus();
+  } else lookup.addEventListener('toggle', loadLookup, { once: true });
+}
+
+async function showPairLookup(followUp: HTMLElement, journeyPairs: string[], suggestedPair: string | undefined, pair: string | null, after?: SavedSource) {
+  followUp.replaceChildren(el('p', 'Reading saved pair timings…', 'insight-note'));
+  const read = await scanHistory();
+  const history = ordinaryPairHistory(read.results);
+  const totals = new Map<string, number>();
+  for (const run of history) for (const [name, stats] of run.pairs) totals.set(name, (totals.get(name) ?? 0) + stats.count);
+  const requestedWithoutTimings = pair && !totals.has(pair) ? [pair] : [];
+  const choices = new Set([...requestedWithoutTimings, ...journeyPairs, ...[...totals].sort((a, b) => b[1] - a[1]).map(([name]) => name)]);
+  if (suggestedPair) choices.add(suggestedPair);
+  const eligibility = el('p', 'Physical QWERTY timings from clean passages in General practice and assessments. Flagged runs and targeted practice are excluded.', 'insight-note');
+  const scope = el('p', historyScope(read), 'insight-note');
+  followUp.replaceChildren(eligibility);
   if (choices.size) {
     const detail = el('div', undefined, 'insight-stack');
-    const initial = pair ?? coach?.focus?.pair ?? choices.values().next().value!;
-    const show = (value: string) => showTrend(detail, history, value, after);
-    followUp.append(picker('Pair to follow', [...choices].sort(), initial, value => {
+    const initial = pair ?? choices.values().next().value!;
+    const complete = read.complete && !read.diagnostics.invalidRows && !read.diagnostics.unindexableRows;
+    const show = (value: string) => {
+      const empty = !after && !totals.has(value);
+      eligibility.hidden = empty;
+      scope.hidden = empty && complete;
+      if (!empty) return showTrend(detail, history, value, after);
+      const message = complete ? `No timings for ${value} yet in General practice or assessments.` :
+        `No timings for ${value} in the General practice or assessment history checked.`;
+      const href = practiceHref({ kind: 'pair', pair: value });
+      detail.replaceChildren(el('p', message), link(href ? `Practise ${value} →` : 'Practise General →', href ?? general));
+    };
+    followUp.append(picker('Letter pair', [...choices], initial, value => {
       window.history.replaceState(null, '', progressHref(value, after?.id));
       show(value);
     }), detail);
@@ -276,5 +308,5 @@ export async function mountPairProgress(host: HTMLElement, sources: readonly Sav
   } else {
     followUp.append(el('p', 'No eligible pair timings in the history checked yet.', 'insight-note'));
   }
-  followUp.append(el('p', historyScope(read), 'insight-note'));
+  followUp.append(scope);
 }
